@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { validateSubscriptionPayment, authorizeSubscriptionPayer } from "../_shared/subscription-checkout-guard.ts";
 import { resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
 import { fetchMpPayment, parseMpFees } from "../_shared/parse-mp-fees.ts";
 
@@ -103,9 +104,19 @@ Deno.serve(async (req) => {
       Number.isInteger(rawInstallments) && rawInstallments >= 1 ? rawInstallments : 1;
 
     const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
+
+    if (!await authorizeSubscriptionPayer(supabaseAdmin, req, alumno_id)) return new Response(JSON.stringify({ error: "Iniciá sesión con tu cuenta para pagar esta mensualidad." }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    const check = await validateSubscriptionPayment(supabaseAdmin, {
+      subId: suscripcion_id, alumnoId: alumno_id, planId: plan_id, expectedAmount: transaction_amount,
+    });
+    if (!check.ok) return new Response(JSON.stringify({ error: check.error }), {
+      status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
     const cuenta = await resolveCuentaMP(supabaseAdmin, { unidad_negocio: "suscripcion_escuela" });
     if (!cuenta.access_token) {
@@ -144,7 +155,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const expectedAmount = Number(sub.precio_final);
+    const expectedAmount = check.amount;
     const clientAmount = Number(transaction_amount);
     if (!Number.isFinite(clientAmount) || Math.abs(expectedAmount - clientAmount) > 0.01) {
       return new Response(

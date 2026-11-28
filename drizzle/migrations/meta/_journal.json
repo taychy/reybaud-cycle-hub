@@ -939,6 +939,20 @@
       "when": 1795904616265,
       "tag": "0133_trip_native_checkout_disclosures_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1795905381137,
+      "tag": "0134_monthly_checkout_period_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1795905740846,
+      "tag": "0135_monthly_checkout_exception_audit_proof",
+      "breakpoints": true
     }
   ]
 }

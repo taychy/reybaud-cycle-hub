@@ -20168,6 +20168,7 @@ export type Database = {
         Args: { p_key: string; p_product_id: string }
         Returns: number
       }
+      _subscription_period_quote: { Args: { p_sub_id: string }; Returns: Json }
       _supplier_variant_norm: { Args: { v: Json }; Returns: string }
       _trip_day_access: {
         Args: { p_reservation_id: string; p_token?: string }
@@ -21928,6 +21929,15 @@ export type Database = {
         Args: { _alumno_id: string; _evento_id: string }
         Returns: Json
       }
+      get_pending_subscription_checkout: {
+        Args: {
+          p_alumno_id: string
+          p_fecha_inicio?: string
+          p_plan_id: string
+          p_sub_id?: string
+        }
+        Returns: Json
+      }
       get_plan_current_price: {
         Args: { _plan_id: string }
         Returns: {
@@ -23678,6 +23688,15 @@ export type Database = {
         Returns: boolean
       }
       validate_merge_alumnos: { Args: { _principal_id: string }; Returns: Json }
+      validate_subscription_checkout_payment: {
+        Args: {
+          p_alumno_id: string
+          p_expected_amount: number
+          p_plan_id: string
+          p_sub_id: string
+        }
+        Returns: Json
+      }
       validate_survey_token: {
         Args: { _token: string }
         Returns: {

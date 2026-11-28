@@ -12,6 +12,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { businessToday } from "@/lib/businessTime";
 
 export const REUSE_SUB_KEY = "alumno_pay_existing_sub_id";
@@ -53,6 +54,7 @@ export function clearReuseSubId() {
 
 interface ReuseUpdate {
   estado: "pendiente" | "pendiente_verificacion";
+  fecha_inicio?: string;
   descuento_id?: string | null;
   precio_base?: number;
   precio_final?: number;
@@ -74,28 +76,12 @@ export async function tryReuseExistingSubscription(
 ): Promise<{ id: string } | null> {
   let existingId = getReuseSubId();
 
-  // Fallback: si no hay id en localStorage (el alumno entró a /planes desde un
-  // enlace genérico y no desde "Pagar este plan"), buscar automáticamente una
-  // sub pendiente del mismo alumno+plan cuyo período siga vigente para evitar
-  // que el trigger `DUPLICATE_GRUPAL_CATEGORY` bloquee un INSERT redundante.
+  // Automatic reuse must be of the presented period, never another month.
   if (!existingId) {
-    const today = businessToday();
-    const { data: candidate } = await supabase
-      .from("suscripciones")
-      .select("id")
-      .eq("alumno_id", alumnoId)
-      .eq("plan_id", planId)
-      .in("estado", ["pendiente", "pendiente_verificacion", "pago_pendiente", "acceso_pausado"])
-      .is("cancelada_at", null)
-      .or(`fecha_fin.is.null,fecha_fin.gte.${today}`)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (candidate?.id) {
-      existingId = candidate.id;
-    }
+    if (!update.fecha_inicio) return null;
+    const quote = await getPendingSubscriptionQuote(alumnoId, planId, null, update.fecha_inicio);
+    existingId = quote?.id ?? null;
   }
-
   if (!existingId) return null;
 
   const { data, error } = await supabase.rpc("reuse_pending_subscription" as any, {
@@ -111,7 +97,8 @@ export async function tryReuseExistingSubscription(
     p_notas: update.notas ?? null,
   });
 
-  if (error || !data) return null;
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("No se pudo confirmar la mensualidad. No se creó otra obligación.");
   return { id: existingId };
 }
 

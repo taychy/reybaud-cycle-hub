@@ -123,9 +123,12 @@ const ManualPaymentConfirm = ({
 
     // Si el alumno está pagando una sub del período actual (Natalia case),
     // reutilizamos esa sub en vez de generar una nueva.
-    const reused = !earlyMarker && !upgradeFromSubId
+    let reused: { id: string } | null;
+    try {
+    reused = !earlyMarker && !upgradeFromSubId
       ? await tryReuseExistingSubscription(alumnoId, planId, {
           estado: "pendiente_verificacion",
+          fecha_inicio: fechaInicio,
           descuento_id: descuentoId,
           precio_base: precioBase,
           precio_final: precioFinal,
@@ -134,7 +137,11 @@ const ManualPaymentConfirm = ({
           notas,
         })
       : null;
-
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo confirmar el importe de esta mensualidad.");
+      onProcessing(false);
+      return;
+    }
 
     let subId: string;
     if (reused) {

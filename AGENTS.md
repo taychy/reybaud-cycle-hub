@@ -43,3 +43,5 @@
 
 - Shared trip capacity serializes holds and native handoff on trip_capacity_pools; trip_capacity_reservation_links replaces hold occupancy per attendee atomically, with immutable identities/contracts and audited cancellation. Preparation defaults off and payments stay blocked pending final terms and end-to-end verification. Why: no double allocation or unaccepted charges.
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
+
+- Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.

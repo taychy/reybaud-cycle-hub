@@ -1,3 +1,9 @@
+## Mensualidades diciembre · Corrección aislada (28/11/2026)
+- [x] Proteger reutilización por período en Cloud y preparar validación de preferencia/tarjeta/preapproval; descuentos y excepciones con prueba administrativa auditada, sin actualizar históricos.
+- [x] Mostrar obligación efectiva y esperar cotización; UI móvil aislada confirma diciembre/$73.500 y envía ese mismo importe, sin red de cobro.
+- [x] 63 pruebas JS y SQL descartable (altas Nov/Dic, becas, acuerdos, permisos, doble clic concurrente, rollback); webhook real con adaptador aislado y build OK. Huella de las 1.393 suscripciones originales idéntica; una nueva alta administrativa concurrente queda fuera de la intervención. Lourdes $68.775/activa/approved intacta.
+- [ ] Publicar pantalla y desplegar los tres handlers de mensualidad juntos: pendiente porque publicar esta app compartida también incluiría cambios anteriores de San Luis aún no publicados; no desplegar solo la exigencia de expected_amount sobre la pantalla antigua. La protección SQL de reutilización ya está aplicada, sin backfill.
+
 ## San Luis enero 2027 · Cierre comercial solicitado (28/11/2026)
 - [x] Reconciliar servicios confirmados; copia contractual v4 admin-only verificada por SHA256, sin publicar propuestas jurídicas.
 - [x] Verificar reserva nativa, contrato individual auditado, cuotas, permisos y concurrencia en PostgreSQL descartable; 85 Vitest y build OK, navegador móvil/admin real revisados.

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { formatPrice } from "@/lib/currency";
 import { useStudentDiscounts } from "@/hooks/useStudentDiscounts";
 import { useNavigate } from "react-router-dom";
@@ -155,18 +157,34 @@ const PlanSelection = () => {
   const [notifyProcessing, setNotifyProcessing] = useState(false);
   const [activeGrupalPlan, setActiveGrupalPlan] = useState<{ planId: string; planName: string } | null>(null);
   const [activePausaPlan, setActivePausaPlan] = useState<{ planId: string; planName: string; fechaFin: string | null } | null>(null);
+  const [scheduleAfterPausa, setScheduleAfterPausa] = useState(false);
   // Precio mostrado = tarifa vigente para el período que se compra (misma regla del servidor).
-  const pricingStart = effectivePurchasePeriod(
+  const inferredPricingStart = effectivePurchasePeriod(
     resolvePurchasePeriod({
       earlyRenewalPeriod: earlyRenewal ? { fechaInicio: earlyRenewal.fechaInicio, fechaFin: earlyRenewal.fechaFin } : null,
       coveredUntil: previousSub?.fechaFin ?? null,
     }),
     chosenPeriod,
   ).fechaInicio;
+  const quoteEnabled = !!alumnoId && !!selected && !upgradeFromSubId && !scheduleAfterPausa && !earlyRenewal;
+  const pendingQuoteQuery = useQuery({
+    queryKey: ["pending-subscription-checkout", alumnoId, selected, getReuseSubId(), inferredPricingStart],
+    enabled: quoteEnabled,
+    staleTime: 0,
+    retry: false,
+    queryFn: () => {
+      if (!alumnoId || !selected) return null;
+      return getPendingSubscriptionQuote(alumnoId, selected, getReuseSubId(), inferredPricingStart);
+    },
+  });
+  const pendingQuote = quoteEnabled ? pendingQuoteQuery.data : null;
+  const pricingStart = pendingQuote?.fecha_inicio ?? inferredPricingStart;
   const tarifasVigentes = useTarifasVigentes("plan", rawPlanes.map((p) => p.id), pricingStart);
+  const tariffReady = rawPlanes.length > 0 && rawPlanes.every(p => tarifasVigentes[p.id] != null);
+  const checkoutReady = tariffReady && (!quoteEnabled || (!pendingQuoteQuery.isPending && !pendingQuoteQuery.isFetching && !pendingQuoteQuery.error));
   const planes = useMemo(() => withTarifaVigente(rawPlanes, tarifasVigentes), [rawPlanes, tarifasVigentes]);
   // El alumno decide arrancar el plan nuevo recién cuando termine la pausa (renovación al próximo período).
-  const [scheduleAfterPausa, setScheduleAfterPausa] = useState(false);
+
   // Cuando el alumno elige una pausa, almacenamos la fecha de regreso confirmada en el diálogo.
   // Esto fuerza fecha_fin de la suscripción al valor elegido (en vez del fin de mes habitual).
   const [pausaFechaRegreso, setPausaFechaRegreso] = useState<string | null>(null);
@@ -177,7 +195,7 @@ const PlanSelection = () => {
   const [pausaBlocked, setPausaBlocked] = useState(false);
   const [endingPausa, setEndingPausa] = useState(false);
   const isUpgradeFlow = !!upgradeFromSubId && !!upgradePreselectPlanId;
-  const { applyDiscount, isSecondActivityForNew } = useStudentDiscounts(alumnoId);
+  const { applyDiscount, isSecondActivityForNew, discounts, loading: discountsLoading } = useStudentDiscounts(alumnoId);
 
 
   useEffect(() => {
@@ -406,7 +424,7 @@ const PlanSelection = () => {
 
   const selectedPlan = planes.find((p) => p.id === selected);
   const isSecondary = isSecondActivityForNew(selectedPlan?.categoria);
-  const selectedDiscount = selectedPlan
+  const computedDiscount = selectedPlan
     ? applyDiscount(
         selectedPlan.tipo === "programa" && selectedPlan.precio_promocional
           ? selectedPlan.precio_promocional
@@ -415,6 +433,12 @@ const PlanSelection = () => {
         isSecondary
       )
     : null;
+
+  const selectedDiscount = pendingQuote
+    ? { original: pendingQuote.precio_base, final: pendingQuote.precio_final,
+        discount: discounts.find(d => d.id === pendingQuote.descuento_id) ?? null }
+    : computedDiscount;
+  const paymentReady = checkoutReady && !discountsLoading;
 
   // Does selected plan support cuotas?
   const hasCuotas = selectedPlan?.tipo === "programa" && selectedPlan?.cuotas_cantidad && selectedPlan?.cuota_valor;
@@ -512,7 +536,9 @@ const PlanSelection = () => {
       : null,
     coveredUntil: previousSub?.fechaFin ?? null,
   });
-  const purchasePeriod = effectivePurchasePeriod(inferredPeriod, chosenPeriod);
+  const purchasePeriod = pendingQuote
+    ? { fechaInicio: pendingQuote.fecha_inicio, fechaFin: pendingQuote.fecha_fin ?? endOfCalendarMonth(pendingQuote.fecha_inicio) }
+    : effectivePurchasePeriod(inferredPeriod, chosenPeriod);
 
 
 
@@ -686,7 +712,7 @@ const PlanSelection = () => {
   };
 
   const handleConfirm = async () => {
-    if (!selected || !alumnoId || !paymentMethod) return;
+    if (!selected || !alumnoId || !paymentMethod || !paymentReady) return;
 
     if (paymentMethod === "mercadopago") {
       await handleMercadoPago();
@@ -700,7 +726,7 @@ const PlanSelection = () => {
   };
 
   const handleMercadoPago = async () => {
-    if (!selected || !alumnoId) return;
+    if (!selected || !alumnoId || !paymentReady) return;
     setProcessing(true);
     setError(null);
 
@@ -733,7 +759,10 @@ const PlanSelection = () => {
       const earlyRenewalIsFuture =
         !!earlyRenewal && earlyRenewal.fechaInicio > calendarMonthPeriod().fechaInicio;
 
-      if (isPausaPlan) {
+      if (pendingQuote) {
+        fechaInicio = purchasePeriod.fechaInicio;
+        fechaFin = purchasePeriod.fechaFin;
+      } else if (isPausaPlan) {
         // La pausa SIEMPRE arranca hoy: nunca hereda fechas de una renovación
         // anticipada ("próximo período"), porque suspende el acceso actual.
         fechaInicio = businessToday();
@@ -790,6 +819,7 @@ const PlanSelection = () => {
 
         ? await tryReuseExistingSubscription(alumnoId, plan.id, {
             estado: "pendiente",
+            fecha_inicio: fechaInicio,
             descuento_id: disc?.discount?.id ?? null,
             precio_base: disc?.original ?? plan.precio,
             precio_final: disc?.final ?? plan.precio,
@@ -867,6 +897,7 @@ const PlanSelection = () => {
 
       // Cerrar subs pendientes huérfanas de otros planes (evita "sub fantasma")
       if (subId) await closeOrphanPendingSubs(alumnoId, plan.id, subId);
+      if (reused) setReuseSubId(reused.id); // Keep the obligation selected until the payment completes.
 
       // Reingreso: dejamos asentada la obligación generada por la elección explícita.
       if (subId && reingresoSeleccionId) {
@@ -881,18 +912,20 @@ const PlanSelection = () => {
 
 
 
+      const session = (await supabase.auth.getSession()).data.session;
       const functionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-mp-preference`;
       const response = await fetch(functionUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          Authorization: `Bearer ${session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
         },
         body: JSON.stringify({
           plan_id: plan.id,
           alumno_id: alumnoId,
           suscripcion_id: subId,
+          expected_amount: selectedDiscount?.final ?? plan.precio,
         }),
       });
 
@@ -908,7 +941,7 @@ const PlanSelection = () => {
       window.location.href = mpData.init_point;
     } catch (e) {
       console.error("[handleMercadoPago] unexpected error", e);
-      setError("Error inesperado al conectar con Mercado Pago. Recargá y probá de nuevo.");
+      setError(e instanceof Error ? e.message : "Error inesperado al conectar con Mercado Pago. Recargá y probá de nuevo.");
       setProcessing(false);
     }
   };
@@ -1014,6 +1047,7 @@ const PlanSelection = () => {
             descuentoTipo={selectedDiscount?.discount?.tipo ?? null}
             moneda={selectedPlan.moneda || "ARS"}
             alumnoId={alumnoId}
+            periodo={purchasePeriod}
             allowAutoRenewal={selectedPlan.frecuencia === "mensual" && (selectedPlan as any).permite_auto_cobro === true}
             onBack={() => setStep("confirm")}
           />
@@ -1375,6 +1409,7 @@ const PlanSelection = () => {
                         size="lg"
                         className="w-full md:max-w-md md:mx-auto flex"
                         onClick={handleContinueFromPlan}
+                        disabled={!paymentReady}
                       >
                         Continuar con {selectedPlan?.nombre ?? plan.nombre}
                       </Button>
@@ -1471,14 +1506,24 @@ const PlanSelection = () => {
             <CheckoutModalityStep
               precioFinal={selectedDiscount.final}
               moneda={selectedPlan.moneda || "ARS"}
-              cuotasCantidad={selectedPlan.cuotas_cantidad!}
-              cuotaValor={selectedPlan.cuota_valor!}
+              cuotasCantidad={selectedPlan.cuotas_cantidad ?? 0}
+              cuotaValor={selectedPlan.cuota_valor ?? 0}
               onSelect={handleSelectModality}
               onBack={() => setStep("select-plan")}
             />
           </div>
         )}
 
+        {pendingQuote && (
+          <p className="text-center text-sm text-muted-foreground">
+            Mensualidad de {monthLabel(pendingQuote.fecha_inicio)} · {formatPrice(pendingQuote.precio_final, selectedPlan?.moneda ?? "ARS")}
+          </p>
+        )}
+        {!paymentReady && selected && (
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            {pendingQuoteQuery.error instanceof Error ? pendingQuoteQuery.error.message : "Estamos confirmando la tarifa y los descuentos de esta mensualidad. Si no avanza, recargá la página."}
+          </p>
+        )}
         {/* STEP 2/3: Select Payment Method */}
         {step === "select-method" && selectedPlan && selectedDiscount && (
           <div className="max-w-lg mx-auto space-y-6">
@@ -1498,7 +1543,7 @@ const PlanSelection = () => {
             />
             <CheckoutMethodStep
               onSelect={handleSelectMethod}
-              processing={processing}
+              processing={processing || !paymentReady}
               onBack={() => setStep(hasCuotas ? "select-modality" : "select-plan")}
               transferOnly={selectedPlan?.categoria === "asesoria"}
             />
@@ -1528,7 +1573,7 @@ const PlanSelection = () => {
               }
               periodoInicio={selectedPlan.categoria === "pausa" ? null : purchasePeriod.fechaInicio}
               periodoFin={selectedPlan.categoria === "pausa" ? null : purchasePeriod.fechaFin}
-              processing={processing}
+              processing={processing || !paymentReady}
               onConfirm={handleConfirm}
               onBack={() => setStep("select-method")}
             />

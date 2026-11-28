@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { validateSubscriptionPayment, authorizeSubscriptionPayer } from "../_shared/subscription-checkout-guard.ts";
 import { resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
 
 const corsHeaders = {
@@ -36,8 +37,8 @@ Deno.serve(async (req) => {
     }
 
     const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
     const cuenta = await resolveCuentaMP(supabaseAdmin, { unidad_negocio: "suscripcion_escuela" });
@@ -72,7 +73,7 @@ Deno.serve(async (req) => {
 
     const { data: sub, error: subErr } = await supabaseAdmin
       .from("suscripciones")
-      .select("id, alumno_id, plan_id, estado, cancelada_at")
+      .select("id, alumno_id, plan_id, estado, cancelada_at, precio_final")
       .eq("id", suscripcion_id)
       .maybeSingle();
 
@@ -83,6 +84,17 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (["pendiente", "pendiente_verificacion", "pago_pendiente", "acceso_pausado"].includes(sub.estado)) {
+      if (!await authorizeSubscriptionPayer(supabaseAdmin, req, alumno_id)) return new Response(JSON.stringify({ error: "Iniciá sesión con tu cuenta para pagar esta mensualidad." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+      const check = await validateSubscriptionPayment(supabaseAdmin, {
+        subId: suscripcion_id, alumnoId: alumno_id, planId: plan_id, expectedAmount: transaction_amount,
+      });
+      if (!check.ok) return new Response(JSON.stringify({ error: check.error }), {
+        status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const currencyId = (plan.moneda || "ARS").toUpperCase();
     const amount = Number(transaction_amount);
 
@@ -179,13 +191,10 @@ Deno.serve(async (req) => {
     // alumno YA — MP cobrará la primera cuota como authorized_payment y el
     // webhook enriquecerá con mp_payment_id.
     if (isAuthorized && card_token_id) {
-      const today = new Date();
-      const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
       subUpdate.estado = "activa";
       subUpdate.metodo_pago = "mercadopago";
       subUpdate.origen_registro = "automatico";
-      subUpdate.fecha_inicio = today.toISOString().split("T")[0];
-      subUpdate.fecha_fin = endOfMonth.toISOString().split("T")[0];
+      // The existing obligation period is authoritative, including December paid in November.
     }
 
     await supabaseAdmin

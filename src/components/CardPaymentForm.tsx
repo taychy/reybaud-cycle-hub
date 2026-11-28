@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, CreditCard, Loader2, RefreshCw } from "lucide-react";
 import { formatPrice } from "@/lib/currency";
 import { Checkbox } from "@/components/ui/checkbox";
-import { tryReuseExistingSubscription, expireStaleSubs, closeOrphanPendingSubs } from "@/lib/paymentReuseSub";
+import { tryReuseExistingSubscription, setReuseSubId, expireStaleSubs, closeOrphanPendingSubs } from "@/lib/paymentReuseSub";
 
 interface CardPaymentFormProps {
   planId: string;
@@ -20,6 +20,7 @@ interface CardPaymentFormProps {
   moneda: string;
   alumnoId: string;
   allowAutoRenewal?: boolean;
+  periodo?: { fechaInicio: string; fechaFin: string };
   onBack: () => void;
 }
 
@@ -42,6 +43,7 @@ const CardPaymentForm = ({
   alumnoId,
   allowAutoRenewal = false,
   onBack,
+  periodo,
 }: CardPaymentFormProps) => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -210,6 +212,7 @@ const CardPaymentForm = ({
               // Reutilizar sub del período actual si venimos de "Pagar este plan"
               const reused = await tryReuseExistingSubscription(alumnoId, planId, {
                 estado: "pendiente",
+                fecha_inicio: periodo?.fechaInicio ?? calendarMonthPeriod().fechaInicio,
                 descuento_id: descuentoId,
                 precio_base: precioBase,
                 precio_final: planPrice,
@@ -219,7 +222,7 @@ const CardPaymentForm = ({
               if (reused) {
                 subId = reused.id;
               } else {
-                const { fechaInicio, fechaFin } = calendarMonthPeriod();
+                const { fechaInicio, fechaFin } = periodo ?? calendarMonthPeriod();
 
                 const { data: sub, error: subError } = await supabase
                   .from("suscripciones")
@@ -246,6 +249,7 @@ const CardPaymentForm = ({
 
               // Cerrar subs pendientes huérfanas de otros planes (evita "sub fantasma")
               await closeOrphanPendingSubs(alumnoId, planId, subId);
+              if (reused) setReuseSubId(reused.id);
 
 
 
@@ -258,6 +262,8 @@ const CardPaymentForm = ({
               // Si falla, hacemos fallback al pago simple + email con
               // el init_point.
               const wantsAutoRenewal = autoRenewalChecked && allowAutoRenewal;
+              const session = (await supabase.auth.getSession()).data.session;
+              const authorization = `Bearer ${session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`;
 
               if (wantsAutoRenewal) {
                 const preapprovalUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-mp-preapproval`;
@@ -266,6 +272,7 @@ const CardPaymentForm = ({
                   headers: {
                     "Content-Type": "application/json",
                     apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+                    Authorization: authorization,
                   },
                   body: JSON.stringify({
                     card_token_id: formData.token,
@@ -307,6 +314,7 @@ const CardPaymentForm = ({
                 headers: {
                   "Content-Type": "application/json",
                   apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+                  Authorization: authorization,
                 },
                 body: JSON.stringify({
                   token: cardToken,

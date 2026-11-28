@@ -1,11 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { validateSubscriptionPayment, authorizeSubscriptionPayer } from "../_shared/subscription-checkout-guard.ts";
 import { resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -14,7 +10,7 @@ Deno.serve(async (req) => {
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   try {
-    const { plan_id, alumno_id, suscripcion_id } = await req.json();
+    const { plan_id, alumno_id, suscripcion_id, expected_amount } = await req.json();
 
     if (!plan_id || !alumno_id || !suscripcion_id ||
         !UUID_RE.test(String(plan_id)) ||
@@ -27,8 +23,8 @@ Deno.serve(async (req) => {
     }
 
     const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
     // Fetch plan details
@@ -73,6 +69,16 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (!await authorizeSubscriptionPayer(supabaseAdmin, req, alumno_id)) return new Response(JSON.stringify({ error: "Iniciá sesión con tu cuenta para pagar esta mensualidad." }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    const check = await validateSubscriptionPayment(supabaseAdmin, {
+      subId: suscripcion_id, alumnoId: alumno_id, planId: plan_id, expectedAmount: expected_amount,
+    });
+    if (!check.ok) return new Response(JSON.stringify({ error: check.error }), {
+      status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
     // Fase 2: resolver cuenta MP por unidad de negocio
     const cuenta = await resolveCuentaMP(supabaseAdmin, { unidad_negocio: "suscripcion_escuela" });
     if (!cuenta.access_token) {
@@ -88,7 +94,7 @@ Deno.serve(async (req) => {
     const origin = req.headers.get("origin") || "https://reybaud-app.com";
 
     // Precio final: prioriza el de la suscripción (incluye becas/descuentos), con fallback al plan
-    const unitPrice = Number(sub.precio_final ?? sub.precio_base ?? plan.precio);
+    const unitPrice = check.amount;
     const hasDiscount = sub.precio_base != null && sub.precio_final != null && Number(sub.precio_final) < Number(sub.precio_base);
 
     // Create Mercado Pago preference
