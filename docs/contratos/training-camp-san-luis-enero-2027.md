@@ -2,7 +2,7 @@
 **Versión comercial consolidada · 28 de noviembre de 2026 · para revisión jurídica antes de la publicación y activación del cobro**
 
 ## 1. Partes, modalidad y objeto
-El prestador es **Ciclismo Reybaud** (razón social, CUIT, domicilio y canal formal de atención: **completar y verificar antes de publicar**), en adelante «la Organización». El participante es la persona identificada en su ficha de reserva individual.
+El Camp se comercializa bajo el nombre **Ciclismo Reybaud**, en adelante «la Organización». Los datos de identificación fiscal y domicilio del prestador se incorporarán a la ficha pública antes de activar pagos. El participante es la persona identificada en su ficha de reserva individual.
 
 El servicio se desarrolla en el Complejo Los Paraísos, San Luis, en una de las siguientes modalidades, según la elección expresa del participante:
 - **Camp completo:** 18 al 24 de enero de 2027, 7 días y 6 noches.
@@ -15,10 +15,10 @@ Ambas modalidades comparten el alojamiento disponible entre el 21 y el 24 de ene
 | --- | ---: | ---: |
 | Habitación doble, con desayuno, almuerzo y cena | $1.950.000 | $1.070.000 |
 | Habitación individual, con desayuno, almuerzo y cena | $2.480.000 | $1.340.000 |
-| Cabaña para tres personas, con almuerzo y cena | $1.950.000 | $1.070.000 |
-| Cabaña para tres personas, sin almuerzo ni cena | $1.420.000 | $830.000 |
+| Cabaña para tres personas, con desayuno, almuerzo y cena | $1.950.000 | $1.070.000 |
+| Cabaña para tres personas, con desayuno, sin almuerzo ni cena | $1.420.000 | $830.000 |
 
-Los importes están expresados en **pesos argentinos, por ciclista**, y corresponden a la modalidad elegida. La eventual provisión de **desayuno en las cabañas debe confirmarse y constar expresamente en la ficha de contratación antes del pago**; no se lo presume incluido. Las cabañas para tres personas no son habitaciones triples de hotel.
+Los importes están expresados en **pesos argentinos, por ciclista**, y corresponden a la modalidad elegida. **El desayuno está incluido en todos los paquetes**, también en las cabañas: el hotel lo incluye con cada noche de estadía. La única diferencia gastronómica entre paquetes es la inclusión de almuerzo y cena. Las cabañas para tres personas no son habitaciones triples de hotel.
 
 El programa incluye alojamiento en la categoría contratada y actividades de ciclismo guiadas por entrenadores de Ciclismo Reybaud y guías profesionales. **Todos los paquetes incluyen vehículo de apoyo en las salidas, mecánico para asistencia básica e hidratación y nutrición durante los recorridos**, conforme a lo confirmado por la Organización el 28/11/2026. Las comidas son exclusivamente las detalladas en cada opción. Los recorridos y horarios se comunicarán en el programa operativo y podrán variar por seguridad. **También se incluyen en todos los paquetes:** jersey oficial del Training Camp con talle registrado; charlas y talleres prácticos de ciclismo y tecnología; entrenamientos técnicos; conectividad satelital durante los recorridos; y comunicación del staff por handys. Otros servicios, como traslados de bicicletas o extras no detallados, solo estarán incluidos si figuran expresamente en la **ficha final aceptada**. La noche adicional del **17 de enero** es opcional, requiere disponibilidad y cotización separada y **no integra el precio publicado**. **No incluidos en ninguno de los paquetes:** transporte de ida y vuelta hasta San Luis; traslado de bicicletas; bebidas adicionales; repuestos de bicicleta; y masajes (contratación opcional por separado). Esta lista reproduce las exclusiones confirmadas del camp 2026 y fue ratificada para enero 2027 por la Organización el 28/11/2026.
 
@@ -69,7 +69,7 @@ Para ventas a distancia deberán estar visibles en la web el **modelo de contrat
 
 La plataforma guardará para cada participante: identidad, modalidad y paquete elegido, precio final, servicios confirmados, versión íntegra de este texto, fecha/hora y forma de aceptación, estado de seña y cuotas, confirmación de alojamiento y constancias de modificación o devolución.
 
-**Ficha individual a completar antes de aceptar:** nombre completo; DNI; email; teléfono; Camp completo o Mini Camp; paquete elegido; precio final; detalle confirmado de comidas (incluido desayuno si corresponde); servicios adicionales efectivamente incluidos; titular y medio de pago; cobertura médica; datos del prestador (razón social, CUIT, domicilio y atención); fecha/hora de aceptación.
+**Ficha individual a completar antes de aceptar:** nombre completo; DNI; email; teléfono; Camp completo o Mini Camp; paquete elegido; precio final; detalle de comidas (desayuno incluido en todos los paquetes); servicios adicionales efectivamente incluidos; titular y medio de pago; cobertura médica; datos del prestador (razón social, CUIT, domicilio y atención); fecha/hora de aceptación.
 
 ---
 **Estado del documento:** versión comercial consolidada, **no texto vigente en el checkout ni aprobación jurídica**. No habilita reservas confirmadas ni cobros hasta completar identificación del prestador, detalle definitivo de prestaciones, validación legal de cancelación/reprogramación y circuitos técnicos de pago/cuenta corriente.
