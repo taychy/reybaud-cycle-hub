@@ -981,6 +981,13 @@
       "when": 1795908529022,
       "tag": "0139_trip_assisted_state_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1795909338197,
+      "tag": "0140_scope_public_catalog_reads",
+      "breakpoints": true
     }
   ]
 }

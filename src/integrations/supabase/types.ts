@@ -21431,6 +21431,8 @@ export type Database = {
         Returns: boolean
       }
       can_correct_store_cambio: { Args: never; Returns: boolean }
+      can_view_event_catalog: { Args: { _event_id: string }; Returns: boolean }
+      can_view_plan_catalog: { Args: { _plan_id: string }; Returns: boolean }
       cancel_store_order:
         | { Args: { _order_id: string; _reason: string }; Returns: Json }
         | { Args: { p_order_id: string }; Returns: Json }
