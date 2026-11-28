@@ -1,3 +1,8 @@
+## San Luis · Lanzamiento asistido solicitado (28/11/2026 23:08 UTC)
+- [x] Ajustar CTA «Reservar mi lugar», ocho tarifas definitivas y recepción identificada sin prometer cupo confirmado; 14 pruebas y build OK, selección móvil sin desborde.
+- [x] Verificar alcance y cobro manual: el trigger de reservation_payments rechaza también señas administrativas; preparación=false, pago=false con CHECK(false), ocho paquetes inactivos, cero solicitudes/reservas. No se modificaron Cloud, mensualidades ni funciones.
+- [ ] Publicar venta asistida: bloqueada porque el circuito existente no permite acreditar señas manuales ni confirmar reservas conservando las guardas actuales. Requiere integración manual de aceptación/ledger/confirmación verificada, no solo cambio de CTA. Producción HTTP200 aún muestra «Solicitar inscripción»; no hubo publicación ni operaciones de prueba reales.
+
 ## San Luis · Condiciones y derechos del participante (28/11/2026)
 - [x] Condiciones con aceptación única, texto completo y snapshot individual; v5 admin-only coincide por SHA256. Sin firma separada ni abogado obligatorio.
 - [x] Backend privado y controles en landing/reserva: sin login, constancia, idempotencia, identidad pendiente o validada, revisión auditada; cero cancelaciones/dinero automático.

@@ -67,10 +67,10 @@ export default function SanLuisEnrollmentForm({ camp, packageId, onSelectionChan
     {done.reference && <p className="text-lg">Referencia: <strong className="text-accent">{done.reference}</strong></p>}
     <p className="max-w-xl leading-relaxed">{done.duplicate
       ? "Ya existe una solicitud con este email para este camp. La conservamos sin duplicar personas ni cobros; administración la revisará antes de cualquier paso."
-      : "Administración revisará disponibilidad, alojamiento y precio. Esto no confirma una reserva, no bloquea un cupo y no genera ningún cobro."}</p>
+      : "Administración recibió la solicitud para revisar disponibilidad y alojamiento. Esto no confirma una reserva, no bloquea un cupo y no genera ningún cobro. La reserva se confirmará únicamente al acreditar la seña, después de aceptar las condiciones."}</p>
     {!done.duplicate && <div className="border-l-2 border-accent pl-4 text-sm space-y-1">
       <p>{sanLuisCamps[camp].label} · {done.packageName ?? selected.label}</p>
-      <p>{done.peopleCount ?? attendees.length} {(done.peopleCount ?? attendees.length) === 1 ? "persona" : "personas"} · {formatPrice(done.estimatedTotal ?? total, done.currency ?? "ARS")} ARS estimados</p>
+      <p>{done.peopleCount ?? attendees.length} {(done.peopleCount ?? attendees.length) === 1 ? "persona" : "personas"} · {formatPrice(done.estimatedTotal ?? total, done.currency ?? "ARS")} ARS</p>
       <p className="text-muted-foreground">Precio y condiciones finales sujetos a confirmación y aceptación antes de pagar.</p>
     </div>}
   </div>;
@@ -101,12 +101,13 @@ export default function SanLuisEnrollmentForm({ camp, packageId, onSelectionChan
       <div className="space-y-4 rounded-lg bg-secondary/40 p-4">
         <div className="flex items-start gap-3"><Checkbox id="sle-privacy" checked={contactConsent} onCheckedChange={v => setContactConsent(v === true)} /><Label htmlFor="sle-privacy" className="leading-relaxed">Leí y acepto la política de privacidad, y autorizo a Reybaud a contactarme sobre esta solicitud. *</Label></div>
         <p className="text-xs text-muted-foreground">Podés consultar la <Link to="/politica-privacidad" className="underline" target="_blank">política de privacidad</Link>. Los datos se usan para gestionar esta solicitud, no para envíos masivos.</p>
-        <div className="flex items-start gap-3"><Checkbox id="sle-conditions" checked={finalConditionsAccepted} onCheckedChange={v => setFinalConditionsAccepted(v === true)} /><Label htmlFor="sle-conditions" className="leading-relaxed">Entiendo que esto es solo una solicitud: no confirma reserva, cupo ni precio. Antes de cualquier pago deberé recibir y aceptar el precio final y las condiciones definitivas. *</Label></div>
+        <div className="flex items-start gap-3"><Checkbox id="sle-conditions" checked={finalConditionsAccepted} onCheckedChange={v => setFinalConditionsAccepted(v === true)} /><Label htmlFor="sle-conditions" className="leading-relaxed">Entiendo que esto es solo una solicitud: no confirma reserva ni cupo. Antes de la seña deberé recibir y aceptar las Condiciones de inscripción y reserva. La reserva se confirma al acreditar la seña. *</Label></div>
       </div>
-      <div role="region" className="border-l-2 border-accent pl-4 space-y-1" aria-label="Resumen de solicitud"><p className="font-semibold">{sanLuisCamps[camp].label} · {selected.label}</p><p className="text-sm">{sanLuisCamps[camp].dates} de 2027 · {attendees.length} {attendees.length === 1 ? "persona" : "personas"}</p><p className="text-accent font-semibold">{formatPrice(total, "ARS")} ARS estimados en total</p><p className="text-xs text-muted-foreground">{formatPrice(selected.price, "ARS")} por ciclista · sujeto a confirmación de administración antes de pagar</p>{extra && <p className="text-sm">Noche 17/01: interés, precio a confirmar</p>}</div>
+      <div role="region" className="border-l-2 border-accent pl-4 space-y-1" aria-label="Resumen de solicitud"><p className="font-semibold">{sanLuisCamps[camp].label} · {selected.label}</p><p className="text-sm">{sanLuisCamps[camp].dates} de 2027 · {attendees.length} {attendees.length === 1 ? "persona" : "personas"}</p><p className="text-accent font-semibold">{formatPrice(total, "ARS")} ARS en total</p><p className="text-xs text-muted-foreground">{formatPrice(selected.price, "ARS")} por ciclista · alojamiento y cupo sujetos a validación administrativa</p>{extra && <p className="text-sm">Noche 17/01: interés, precio a confirmar</p>}</div>
+      <p className="text-sm text-muted-foreground">Recibimos solicitudes con gestión administrativa. Todavía no emitimos instrucciones de pago: la acreditación de señas está pendiente de habilitación.</p>
       {!SAN_LUIS_INTAKE_ENABLED && <p id="sle-intake-notice" className="text-sm text-muted-foreground">La recepción de solicitudes está pausada. Todavía no podés enviar este formulario.</p>}
       {error && <p role="alert" className="text-destructive leading-relaxed">{error}</p>}
-      <Button type="submit" className="w-full sm:w-auto min-h-12" disabled={!SAN_LUIS_INTAKE_ENABLED || sending} aria-describedby={!SAN_LUIS_INTAKE_ENABLED ? "sle-intake-notice" : undefined}>{sending ? <><Loader2 className="h-4 w-4 animate-spin" /> Enviando…</> : "Solicitar inscripción"}</Button>
+      <Button type="submit" className="w-full sm:w-auto min-h-12" disabled={!SAN_LUIS_INTAKE_ENABLED || sending} aria-describedby={!SAN_LUIS_INTAKE_ENABLED ? "sle-intake-notice" : undefined}>{sending ? <><Loader2 className="h-4 w-4 animate-spin" /> Enviando…</> : "Reservar mi lugar"}</Button>
     </fieldset>
   </form>;
 }

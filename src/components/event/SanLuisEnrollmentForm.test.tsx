@@ -25,7 +25,7 @@ describe("Formulario público de inscripción", () => {
     let resolve!: (value: unknown) => void;
     const submit = vi.fn().mockImplementation(() => new Promise(r => { resolve = r; }));
     renderForm(submit); fillContact();
-    const button = screen.getByRole("button", { name: "Solicitar inscripción" });
+    const button = screen.getByRole("button", { name: "Reservar mi lugar" });
     fireEvent.click(button); fireEvent.click(button);
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     resolve({ reference: "SL27-DOBLECLIC", duplicate: false });
@@ -39,7 +39,7 @@ describe("Formulario público de inscripción", () => {
     fillContact();
     fireEvent.change(screen.getByLabelText("Nombre de la persona 2 *"), { target: { value: "Luis" } });
     fireEvent.change(screen.getByLabelText("Apellido de la persona 2 *"), { target: { value: "Sintético" } });
-    fireEvent.click(screen.getByRole("button", { name: "Solicitar inscripción" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reservar mi lugar" }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0][0]).toMatchObject({ peopleCount: 2, attendees: [{ firstName: "Prueba" }, { firstName: "Luis" }] });
     expect(screen.getByRole("status").textContent).toMatch(/3\.900\.000/);
@@ -47,7 +47,7 @@ describe("Formulario público de inscripción", () => {
   it("ante un error conserva los datos y no anuncia recepción", async () => {
     const submit = vi.fn().mockRejectedValue(new Error("Revisión pendiente"));
     renderForm(submit); fillContact();
-    fireEvent.click(screen.getByRole("button", { name: "Solicitar inscripción" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reservar mi lugar" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
     expect((screen.getByLabelText("Email de contacto *") as HTMLInputElement).value).toBe("qa@example.invalid");
