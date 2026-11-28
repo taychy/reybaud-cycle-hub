@@ -45,4 +45,3 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
-- Trip/plan catalog reads (packages, addons, price stages, payment plans, planes_sedes) go through can_view_event_catalog/can_view_plan_catalog: active event/plan, admin, or own reservation/subscription; class-photos readable only by coach/admin. Why: no USING(true) catalogs while public sales keep working.
