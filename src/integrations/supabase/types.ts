@@ -17411,6 +17411,276 @@ export type Database = {
           },
         ]
       }
+      trip_assisted_bookings: {
+        Row: {
+          accepted_at: string
+          accepted_by: string | null
+          attendees: Json
+          comment: string
+          created_at: string
+          email: string
+          event_id: string
+          expires_at: string
+          extra_night_interest: boolean
+          id: string
+          package_id: string
+          phone: string
+          pool_id: string
+          receipt_hash: string
+          reference: string
+          request_hash: string
+          terms_snapshot: Json
+          validated_at: string | null
+          validated_by: string | null
+          validation_note: string | null
+        }
+        Insert: {
+          accepted_at?: string
+          accepted_by?: string | null
+          attendees: Json
+          comment?: string
+          created_at?: string
+          email: string
+          event_id: string
+          expires_at: string
+          extra_night_interest?: boolean
+          id: string
+          package_id: string
+          phone: string
+          pool_id: string
+          receipt_hash: string
+          reference: string
+          request_hash: string
+          terms_snapshot: Json
+          validated_at?: string | null
+          validated_by?: string | null
+          validation_note?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          accepted_by?: string | null
+          attendees?: Json
+          comment?: string
+          created_at?: string
+          email?: string
+          event_id?: string
+          expires_at?: string
+          extra_night_interest?: boolean
+          id?: string
+          package_id?: string
+          phone?: string
+          pool_id?: string
+          receipt_hash?: string
+          reference?: string
+          request_hash?: string
+          terms_snapshot?: Json
+          validated_at?: string | null
+          validated_by?: string | null
+          validation_note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_assisted_bookings_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_bookings_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "event_packages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_bookings_pool_id_fkey"
+            columns: ["pool_id"]
+            isOneToOne: false
+            referencedRelation: "trip_capacity_pools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_assisted_history: {
+        Row: {
+          action: string
+          actor: string | null
+          booking_id: string
+          created_at: string
+          details: Json
+          id: string
+        }
+        Insert: {
+          action: string
+          actor?: string | null
+          booking_id: string
+          created_at?: string
+          details?: Json
+          id?: string
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          booking_id?: string
+          created_at?: string
+          details?: Json
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_assisted_history_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "trip_assisted_bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_assisted_receipt_allocations: {
+        Row: {
+          amount: number
+          payment_id: string
+          receipt_id: string
+          reservation_id: string
+        }
+        Insert: {
+          amount: number
+          payment_id: string
+          receipt_id: string
+          reservation_id: string
+        }
+        Update: {
+          amount?: number
+          payment_id?: string
+          receipt_id?: string
+          reservation_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_assisted_receipt_allocations_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "reservation_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_receipt_allocations_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "trip_assisted_receipts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_receipt_allocations_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "event_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_receipt_allocations_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "v_reservation_account"
+            referencedColumns: ["reservation_id"]
+          },
+        ]
+      }
+      trip_assisted_receipts: {
+        Row: {
+          account_id: string
+          actor: string
+          amount: number
+          booking_id: string
+          created_at: string
+          id: string
+          method: string
+          note: string
+          payment_date: string
+          reference: string
+        }
+        Insert: {
+          account_id: string
+          actor: string
+          amount: number
+          booking_id: string
+          created_at?: string
+          id: string
+          method: string
+          note: string
+          payment_date: string
+          reference: string
+        }
+        Update: {
+          account_id?: string
+          actor?: string
+          amount?: number
+          booking_id?: string
+          created_at?: string
+          id?: string
+          method?: string
+          note?: string
+          payment_date?: string
+          reference?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_assisted_receipts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "cuentas_mp"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_receipts_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "trip_assisted_bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_assisted_reservations: {
+        Row: {
+          attendee_index: number
+          booking_id: string
+          reservation_id: string
+        }
+        Insert: {
+          attendee_index: number
+          booking_id: string
+          reservation_id: string
+        }
+        Update: {
+          attendee_index?: number
+          booking_id?: string
+          reservation_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_assisted_reservations_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "trip_assisted_bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_reservations_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: true
+            referencedRelation: "event_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_assisted_reservations_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: true
+            referencedRelation: "v_reservation_account"
+            referencedColumns: ["reservation_id"]
+          },
+        ]
+      }
       trip_capacity_events: {
         Row: {
           check_in: string
@@ -17581,6 +17851,9 @@ export type Database = {
       }
       trip_capacity_pools: {
         Row: {
+          assisted_manual_payment_enabled: boolean
+          assisted_sale_enabled: boolean
+          assisted_validity_hours: number
           id: string
           name: string
           native_payment_schedule: Json | null
@@ -17589,6 +17862,9 @@ export type Database = {
           total_capacity: number
         }
         Insert: {
+          assisted_manual_payment_enabled?: boolean
+          assisted_sale_enabled?: boolean
+          assisted_validity_hours?: number
           id?: string
           name: string
           native_payment_schedule?: Json | null
@@ -17597,6 +17873,9 @@ export type Database = {
           total_capacity: number
         }
         Update: {
+          assisted_manual_payment_enabled?: boolean
+          assisted_sale_enabled?: boolean
+          assisted_validity_hours?: number
           id?: string
           name?: string
           native_payment_schedule?: Json | null
@@ -20281,6 +20560,81 @@ export type Database = {
       }
       _subscription_period_quote: { Args: { p_sub_id: string }; Returns: Json }
       _supplier_variant_norm: { Args: { v: Json }; Returns: string }
+      _trip_assisted_receipt: { Args: { p_booking_id: string }; Returns: Json }
+      _trip_assisted_reservation_row: {
+        Args: {
+          n: Database["public"]["Tables"]["event_reservations"]["Row"]
+          o: Database["public"]["Tables"]["event_reservations"]["Row"]
+          op: string
+        }
+        Returns: {
+          accepted_terms: boolean
+          access_token: string
+          admin_notes: string | null
+          alumno_id: string | null
+          amount_paid: number
+          amount_total: number | null
+          balance_due: number | null
+          cancellation_reason: string | null
+          cancellation_requested_at: string | null
+          cancelled_at: string | null
+          checkin_at: string | null
+          confirmation_payment_email_attempts: number
+          confirmation_payment_email_failed_at: string | null
+          confirmation_payment_email_last_error: string | null
+          confirmation_payment_email_queued_at: string | null
+          confirmation_payment_email_sent_at: string | null
+          confirmed_at: string | null
+          created_at: string
+          created_by: string
+          currency_snapshot: string | null
+          estado: string
+          event_id: string
+          event_participant_id: string | null
+          external_email: string | null
+          external_first_name: string | null
+          external_last_name: string | null
+          external_participant_id: string | null
+          external_team_name: string | null
+          genero_habitacion: string | null
+          id: string
+          metodo_pago: string
+          moneda: string
+          monto: number | null
+          next_due_date: string | null
+          notas: string | null
+          origin: string | null
+          package_id: string | null
+          package_nombre_snapshot: string | null
+          participant_notes: string | null
+          payment_plan_id: string | null
+          payment_plan_name_snapshot: string | null
+          payment_plan_snapshot: Json | null
+          payment_status: string
+          prefiere_asignacion: boolean
+          price_snapshot: number | null
+          reservation_status: string
+          rooming_acompanante_nombre: string | null
+          rooming_asignacion_consentimiento: Json | null
+          rooming_asignacion_estado: string | null
+          rooming_asignacion_updated_at: string | null
+          terminos_aceptados_at: string | null
+          terminos_pendientes: boolean
+          terminos_snapshot: Json | null
+          terminos_token: string | null
+          terminos_token_expires_at: string | null
+          terminos_version_aceptada: string | null
+          tipo_vinculo: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "event_reservations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _trip_assisted_terms: { Args: { p_event_id: string }; Returns: Json }
       _trip_day_access: {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: boolean
@@ -20376,6 +20730,10 @@ export type Database = {
           source_reservation_id: string
           source_status: string
         }[]
+      }
+      admin_cancel_trip_assisted_booking: {
+        Args: { p_booking_id: string; p_note: string }
+        Returns: Json
       }
       admin_cargar_liquidacion: {
         Args: {
@@ -20540,6 +20898,10 @@ export type Database = {
           token: string
         }[]
       }
+      admin_get_trip_assisted_booking: {
+        Args: { p_booking_id: string }
+        Returns: Json
+      }
       admin_hold_trip_request_capacity: {
         Args: { p_note: string; p_release: boolean; p_request_id: string }
         Returns: Json
@@ -20569,6 +20931,18 @@ export type Database = {
           p_covered_keys: string[]
           p_invite_id: string
           p_mark_verified?: boolean
+        }
+        Returns: Json
+      }
+      admin_register_trip_assisted_payment: {
+        Args: {
+          p_amount: number
+          p_booking_id: string
+          p_date: string
+          p_method: string
+          p_note: string
+          p_receipt_id: string
+          p_reference: string
         }
         Returns: Json
       }
@@ -20796,6 +21170,10 @@ export type Database = {
           p_slug: string
           p_title: string
         }
+        Returns: Json
+      }
+      admin_validate_trip_assisted_booking: {
+        Args: { p_booking_id: string; p_note: string }
         Returns: Json
       }
       admin_verify_event_rsvp_lunch_payments: {
@@ -22289,6 +22667,14 @@ export type Database = {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: Json
       }
+      get_trip_assisted_booking: {
+        Args: { p_booking_id: string; p_secret: string }
+        Returns: Json
+      }
+      get_trip_assisted_offer: {
+        Args: { p_event_id: string; p_package_id: string }
+        Returns: Json
+      }
       get_trip_food_stay: {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: Json
@@ -23675,6 +24061,22 @@ export type Database = {
       submit_survey_response: {
         Args: { _nps?: number; _respuestas: Json; _token: string }
         Returns: string
+      }
+      submit_trip_assisted_booking: {
+        Args: {
+          p_accept: boolean
+          p_attendees: Json
+          p_booking_id: string
+          p_comment?: string
+          p_email: string
+          p_event_id: string
+          p_extra_night?: boolean
+          p_package_id: string
+          p_phone: string
+          p_secret: string
+          p_terms_version: string
+        }
+        Returns: Json
       }
       submit_waitlist_entry: {
         Args: {

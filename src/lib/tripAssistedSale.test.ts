@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest';
+import { assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, type AssistedReceipt } from './tripAssistedSale';
+import { sanLuisPackages } from './sanLuisPreRegistration';
+describe('Venta asistida real', () => {
+  it('preserva ocho precios definitivos', () => expect(Object.values(sanLuisPackages).flat().map(p => p.price)).toEqual([1950000,2480000,1950000,1420000,1070000,1340000,1070000,830000]));
+  it('distribuye 30% del doble para dos personas sin crear más ingreso', () => expect(assistedSplit(1170000,2)).toEqual([585000,585000]));
+  it('centavos se conservan en el último participante', () => expect(assistedSplit(100,3)).toEqual([33.33,33.33,33.34]));
+  it('importe cero nunca acredita una seña', () => expect(() => assistedSplit(0,1)).toThrow());
+  it('estado confirmada requiere dinero y constancia, no solo un texto de estado', () => {
+    const r = {reservations:[{status:'confirmada',confirmed_at:'2026-11-28',paid:0}]} as AssistedReceipt;
+    expect(assistedState(r)).toBe('pendiente_seña');
+    r.reservations[0].paid=585000;expect(assistedState(r)).toBe('confirmada');
+  });
+  it('pasarela automática habilitada es rechazada', () => expect(assistedOfferSchema.safeParse({ok:true,price:1950000,package:'Doble',currency:'ARS',validity_hours:48,automatic_payment_enabled:true,terms:{version:'1',title:'Condiciones',text:'x'.repeat(200)}}).success).toBe(false));
+  it('UUID sin secreto nunca habilita consulta de reserva', () => expect(readAssistedAccess('?reserva=408a8eb8-fb62-4a50-ad6d-040bd5716797','#inscripcion')).toBeNull());
+});

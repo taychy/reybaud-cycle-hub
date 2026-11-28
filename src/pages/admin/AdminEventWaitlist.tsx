@@ -28,6 +28,7 @@ import BookingOpeningChecklist from "@/components/admin/BookingOpeningChecklist"
 import TripConsumerRequestsPanel from "@/components/admin/TripConsumerRequestsPanel";
 import SanLuis2027ContractDraftPanel from "@/components/admin/SanLuis2027ContractDraftPanel";
 import SanLuisEnrollmentRequestsPanel from "@/components/admin/SanLuisEnrollmentRequestsPanel";
+import TripAssistedSalesPanel from "@/components/admin/TripAssistedSalesPanel";
 
 interface EventRow {
   id: string;
@@ -255,7 +256,7 @@ export default function AdminEventWaitlist() {
         </Link>
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 mt-2">
           <div>
-            <h1 className="text-2xl font-heading font-bold">{isMaratona ? "Solicitudes de reserva · sin cobro" : isSanLuis ? "Preinscripciones" : "Lista de espera"}</h1>
+            <h1 className="text-2xl font-heading font-bold">{isMaratona ? "Solicitudes de reserva · sin cobro" : isSanLuis ? "Reservas y preinscripciones" : "Lista de espera"}</h1>
             <p className="text-sm text-muted-foreground">{event.title}</p>
             {isMaratona && <p className="mt-2 text-sm text-muted-foreground">Sin plaza confirmada. Verificar participación Alpes y alquiler en ambos viajes antes de aprobar su tarifa; cambiar estado aquí no crea reserva ni habilita pago.</p>}
           </div>
@@ -265,16 +266,18 @@ export default function AdminEventWaitlist() {
         </div>
       </div>
 
-      <Tabs defaultValue="anotados" className="space-y-4">
+      <Tabs defaultValue={isSanLuis ? "ventas" : "anotados"} className="space-y-4">
         <TabsList className={isMaratona || isSanLuis ? 'flex h-auto w-full flex-wrap justify-start gap-1' : undefined}>
           <TabsTrigger value="anotados">{isMaratona ? 'Solicitudes de reserva' : 'Anotados'} ({entries.length})</TabsTrigger>
           {isMaratona&&<TabsTrigger value="apertura">Apertura segura</TabsTrigger>}
+          {isSanLuis&&<TabsTrigger value="ventas">Reservas · acreditar seña</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="solicitudes">Solicitudes de inscripción</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="contrato">Condiciones de inscripción y reserva</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="derechos">Bajas y arrepentimiento</TabsTrigger>}
           <TabsTrigger value="config">Configuración</TabsTrigger>
         </TabsList>
 
+        {isSanLuis&&id&&<TabsContent value="ventas"><TripAssistedSalesPanel eventId={id} /></TabsContent>}
         {isSanLuis&&<TabsContent value="solicitudes"><SanLuisEnrollmentRequestsPanel /></TabsContent>}
         {isSanLuis&&id&&<TabsContent value="derechos"><TripConsumerRequestsPanel eventId={id} /></TabsContent>}
         {isSanLuis&&id&&<TabsContent value="contrato"><SanLuis2027ContractDraftPanel eventId={id} /></TabsContent>}

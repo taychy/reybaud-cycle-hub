@@ -1,0 +1,37 @@
+import { z } from 'zod';
+import { supabase } from '@/integrations/supabase/client';
+
+export const assistedPersonSchema = z.object({ firstName: z.string().trim().min(2).max(50), lastName: z.string().trim().min(2).max(50), email: z.string().trim().email().max(150) });
+export const assistedOfferSchema = z.object({ ok: z.literal(true), price: z.number().positive(), package: z.string(), currency: z.literal('ARS'), validity_hours: z.number().int().positive(), automatic_payment_enabled: z.literal(false), terms: z.object({ version: z.string().min(1), title: z.string(), text: z.string().min(200) }) });
+export const assistedReceiptSchema = z.object({ ok: z.literal(true), booking_id: z.string().uuid(), event_id: z.string().uuid(), reference: z.string(), expires_at: z.string(), validated: z.boolean(), automatic_payment_enabled: z.literal(false), transfer: z.object({ alias: z.string(), cbu: z.string(), titular: z.string() }).nullable(), reservations: z.array(z.object({ id: z.string().uuid(), name: z.string(), package: z.string(), total: z.number(), paid: z.number(), balance: z.number(), due_now: z.number(), status: z.string(), confirmed_at: z.string().nullable(), installments: z.array(z.object({ label: z.string(), amount: z.number(), paid: z.number(), due_date: z.string().nullable() })) })) });
+export type AssistedReceipt = z.infer<typeof assistedReceiptSchema>;
+export type AssistedOffer = z.infer<typeof assistedOfferSchema>;
+export type AssistedPerson = z.infer<typeof assistedPersonSchema>;
+
+export function newAssistedAccess(): {id: string; secret: string} {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return { id: crypto.randomUUID(), secret: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') };
+}
+export function readAssistedAccess(search: string, hash: string) {
+  const id = new URLSearchParams(search).get('reserva');
+  const secret = hash.slice(1);
+  return id && z.string().uuid().safeParse(id).success && /^[a-f0-9]{64}$/i.test(secret) ? { id, secret } : null;
+}
+export function assistedState(receipt: AssistedReceipt) {
+  if (receipt.reservations.every(r => r.status === 'cancelada')) return 'cancelada';
+  if (receipt.reservations.every(r => r.confirmed_at !== null && r.paid > 0 && r.status === 'confirmada')) return 'confirmada';
+  return 'pendiente_seña';
+}
+export function assistedSplit(amount: number, count: number) {
+  const cents = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || cents <= 0 || !Number.isInteger(count) || count < 1) throw new Error('Importe o personas inválidos');
+  const base = Math.floor(cents / count);
+  return Array.from({ length: count }, (_, i) => (i === count - 1 ? cents - base * (count - 1) : base) / 100);
+}
+/** All mutation authority is in the server RPC; the browser never marks payments paid. */
+export async function assistedRpc(name: string, args: Record<string, unknown>) {
+  const client = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
+  const { data, error } = await client.rpc(name, args);
+  if (error) throw new Error(error.message);
+  return data;
+}

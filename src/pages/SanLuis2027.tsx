@@ -8,13 +8,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
 import SanLuisCommercialStatus from "@/components/event/SanLuisCommercialStatus";
-import SanLuisEnrollmentForm from "@/components/event/SanLuisEnrollmentForm";
+import TripAssistedBookingForm from "@/components/event/TripAssistedBookingForm";
 import { CampKey, SAN_LUIS_INTAKE_ENABLED, sanLuisCamps, sanLuisPackages } from "@/lib/sanLuisPreRegistration";
 import { sanLuisIncludedServices, sanLuisExcludedServices } from "@/lib/sanLuisConfirmedServices";
 import { formatPrice } from "@/lib/currency";
 
 const faqs = [
-  ["¿Reservar mi lugar confirma mi reserva?", "El botón envía una solicitud identificada a administración. No cobra ni bloquea una plaza. Administración revisa alojamiento y disponibilidad; la reserva solo se confirma al acreditar la seña, después de aceptar las condiciones de inscripción y reserva. Por ahora no se emiten instrucciones de pago: el circuito de acreditación sigue pendiente de habilitación."],
+  ["¿Cuándo queda confirmada mi reserva?", "Al completar los datos y aceptar las condiciones se crea una reserva pendiente de seña, con plaza retenida durante 48 horas. Administración valida identidad y alojamiento y habilita las instrucciones de transferencia de Viajes en tu enlace privado. La reserva queda confirmada al acreditar la seña del 30% y las cuotas que ya hayan vencido. Un comprobante sin verificar no confirma pago."],
   ["¿Cuáles son las fechas y el checkout?", "El camp completo va del lunes 18 al domingo 24 de enero de 2027 (7 días, 6 noches). El Mini Camp va del jueves 21 al domingo 24 (4 días, 3 noches). En ambos, el checkout es el domingo. Los horarios y recorridos se comunicarán cuando estén confirmados."],
   ["¿Puedo ir con un acompañante?", "Podés indicarlo en el comentario. Las tarifas mostradas son por ciclista; la propuesta y disponibilidad para acompañantes se consultan por separado. No damos por confirmada su plaza."],
   ["¿Qué comidas contempla cada modalidad?", "Doble, individual y cabaña con pensión completa contemplan desayuno, almuerzo y cena. La cabaña sin pensión no contempla almuerzo ni cena. El desayuno está incluido en todos los paquetes, también en cabaña: el hotel lo incluye con cada noche."],
@@ -23,14 +23,14 @@ const faqs = [
 ];
 
 export default function SanLuis2027() {
-  const [camp, setCamp] = useState<CampKey>("full");
-  const [packageId, setPackageId] = useState<string>(sanLuisPackages.full[3].id);
+  const initialCamp: CampKey = new URLSearchParams(window.location.search).get('camp') === 'mini' ? 'mini' : 'full';
+  const [camp, setCamp] = useState<CampKey>(initialCamp);
+  const [packageId, setPackageId] = useState<string>(sanLuisPackages[initialCamp][3].id);
   const select = (key: CampKey, id: string) => { setCamp(key); setPackageId(id); };
   useEffect(() => {
     const previous = document.title;
     document.title = "Training Camp San Luis · Enero 2027 | Reybaud";
-    const robots = document.createElement("meta"); robots.name = "robots"; robots.content = "noindex, nofollow"; document.head.appendChild(robots);
-    return () => { document.title = previous; robots.remove(); };
+    return () => { document.title = previous; };
   }, []);
   const current = sanLuisCamps[camp];
   const selected = sanLuisPackages[camp].find(p => p.id === packageId);
@@ -45,12 +45,12 @@ export default function SanLuis2027() {
         <img src={scenery.url} alt="Sierras de Potrero de los Funes, San Luis" className="absolute inset-0 -z-20 h-full w-full object-cover" fetchPriority="high" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-background via-background/70 to-background/10" />
         <div className="w-full max-w-6xl mx-auto px-5 py-10 md:px-8 md:py-14 space-y-6">
-          <p className="text-accent text-sm font-semibold flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-accent shrink-0" /> {SAN_LUIS_INTAKE_ENABLED ? "Solicitudes abiertas · aprobación manual antes de pagar" : "Vista previa · inscripción próximamente"}</p>
+          <p className="text-accent text-sm font-semibold flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-accent shrink-0" /> {SAN_LUIS_INTAKE_ENABLED ? "Reservas abiertas · venta asistida" : "Reservas pausadas"}</p>
           <div><p className="font-heading text-lg uppercase text-foreground/90 mb-2">Ciclismo Reybaud · Enero 2027</p><h1 className="text-5xl md:text-7xl font-bold leading-[1.05] max-w-3xl">Training Camp<br /><span className="text-primary">San Luis</span></h1></div>
           <p className="max-w-xl text-lg leading-relaxed">Días de ruta, montaña y ciclismo compartido.<br className="hidden sm:block" /> Elegí una semana completa o una escapada de cuatro días.</p>
           <div className="flex flex-wrap gap-4 text-sm"><span className="flex gap-2 items-center"><MapPin className="h-4 w-4 text-accent" /> San Luis, Argentina</span><span className="flex gap-2 items-center"><Bike className="h-4 w-4 text-accent" /> Dirección técnica Reybaud</span></div>
           <div className="flex flex-col sm:flex-row gap-3"><Button asChild className="min-h-12"><a href="#inscripcion">Reservar mi lugar <ArrowRight className="h-4 w-4" /></a></Button><Button asChild variant="outline" className="min-h-12"><a href="#propuestas">Ver las modalidades <ArrowDown className="h-4 w-4" /></a></Button></div>
-          <p className="text-xs text-muted-foreground">Tarifas definitivas por ciclista. El botón envía una solicitud a administración; no confirma cupo ni cobra.</p>
+          <p className="text-xs text-muted-foreground">Precios confirmados por ciclista. Reserva pendiente de seña, con retención de plaza por 48 horas. Confirmación al acreditar el pago.</p>
         </div>
       </section>
 
@@ -72,7 +72,7 @@ export default function SanLuis2027() {
             </article>)}</div>
           </TabsContent>)}
         </Tabs>
-        <div className="mt-6 space-y-2 text-sm text-muted-foreground leading-relaxed"><p>Las cabañas con y sin comidas comparten inventario. No se ofrecen habitaciones triples convencionales.</p><p>Máximo físico compartido: 39 personas entre ambos camps (10 individuales, 10 dobles y 3 cabañas de 3 plazas). Los techos de 30 y 15 no se suman: cada alojamiento requiere validación del hotel. La cabaña del staff no integra este cupo. Enviar una solicitud no bloquea una plaza.</p><p>Todos los paquetes incluyen jersey oficial con selección de talle. Recorridos y horarios se comunicarán en el programa operativo.</p></div>
+        <div className="mt-6 space-y-2 text-sm text-muted-foreground leading-relaxed"><p>Las cabañas con y sin comidas comparten inventario. No se ofrecen habitaciones triples convencionales.</p><p>Máximo físico compartido: 39 personas entre ambos camps (10 individuales, 10 dobles y 3 cabañas de 3 plazas). Los techos de 30 y 15 no se suman. La cabaña del staff no integra este cupo. La reserva pendiente retiene una plaza; administración valida la distribución del alojamiento antes de habilitar la seña.</p><p>Todos los paquetes incluyen jersey oficial con selección de talle. Recorridos y horarios se comunicarán en el programa operativo.</p></div>
       </section>
 
       <section aria-label="Servicios confirmados" className="max-w-6xl mx-auto px-5 pb-10 md:px-8">
@@ -86,13 +86,13 @@ export default function SanLuis2027() {
       <section className="bg-secondary/50 border-y border-border"><div className="max-w-6xl mx-auto px-5 py-10 md:px-8 grid md:grid-cols-3 gap-8">
         <div><Mountain className="h-7 w-7 text-primary mb-3" /><h2 className="text-2xl mb-2">Entrenar en San Luis</h2><p className="text-sm text-muted-foreground leading-relaxed">Un entorno de sierras para dedicarle tiempo al ciclismo de ruta y compartir la experiencia con Reybaud.</p></div>
         <div><Bike className="h-7 w-7 text-accent mb-3" /><h3 className="text-2xl mb-2">Con dirección técnica</h3><p className="text-sm text-muted-foreground leading-relaxed">Dirección técnica Reybaud y acompañamiento en las salidas. Recorridos, horarios y organización por niveles se comunicarán cuando estén confirmados.</p></div>
-        <div><Users className="h-7 w-7 text-primary mb-3" /><h3 className="text-2xl mb-2">Gestión con administración</h3><p className="text-sm text-muted-foreground leading-relaxed">Tu solicitud identifica a cada participante y llega a administración para revisar alojamiento y cupo compartido. No hay cobro ahora; la reserva se confirma únicamente al acreditar la seña.</p></div>
+        <div><Users className="h-7 w-7 text-primary mb-3" /><h3 className="text-2xl mb-2">Reserva con acompañamiento</h3><p className="text-sm text-muted-foreground leading-relaxed">Reservás con tus datos y una aceptación expresa, sin firmar un documento separado. Administración valida el alojamiento y el pago de la cuenta de Viajes. Tu enlace privado conserva la reserva, las cuotas y el saldo del evento.</p></div>
       </div></section>
 
       <section id="inscripcion" className="relative scroll-mt-6 max-w-6xl mx-auto px-5 py-12 md:px-8 md:py-16 grid lg:grid-cols-[1fr_1.5fr] gap-10">
         <span id="preinscripcion" className="absolute -top-6" aria-hidden="true" />
         <div><p className="text-accent text-sm uppercase font-semibold mb-2">Solicitud con revisión manual</p><h2 className="text-4xl mb-4">Reservar mi lugar</h2><p className="text-muted-foreground leading-relaxed">Contanos quiénes vienen y qué propuesta eligen. No necesitás ser alumno ni tener una cuenta en Reybaud. Si ya dejaste una preinscripción con el mismo email, la vinculamos sin borrarla.</p><div role="region" aria-label="Tu elección actual" className="mt-7 border-t border-border pt-5 space-y-2"><p className="font-semibold">Tu elección actual</p><p>{current.label} · {current.nights} noches</p><p className="text-sm text-muted-foreground">{current.dates} de 2027</p>{selected && <><p>{selected.label}</p><p className="text-sm text-muted-foreground">{formatPrice(selected.price, "ARS")} ARS por ciclista</p><p className="text-xs text-muted-foreground">Administración valida el alojamiento y la disponibilidad antes de pagar</p><SanLuisCommercialStatus eventId={current.id} packageId={selected.id} price={selected.price} /></>}</div></div>
-        <SanLuisEnrollmentForm camp={camp} packageId={packageId} onSelectionChange={select} />
+        <TripAssistedBookingForm camp={camp} packageId={packageId} onSelectionChange={select} />
       </section>
       <section className="max-w-6xl mx-auto px-5 pb-14 md:px-8"><h2 className="text-3xl mb-6">Antes de sumarte</h2><Accordion type="single" collapsible>{faqs.map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger className="text-left gap-4">{q}</AccordionTrigger><AccordionContent className="max-w-3xl text-muted-foreground leading-relaxed">{a}</AccordionContent></AccordionItem>)}</Accordion></section>
     </main>

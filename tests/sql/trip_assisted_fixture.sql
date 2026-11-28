@@ -1,0 +1,10 @@
+ALTER TABLE public.event_external_participants ADD COLUMN telefono text,ADD COLUMN notas text;
+ALTER TABLE public.event_reservations ADD COLUMN access_token text DEFAULT encode(extensions.gen_random_bytes(32),'hex');
+ALTER TABLE public.reservation_payments ADD PRIMARY KEY(id);
+ALTER TABLE public.reservation_payments ADD COLUMN original_amount numeric,ADD COLUMN original_currency text,ADD COLUMN event_currency text,ADD COLUMN exchange_rate_to_event_currency numeric,ADD COLUMN payment_date date,ADD COLUMN payment_method text,ADD COLUMN payment_reference text,ADD COLUMN review_action text,ADD COLUMN reviewed_at timestamptz,ADD COLUMN reviewed_by uuid,ADD COLUMN review_notes text,ADD COLUMN notes text,ADD COLUMN cuenta_mp_id uuid,ADD COLUMN mp_payment_id text;
+CREATE TABLE public.cuentas_mp(id uuid PRIMARY KEY,activa boolean);
+CREATE TABLE public.cuenta_mp_routing(cuenta_mp_id uuid,unidad_negocio text,activa boolean);
+CREATE TABLE public.admin_notification_events(tipo text,prioridad text,reservation_id uuid,payload jsonb,deduplication_key text UNIQUE);
+INSERT INTO public.cuentas_mp VALUES('977eccd7-9f06-4423-a5c0-508e35fdbded',true);
+INSERT INTO public.cuenta_mp_routing VALUES('977eccd7-9f06-4423-a5c0-508e35fdbded','viaje_camp',true);
+CREATE FUNCTION public._trip_native_due_amount(uuid,date) RETURNS numeric LANGUAGE sql AS $$ SELECT coalesce(sum(greatest(amount-coalesce(paid_amount,0),0)) FILTER(WHERE installment_type='sena' OR due_date<=$2),0) FROM public.reservation_installments WHERE reservation_id=$1 $$;

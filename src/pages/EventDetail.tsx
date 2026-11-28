@@ -50,6 +50,7 @@ import { resolveEventPublicAudience } from "@/lib/eventPublicAudience";
 import { isEventDateTbd, DATES_TBD_LABEL } from "@/lib/eventDates";
 import { premiumDateSummary } from "@/lib/premiumEventSummary";
 import { eventRescheduledPresentation } from "@/lib/eventRescheduledPresentation";
+import { isSanLuisEvent, sanLuisCamps } from "@/lib/sanLuisPreRegistration";
 
 type Alumno = Tables<"alumnos">;
 
@@ -221,6 +222,10 @@ const EventDetail = () => {
       .eq("id", id)
       .maybeSingle()
       .then(({ data }) => {
+        if (data && isSanLuisEvent(id) && (data.metadata as any)?.assisted_sale?.enabled === true) {
+          navigate(`/san-luis-2027?camp=${id === sanLuisCamps.mini.id ? 'mini' : 'full'}#inscripcion`, { replace: true });
+          return;
+        }
         if (data) setEvent(data as unknown as Event);
         setLoading(false);
       });

@@ -1,3 +1,8 @@
+## San Luis · Venta asistida real (28/11/2026 23:13 UTC)
+- [ ] Reserva pública transaccional, términos versionados, caducidad 48h y cupo compartido, sin vincular alumnos por email declarado.
+- [ ] Validación admin y transferencia/efectivo auditados en pagos/cuotas/cuenta del evento; pasarela automática cerrada.
+- [ ] Pruebas aisladas de concurrencia, duplicados, permisos, ledger y aceptación; activar solo dos camps y publicar/verificar producción.
+
 ## San Luis · Lanzamiento asistido solicitado (28/11/2026 23:08 UTC)
 - [x] Ajustar CTA «Reservar mi lugar», ocho tarifas definitivas y recepción identificada sin prometer cupo confirmado; 14 pruebas y build OK, selección móvil sin desborde.
 - [x] Verificar alcance y cobro manual: el trigger de reservation_payments rechaza también señas administrativas; preparación=false, pago=false con CHECK(false), ocho paquetes inactivos, cero solicitudes/reservas. No se modificaron Cloud, mensualidades ni funciones.
