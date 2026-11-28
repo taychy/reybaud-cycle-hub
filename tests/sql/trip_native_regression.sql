@@ -9,7 +9,7 @@ DO $$ DECLARE req uuid; out jsonb; rid uuid; token text; BEGIN
 END $$;
 -- Explicit approval and preparation flag are enabled ONLY in this disposable database, never Cloud.
 UPDATE public.trip_capacity_pools SET native_preparation_enabled=true;
-UPDATE public.events SET metadata=jsonb_build_object('terms_validation',jsonb_build_object('status','validated','version','QA-1','legal_review_confirmed',true,'consumer_controls_verified',true,'source_sha256',repeat('a',64),'provider',jsonb_build_object('name','Proveedor QA','tax_id','Identidad QA','address','Domicilio QA','contact','Canal QA'),'insurance',jsonb_build_object('insurer','Seguro QA','validity','Vigencia QA','risks','Riesgos QA','limits','Limites QA','exclusions','Exclusiones QA')),'terminos_version','QA-1','politica_sena','Seña 30% antes de confirmar.','politica_cancelacion','Texto exclusivamente de prueba aislada.','politica_pagos','30/35/35; 15/12/2026 y 10/01/2027.','reglamento_texto','Reglamento exclusivamente de prueba aislada.');
+UPDATE public.events SET metadata=jsonb_build_object('terms_validation',jsonb_build_object('status','validated','version','QA-1','legal_review_confirmed',true,'consumer_controls_verified',true,'source_sha256',repeat('a',64),'provider',jsonb_build_object('name','Proveedor QA','tax_id','Identidad QA','address','Domicilio QA','contact','Canal QA'),'insurance',jsonb_build_object('accredited',true,'policy_number','Póliza QA','proof_reference','Documento QA','insurer','Seguro QA','validity','Vigencia QA','risks','Riesgos QA','limits','Limites QA','exclusions','Exclusiones QA')),'terminos_version','QA-1','politica_sena','Seña 30% antes de confirmar.','politica_cancelacion','Texto exclusivamente de prueba aislada.','politica_pagos','30/35/35; 15/12/2026 y 10/01/2027.','reglamento_texto','Reglamento exclusivamente de prueba aislada.');
 DO $$ DECLARE req uuid:=md5('101')::uuid; out jsonb; rid uuid; token text; before_remaining integer; BEGIN
  before_remaining:=(public.get_trip_request_capacity('5380df24-6bbf-4d25-81cd-a1ab2b41bd94','00000000-0000-4000-8000-000000000040')->>'remaining')::int;
  ASSERT before_remaining=7;
@@ -36,11 +36,11 @@ DO $$ DECLARE req uuid:=md5('101')::uuid; out jsonb; rid uuid; token text; befor
  UPDATE public.event_reservations SET terminos_token_expires_at=now()-interval '1 day' WHERE id=rid;
  ASSERT public.get_reservation_terms_by_token(token)->>'status'='expirado';
  UPDATE public.event_reservations SET terminos_token_expires_at=now()+interval '1 day' WHERE id=rid;
- UPDATE public.events SET metadata=jsonb_set(metadata,'{terms_validation,legal_review_confirmed}','false') WHERE id='408a8eb8-fb62-4a50-ad6d-040bd5716797';
+ UPDATE public.events SET metadata=jsonb_set(metadata,'{terms_validation,status}','"pendiente"') WHERE id='408a8eb8-fb62-4a50-ad6d-040bd5716797';
  ASSERT public.get_reservation_terms_by_token(token) = '{"status":"bloqueado","payment_enabled":false}'::jsonb;
  BEGIN PERFORM public.accept_reservation_terms_by_token(token,'QA-1'); RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Aceptación bloqueada:%'; END;
  ASSERT (SELECT terminos_pendientes FROM public.event_reservations WHERE id=rid);
- UPDATE public.events SET metadata=jsonb_set(metadata,'{terms_validation,legal_review_confirmed}','true') WHERE id='408a8eb8-fb62-4a50-ad6d-040bd5716797';
+ UPDATE public.events SET metadata=jsonb_set(metadata,'{terms_validation,status}','"validated"') WHERE id='408a8eb8-fb62-4a50-ad6d-040bd5716797';
  BEGIN INSERT INTO public.reservation_payment_intents(reservation_id,amount,status) VALUES(rid,585000,'pendiente'); RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Cobro bloqueado:%'; END;
  ASSERT NOT EXISTS(SELECT 1 FROM public.reservation_payment_intents);
  BEGIN UPDATE public.event_reservations SET accepted_terms=true,terminos_pendientes=false WHERE id=rid; RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Solo el participante%'; END;

@@ -25,6 +25,7 @@ import { getShareOrigin, copyToClipboard } from "@/lib/eventLinks";
 import { isSanLuisEvent, SAN_LUIS_PUBLIC_PATH, sanLuisPreRegistrationSummary } from "@/lib/sanLuisPreRegistration";
 import { csvCell } from "@/lib/rescheduling";
 import BookingOpeningChecklist from "@/components/admin/BookingOpeningChecklist";
+import TripConsumerRequestsPanel from "@/components/admin/TripConsumerRequestsPanel";
 import SanLuis2027ContractDraftPanel from "@/components/admin/SanLuis2027ContractDraftPanel";
 import SanLuisEnrollmentRequestsPanel from "@/components/admin/SanLuisEnrollmentRequestsPanel";
 
@@ -265,15 +266,17 @@ export default function AdminEventWaitlist() {
       </div>
 
       <Tabs defaultValue="anotados" className="space-y-4">
-        <TabsList className={isMaratona ? 'flex h-auto w-full flex-wrap justify-start gap-1' : undefined}>
+        <TabsList className={isMaratona || isSanLuis ? 'flex h-auto w-full flex-wrap justify-start gap-1' : undefined}>
           <TabsTrigger value="anotados">{isMaratona ? 'Solicitudes de reserva' : 'Anotados'} ({entries.length})</TabsTrigger>
           {isMaratona&&<TabsTrigger value="apertura">Apertura segura</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="solicitudes">Solicitudes de inscripción</TabsTrigger>}
-          {isSanLuis&&<TabsTrigger value="contrato">Borrador contractual</TabsTrigger>}
+          {isSanLuis&&<TabsTrigger value="contrato">Condiciones de inscripción y reserva</TabsTrigger>}
+          {isSanLuis&&<TabsTrigger value="derechos">Bajas y arrepentimiento</TabsTrigger>}
           <TabsTrigger value="config">Configuración</TabsTrigger>
         </TabsList>
 
         {isSanLuis&&<TabsContent value="solicitudes"><SanLuisEnrollmentRequestsPanel /></TabsContent>}
+        {isSanLuis&&id&&<TabsContent value="derechos"><TripConsumerRequestsPanel eventId={id} /></TabsContent>}
         {isSanLuis&&id&&<TabsContent value="contrato"><SanLuis2027ContractDraftPanel eventId={id} /></TabsContent>}
 
         <TabsContent value="anotados" className="space-y-4">

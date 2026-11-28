@@ -1,12 +1,7 @@
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
 import { getReybaudFxRate } from "../_shared/fx-rates.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -21,8 +16,8 @@ Deno.serve(async (req) => {
     if (!reservation_id) return json({ error: "Falta reservation_id" }, 400);
 
     const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     );
 
     const { data: reservation, error: resErr } = await supabaseAdmin
@@ -31,6 +26,9 @@ Deno.serve(async (req) => {
       .eq("id", reservation_id)
       .single();
     if (resErr || !reservation) return json({ error: "Reserva no encontrada" }, 404);
+    const { data: controlledTrip, error: poolError } = await supabaseAdmin.from("trip_capacity_events").select("event_id").eq("event_id", reservation.event_id).maybeSingle();
+    if (poolError) return json({ error: "No se pudo verificar la habilitación del viaje. No se inició ningún cobro." }, 503);
+    if (controlledTrip) return json({ error: "Cobro cerrado: faltan datos acreditados del seguro, ficha del prestador y verificación integral de seña y cuenta corriente.", code: "controlled_trip_payment_closed" }, 409);
     if ((reservation as any).terminos_pendientes) {
       return json({ error: "Antes de pagar tenés que aceptar las condiciones del viaje.", code: "terms_pending" }, 409);
     }

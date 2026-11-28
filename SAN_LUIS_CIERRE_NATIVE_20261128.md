@@ -1,3 +1,18 @@
+# Actualización 28/11/2026 · Condiciones de inscripción y reserva
+
+- Corrección Scarlett: San Luis octubre 2026 NO tenía contrato formal separado. Una sola casilla de aceptación expresa por participante; resumen y acceso a condiciones completas. Revisión por abogado recomendable, no firma obligatoria.
+- Documento fuente actualizado y borrador administrativo v5 append-only, SHA256 `83035b3864857c9f5781663bd90f21d08f7da6d4fcf80f4bb6b904832646b93b`. No publicado ni vigente. Propuesta 15% excluida del texto para participantes, conservada solo internamente.
+- Baja y arrepentimiento en primer acceso de la landing y espacio de reserva de enero; recepción sin login, motivo/referencia opcionales, constancia descargable, token/identidad verificados o bandeja privada pendiente. Revisión admin auditada; no cancela cupos ni ejecuta dinero.
+- Nuevo cálculo privado de importe exigible suma seña y cuotas vencidas. Conversión administrativa/pool/cuotas existentes conservados; se exige póliza, documentación acreditada y prestador completo antes de aceptar/cobrar. No se activó nada.
+- Prestador de viajes verificado: Scarlett Tayná Barros Silva, activo y con credenciales; domicilio y email comercial no cargados. Editor existente: `/admin/configuracion?tab=finanzas` → Emisores fiscales. No se inventó domicilio ni aseguradora.
+- Bloqueos concretos: aseguradora/póliza/documentación 2027 no acreditadas; ficha de prestador incompleta; condiciones finales por aprobar en evento; seña y ledger completo aún no verificados en un único end-to-end integrado con guards. Pruebas separadas del core de cuotas/MP no equivalen a venta habilitada. Backend derechos preparado; interfaz pendiente de publicación.
+- Verificación: 67 Vitest; SQL nativo descartable con última plaza y doble conversión concurrente, rollback, RLS, aceptación, derechos, cuotas vencidas; 31 regresiones SQL del core MP con cuatro webhooks concurrentes. Este último usa candidato existente 0112, sin aplicarlo en Cloud. Build OK. Navegador móvil anónimo con RPC interceptada (ninguna escritura real), admin propio con v5 real y editor fiscal.
+- Inventario 39; preparación y cobro false; ocho paquetes y planes inactivos; cero reservas, pagos, holds, links y solicitudes de derechos reales. Eventos/paquetes con huella igual antes/después. Trabajo mensualidades e4b64be3 intacto.
+- Sin deploy ni publicación: HEAD también contiene mensualidades pendientes fuera de esta autorización. Solo solicitudes públicas previas siguen en producción.
+
+---
+## Cierre anterior (histórico, sustituido en los puntos anteriores)
+
 # San Luis enero 2027 · cierre solicitado, venta todavía bloqueada
 
 ## Resultado real

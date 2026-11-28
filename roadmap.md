@@ -1,3 +1,10 @@
+## San Luis · Condiciones y derechos del participante (28/11/2026)
+- [x] Condiciones con aceptación única, texto completo y snapshot individual; v5 admin-only coincide por SHA256. Sin firma separada ni abogado obligatorio.
+- [x] Backend privado y controles en landing/reserva: sin login, constancia, idempotencia, identidad pendiente o validada, revisión auditada; cero cancelaciones/dinero automático.
+- [x] 67 Vitest, SQL nativo/capacidad/derechos y 31 regresiones core MP en base descartable con concurrencia; build OK. No cambia mensualidades. Ledger completo aún no verificado como end-to-end integrado.
+- [x] Auditoría: inventario39/preparaciónfalse/cobrofalse, ocho paquetes y planes inactivos, cero operaciones. Domicilio/contacto prestador y póliza2027 pendientes.
+- [ ] Activar venta y publicar: faltan datos acreditados de seguro y prestador, aprobación de condiciones y prueba integrada seña/ledger; HEAD incluye mensualidades pendientes no autorizadas aquí.
+
 ## Mensualidades diciembre · Corrección aislada (28/11/2026)
 - [x] Proteger reutilización por período en Cloud y preparar validación de preferencia/tarjeta/preapproval; descuentos y excepciones con prueba administrativa auditada, sin actualizar históricos.
 - [x] Mostrar obligación efectiva y esperar cotización; UI móvil aislada confirma diciembre/$73.500 y envía ese mismo importe, sin red de cobro.

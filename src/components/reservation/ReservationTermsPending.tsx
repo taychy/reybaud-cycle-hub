@@ -48,19 +48,21 @@ export function TermsText({ terms }: { terms: TermsSnapshot }) {
 }
 
 /** Aceptación con checkbox. `onAccept` devuelve error o null. */
-export function TermsAcceptForm({ terms, onAccept }: { terms: TermsSnapshot; onAccept: (version: string) => Promise<string | null> }) {
+export function TermsAcceptForm({ terms, onAccept, inscription = false }: { terms: TermsSnapshot; onAccept: (version: string) => Promise<string | null>; inscription?: boolean }) {
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => { setChecked(false); setError(null); }, [terms.version]);
   return (
     <div className="space-y-4">
-      <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-border p-4"><TermsText terms={terms} /></div>
+      {inscription ? <details className="border-y border-border py-3"><summary className="cursor-pointer font-medium">Ver condiciones completas · versión {terms.version}</summary><div className="mt-3"><TermsText terms={terms} /></div></details> : <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-border p-4"><TermsText terms={terms} /></div>}
       <label className="flex items-start gap-2 text-sm">
         <Checkbox checked={checked} onCheckedChange={(v) => setChecked(v === true)} aria-label="Acepto las condiciones" />
-        <span>Leí y acepto la política de seña, cancelación, pagos y el reglamento del viaje.</span>
+        <span>{inscription ? "Leí y acepto las condiciones de inscripción y reserva, el paquete, el precio y el plan de pagos mostrados." : "Leí y acepto la política de seña, cancelación, pagos y el reglamento del viaje."}</span>
       </label>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Button className="w-full" disabled={!checked || busy} onClick={async () => {
+        if (!checked || busy) return;
         setBusy(true); setError(null);
         const e = await onAccept(terms.version || "1");
         if (e) setError(e);
@@ -114,7 +116,8 @@ export function AdminTermsBadge({ r, onChanged }: { r: any; onChanged?: () => vo
         if (error) { toast({ title: "No se pudo generar el enlace", description: error.message, variant: "destructive" }); setBusy(false); return; }
         token = (data as any)?.token; onChanged?.();
       }
-      await navigator.clipboard?.writeText(termsLink(token!)).catch(() => {});
+      if (!token) { setBusy(false); return; }
+      await navigator.clipboard?.writeText(termsLink(token)).catch(() => {});
       toast({ title: "Enlace de condiciones copiado", description: "Válido 30 días y solo sirve para aceptar las condiciones." });
       setBusy(false);
     };

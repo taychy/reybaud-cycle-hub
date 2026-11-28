@@ -1,5 +1,7 @@
-# Training Camp San Luis 2027 — condiciones de contratación
-**Versión comercial consolidada · 28 de noviembre de 2026 · para revisión jurídica antes de la publicación y activación del cobro**
+# Training Camp San Luis 2027 — Condiciones de inscripción y reserva
+**Versión comercial consolidada · 28 de noviembre de 2026 · pendiente de completar datos obligatorios antes del cobro**
+
+San Luis octubre 2026 no tenía contrato formal separado. Estas condiciones se aceptan mediante una única casilla expresa en el checkout, sin documento adicional a firmar. La revisión por un abogado es recomendable; no sustituye los derechos legales ni la verificación de datos y del circuito de pago.
 
 ## 1. Partes, modalidad y objeto
 El Camp se comercializa bajo el nombre **Ciclismo Reybaud**, en adelante «la Organización». Los datos de identificación fiscal y domicilio del prestador se incorporarán a la ficha pública antes de activar pagos. El participante es la persona identificada en su ficha de reserva individual.
@@ -49,7 +51,7 @@ La seguridad prevalece sobre el cumplimiento del cronograma. Cuando condiciones 
 
 La **reserva y todos los pagos acreditados se trasladarán sin recargo** a la próxima fecha comunicada, conservando la titularidad, la categoría y el historial de pagos, siempre con opción efectiva del participante de **rechazar la nueva fecha y solicitar el reintegro**.
 
-Para atender los gastos ya realizados e irrecuperables, la Organización propone que, **únicamente cuando la ley lo permita**, cualquier deducción de ese reintegro se limite al costo real, razonable, directamente atribuible a la reserva, individualizado y documentado, **con un techo absoluto del 15% de lo efectivamente abonado**. No se descontará el 15% por defecto ni el valor estimado del tiempo administrativo. Si se encargó un jersey personalizado, solo podrá considerarse si su personalización fue informada y aceptada antes de la compra y existe comprobante de un costo no recuperable. Se exhibirá el cálculo y la documentación y se ofrecerá revisión. **Esta cláusula no restringe derechos imperativos del consumidor, ni habilita un descuento donde corresponda reintegro íntegro.** Su uso queda expresamente sujeto a revisión jurídica antes de cobrar.
+No se aplican deducciones ni reintegros automáticos. La solicitud de reintegro y la respuesta quedan registradas, con revisión de los derechos legales aplicables y de los pagos efectivamente acreditados.
 
 Si la reprogramación, suspensión o cancelación responde a una causa **imputable a la Organización** o no se presta una alternativa aceptada, se ofrecerá la restitución íntegra de lo pagado, sin perjuicio de otros derechos que correspondan.
 
@@ -57,7 +59,7 @@ Si la reprogramación, suspensión o cancelación responde a una causa **imputab
 La Organización podrá modificar rutas, horarios y actividades por clima, estado del camino, autoridades o razones objetivas de seguridad, procurando una prestación equivalente. El participante se compromete a usar casco, llevar bicicleta en condiciones mecánicas seguras, respetar la normativa de tránsito y las instrucciones del equipo técnico, e informar previamente condiciones de salud relevantes para una participación segura. La Organización informará los requisitos de aptitud médica antes de la salida.
 
 ## 8. Atención médica, bienes y responsabilidades
-**Todos los paquetes del Training Camp San Luis enero de 2027 incluyen seguro de accidentes personales**, confirmado por la Organización el 28/11/2026. Se informarán antes del cobro la aseguradora, la vigencia, los riesgos cubiertos, los límites y las exclusiones, sin atribuirlo a una prestadora no verificada. El participante también deberá informar su contacto de emergencia y su cobertura sanitaria habitual. La Organización no excluye ni limita responsabilidades que legalmente le correspondan por su prestación. El cuidado ordinario de bicicletas y pertenencias personales será responsabilidad de su titular, sin perjuicio de eventuales responsabilidades legales de terceros o de la Organización.
+**Todos los paquetes del Training Camp San Luis enero de 2027 incluyen seguro de accidentes personales**, confirmado por la Organización el 28/11/2026. Se informarán antes del cobro la aseguradora, el número de póliza, la referencia de documentación acreditada, la vigencia, los riesgos cubiertos, los límites y las exclusiones, sin atribuirlo a una prestadora no verificada. El participante también deberá informar su contacto de emergencia y su cobertura sanitaria habitual. La Organización no excluye ni limita responsabilidades que legalmente le correspondan por su prestación. El cuidado ordinario de bicicletas y pertenencias personales será responsabilidad de su titular, sin perjuicio de eventuales responsabilidades legales de terceros o de la Organización.
 
 ## 9. Imagen y datos personales
 La aceptación de la reserva **no implica consentimiento para publicar fotos, videos o testimonios identificables con fines promocionales**. La autorización para uso comercial de imagen será solicitada por separado, de forma opcional y revocable para usos futuros. Los datos personales se utilizarán para gestionar la inscripción, pagos, alojamiento, seguridad y comunicaciones operativas conforme a la normativa aplicable y la política de privacidad que se exhiba antes de contratar.
@@ -65,11 +67,11 @@ La aceptación de la reserva **no implica consentimiento para publicar fotos, vi
 ## 10. Comunicaciones, arrepentimiento y aceptación
 La Organización notificará pagos, confirmaciones, cambios de fecha y datos operativos mediante los canales oficiales informados en la ficha individual. El cliente podrá solicitar bajas o revocación por medios accesibles y recibirá constancia de la solicitud.
 
-Para ventas a distancia deberán estar visibles en la web el **modelo de contrato** y los **botones de arrepentimiento y baja**, de acuerdo con la legislación vigente, incluida la **Disposición 954/2025** y sus reglas especiales para servicios turísticos con fecha determinada.
+Para ventas a distancia deberán estar visibles en la web las **Condiciones de inscripción y reserva completas** y los **botones de arrepentimiento y baja**, de acuerdo con la legislación vigente, incluida la **Disposición 954/2025** y sus reglas especiales para servicios turísticos con fecha determinada.
 
 La plataforma guardará para cada participante: identidad, modalidad y paquete elegido, precio final, servicios confirmados, versión íntegra de este texto, fecha/hora y forma de aceptación, estado de seña y cuotas, confirmación de alojamiento y constancias de modificación o devolución.
 
 **Ficha individual a completar antes de aceptar:** nombre completo; DNI; email; teléfono; Camp completo o Mini Camp; paquete elegido; precio final; detalle de comidas (desayuno incluido en todos los paquetes); servicios adicionales efectivamente incluidos; titular y medio de pago; cobertura médica; datos del prestador (razón social, CUIT, domicilio y atención); fecha/hora de aceptación.
 
 ---
-**Estado del documento:** versión comercial consolidada, **no texto vigente en el checkout ni aprobación jurídica**. No habilita reservas confirmadas ni cobros hasta completar identificación del prestador, detalle definitivo de prestaciones, validación legal de cancelación/reprogramación y circuitos técnicos de pago/cuenta corriente.
+**Estado del documento:** versión comercial consolidada, **no texto vigente en el checkout ni aprobación jurídica**. No habilita reservas confirmadas ni cobros hasta completar identificación del prestador, detalle definitivo de prestaciones, aprobación de condiciones respetuosas de los derechos del consumidor y circuitos técnicos de pago/cuenta corriente.

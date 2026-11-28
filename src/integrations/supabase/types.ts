@@ -4678,6 +4678,117 @@ export type Database = {
           },
         ]
       }
+      event_consumer_request_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          request_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          request_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_consumer_request_history_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "event_consumer_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_consumer_requests: {
+        Row: {
+          contact_email: string
+          created_at: string
+          event_id: string
+          id: string
+          identity_state: string
+          kind: string
+          message: string
+          receipt_hash: string
+          reference: string
+          reservation_id: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          submission_id: string
+        }
+        Insert: {
+          contact_email: string
+          created_at?: string
+          event_id: string
+          id?: string
+          identity_state?: string
+          kind: string
+          message?: string
+          receipt_hash: string
+          reference?: string
+          reservation_id?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submission_id: string
+        }
+        Update: {
+          contact_email?: string
+          created_at?: string
+          event_id?: string
+          id?: string
+          identity_state?: string
+          kind?: string
+          message?: string
+          receipt_hash?: string
+          reference?: string
+          reservation_id?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_consumer_requests_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_consumer_requests_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "event_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_consumer_requests_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "v_reservation_account"
+            referencedColumns: ["reservation_id"]
+          },
+        ]
+      }
       event_contract_drafts: {
         Row: {
           content: Json
@@ -20189,6 +20300,10 @@ export type Database = {
         Args: { p_reservation_id: string }
         Returns: Json
       }
+      _trip_native_due_amount: {
+        Args: { p_date: string; p_reservation_id: string }
+        Returns: number
+      }
       _trip_native_terms_ready: {
         Args: { p_event_id: string }
         Returns: boolean
@@ -20533,6 +20648,15 @@ export type Database = {
       admin_resolve_trip_additional_day: {
         Args: { p_note: string; p_reservation_id: string }
         Returns: undefined
+      }
+      admin_review_event_consumer_request: {
+        Args: {
+          p_note: string
+          p_request_id: string
+          p_reservation_id?: string
+          p_status: string
+        }
+        Returns: Json
       }
       admin_review_event_enrollment_request: {
         Args: {
@@ -21765,6 +21889,10 @@ export type Database = {
           titulo: string
         }[]
       }
+      get_event_consumer_receipt: {
+        Args: { p_receipt_code: string; p_receipt_secret: string }
+        Returns: Json
+      }
       get_event_mp_viajes_outflows: {
         Args: { p_event_id: string }
         Returns: {
@@ -22167,6 +22295,10 @@ export type Database = {
       }
       get_trip_native_checkout_by_terms_token: {
         Args: { p_token: string }
+        Returns: Json
+      }
+      get_trip_native_payment_context: {
+        Args: { p_access_token?: string; p_reservation_id: string }
         Returns: Json
       }
       get_trip_request_capacity: {
@@ -23466,6 +23598,19 @@ export type Database = {
           p_nombre: string
           p_package_id: string
           p_telefono: string
+        }
+        Returns: Json
+      }
+      submit_event_consumer_request: {
+        Args: {
+          p_access_token?: string
+          p_email: string
+          p_event_id: string
+          p_kind: string
+          p_message: string
+          p_receipt_secret: string
+          p_reference: string
+          p_submission_id: string
         }
         Returns: Json
       }

@@ -6,6 +6,7 @@ import scenery from "@/assets/events/san-luis-sierras.jpg.asset.json";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
 import SanLuisCommercialStatus from "@/components/event/SanLuisCommercialStatus";
 import SanLuisEnrollmentForm from "@/components/event/SanLuisEnrollmentForm";
 import { CampKey, SAN_LUIS_INTAKE_ENABLED, sanLuisCamps, sanLuisPackages } from "@/lib/sanLuisPreRegistration";
@@ -38,6 +39,7 @@ export default function SanLuis2027() {
       <Link to="/eventos" aria-label="Volver a eventos Reybaud"><img src={logo} alt="Reybaud" className="h-12 w-28 object-contain" /></Link>
       <Button variant="ghost" asChild className="min-h-11"><Link to="/eventos"><ArrowLeft className="h-4 w-4" /> Eventos</Link></Button>
     </header>
+    <div className="max-w-6xl mx-auto px-5 pb-3 md:px-8"><TripConsumerRequestControls eventId={current.id} /></div>
     <main>
       <section className="relative isolate overflow-hidden min-h-[520px] md:min-h-[570px] flex items-end">
         <img src={scenery.url} alt="Sierras de Potrero de los Funes, San Luis" className="absolute inset-0 -z-20 h-full w-full object-cover" fetchPriority="high" />

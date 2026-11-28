@@ -4,6 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
 import { TermsAcceptForm, TermsSnapshot } from "@/components/reservation/ReservationTermsPending";
 import { nativeCheckoutSummarySchema } from "@/lib/tripNativeHandoff";
+import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
+import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
+import { sanLuisIncludedServices, sanLuisExcludedServices } from "@/lib/sanLuisConfirmedServices";
 import { formatPrice } from "@/lib/currency";
 
 type Info = { status: "pendiente" | "invalido" | "expirado" | "bloqueado"; event_title?: string; package?: string; nombre?: string; terms?: TermsSnapshot; summary?: unknown };
@@ -49,6 +52,7 @@ export default function ReservationTermsAccept() {
             <p className="text-sm text-muted-foreground">Pedile a Administración un enlace nuevo para aceptar las condiciones.</p>
           </div>
         )}
+        {summary && <TripConsumerRequestControls eventId={summary.event_id} />}
         {info?.status === "pendiente" && !invalidSummary && !done && info.terms && (
           <>
             <header className="space-y-1">
@@ -56,16 +60,17 @@ export default function ReservationTermsAccept() {
               <h1 className="text-2xl font-semibold">{info.event_title}</h1>
               {info.package && <p className="text-sm text-muted-foreground">{info.package}</p>}
             </header>
-            {summary && <section aria-label="Tu contrato individual" className="border-y border-border py-4 space-y-3">
-              <h2 className="font-semibold">Tu contrato individual · versión {info.terms.version}</h2>
+            {summary && <section aria-label="Condiciones de inscripción y reserva" className="border-y border-border py-4 space-y-3">
+              <h2 className="font-semibold">Condiciones de inscripción y reserva · versión {info.terms.version}</h2>
               <p className="text-sm">{literalDate(summary.check_in)} al {literalDate(summary.check_out)} · {summary.package}</p>
               <p className="font-semibold">{formatPrice(summary.price, summary.currency)} ARS por participante</p>
               <ul className="text-sm space-y-2">{summary.payment_plan.calculated.installments.map(i => <li key={i.numero} className="flex flex-wrap justify-between gap-2"><span>{i.descripcion} · {literalDate(i.due_date)}</span><span>{formatPrice(i.monto, summary.currency)} ARS</span></li>)}</ul>
               <div className="text-sm space-y-1"><h3 className="font-semibold">Prestador</h3><p>{summary.provider.name} · CUIT {summary.provider.tax_id}</p><p>{summary.provider.address}</p><p>{summary.provider.contact}</p></div>
-              <div className="text-sm space-y-1"><h3 className="font-semibold">Seguro de accidentes personales</h3><p>{summary.insurance.insurer} · {summary.insurance.validity}</p><p>Cobertura: {summary.insurance.risks}</p><p>Límites: {summary.insurance.limits}</p><p>Exclusiones: {summary.insurance.exclusions}</p></div>
+              <div className="text-sm space-y-1"><h3 className="font-semibold">Seguro de accidentes personales</h3><p>{summary.insurance.insurer} · Póliza {summary.insurance.policy_number} · {summary.insurance.validity}</p><p>Constancia: {summary.insurance.proof_reference}</p><p>Cobertura: {summary.insurance.risks}</p><p>Límites: {summary.insurance.limits}</p><p>Exclusiones: {summary.insurance.exclusions}</p></div>
+              {isSanLuisEvent(summary.event_id) && <div className="text-sm space-y-2"><h3 className="font-semibold">Servicios incluidos</h3><ul className="list-disc pl-5">{sanLuisIncludedServices.map(s=><li key={s.key}>{s.label}</li>)}</ul><p>Desayuno incluido. Almuerzo y cena según el paquete elegido.</p><p>No incluidos: {sanLuisExcludedServices.join(', ')}.</p></div>}
               <p className="text-xs text-muted-foreground">Aceptar no acredita la seña ni confirma el cupo. El cobro sigue cerrado hasta la habilitación administrativa y verificación financiera integral. Noche 17: solo consulta, no incluida.</p>
             </section>}
-            <TermsAcceptForm terms={info.terms} onAccept={async (version) => {
+            <TermsAcceptForm inscription={!!summary} terms={info.terms} onAccept={async (version) => {
               const { data, error } = await supabase.rpc("accept_reservation_terms_by_token" as any, { p_token: token, p_version: version });
               if (error) return error.message;
               const accepted = data as { ok?: boolean; aceptado_at?: string } | null;

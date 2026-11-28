@@ -15,7 +15,7 @@ export const nativeCheckoutSummarySchema = z.object({
   check_in: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), check_out: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   price: z.number().positive(), currency: z.literal('ARS'),
   provider: z.object({ name: z.string().min(1), tax_id: z.string().min(1), address: z.string().min(1), contact: z.string().min(1) }),
-  insurance: z.object({ insurer: z.string().min(1), validity: z.string().min(1), risks: z.string().min(1), limits: z.string().min(1), exclusions: z.string().min(1) }),
+  insurance: z.object({ accredited: z.literal(true), policy_number: z.string().min(1), proof_reference: z.string().min(1), insurer: z.string().min(1), validity: z.string().min(1), risks: z.string().min(1), limits: z.string().min(1), exclusions: z.string().min(1) }),
   source_sha256: z.string().regex(/^[a-f0-9]{64}$/i),
   payment_plan: z.object({ calculated: z.object({
     total: z.number().positive(),
