@@ -9,7 +9,7 @@ DO $$ DECLARE req uuid; out jsonb; rid uuid; token text; BEGIN
 END $$;
 -- Explicit approval and preparation flag are enabled ONLY in this disposable database, never Cloud.
 UPDATE public.trip_capacity_pools SET native_preparation_enabled=true;
-UPDATE public.events SET metadata=jsonb_build_object('terms_validation',jsonb_build_object('status','validated','version','QA-1'),'terminos_version','QA-1','politica_sena','Seña 30% antes de confirmar.','politica_cancelacion','Texto exclusivamente de prueba aislada.','politica_pagos','30/35/35; 15/12/2026 y 10/01/2027.','reglamento_texto','Reglamento exclusivamente de prueba aislada.');
+UPDATE public.events SET metadata=jsonb_build_object('terms_validation',jsonb_build_object('status','validated','version','QA-1','legal_review_confirmed',true,'consumer_controls_verified',true,'source_sha256',repeat('a',64),'provider',jsonb_build_object('name','Proveedor QA','tax_id','Identidad QA','address','Domicilio QA','contact','Canal QA'),'insurance',jsonb_build_object('insurer','Seguro QA','validity','Vigencia QA','risks','Riesgos QA','limits','Limites QA','exclusions','Exclusiones QA')),'terminos_version','QA-1','politica_sena','Seña 30% antes de confirmar.','politica_cancelacion','Texto exclusivamente de prueba aislada.','politica_pagos','30/35/35; 15/12/2026 y 10/01/2027.','reglamento_texto','Reglamento exclusivamente de prueba aislada.');
 DO $$ DECLARE req uuid:=md5('101')::uuid; out jsonb; rid uuid; token text; before_remaining integer; BEGIN
  before_remaining:=(public.get_trip_request_capacity('5380df24-6bbf-4d25-81cd-a1ab2b41bd94','00000000-0000-4000-8000-000000000040')->>'remaining')::int;
  ASSERT before_remaining=7;
@@ -26,6 +26,23 @@ DO $$ DECLARE req uuid:=md5('101')::uuid; out jsonb; rid uuid; token text; befor
  ASSERT (SELECT count(*) FROM public.event_reservations)=2;
  SELECT id,terminos_token INTO rid,token FROM public.event_reservations LIMIT 1;
  ASSERT (SELECT terminos_pendientes AND NOT accepted_terms AND amount_paid=0 AND confirmed_at IS NULL FROM public.event_reservations WHERE id=rid);
+ ASSERT (public.get_reservation_terms_by_token(token)->'summary'->>'price')::numeric=1950000;
+ ASSERT (public.get_reservation_terms_by_token(token)->'summary'->'payment_plan'->'calculated'->>'sena_monto')::numeric=585000;
+ ASSERT public.get_reservation_terms_by_token(token)->>'payment_enabled'='false';
+ ASSERT public.get_reservation_terms_by_token(token)->'summary'->'provider'->>'address'='Domicilio QA';
+ ASSERT public.get_reservation_terms_by_token(token)->'summary'->'insurance'->>'insurer'='Seguro QA';
+ ASSERT NOT has_function_privilege('anon','public._trip_native_contract_summary(uuid)','EXECUTE');
+ ASSERT NOT has_function_privilege('anon','public._trip_native_checkout_ready(uuid)','EXECUTE');
+ UPDATE public.event_reservations SET terminos_token_expires_at=now()-interval '1 day' WHERE id=rid;
+ ASSERT public.get_reservation_terms_by_token(token)->>'status'='expirado';
+ UPDATE public.event_reservations SET terminos_token_expires_at=now()+interval '1 day' WHERE id=rid;
+ UPDATE public.events SET metadata=jsonb_set(metadata,'{terms_validation,legal_review_confirmed}','false') WHERE id='408a8eb8-fb62-4a50-ad6d-040bd5716797';
+ ASSERT public.get_reservation_terms_by_token(token) = '{"status":"bloqueado","payment_enabled":false}'::jsonb;
+ BEGIN PERFORM public.accept_reservation_terms_by_token(token,'QA-1'); RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Aceptación bloqueada:%'; END;
+ ASSERT (SELECT terminos_pendientes FROM public.event_reservations WHERE id=rid);
+ UPDATE public.events SET metadata=jsonb_set(metadata,'{terms_validation,legal_review_confirmed}','true') WHERE id='408a8eb8-fb62-4a50-ad6d-040bd5716797';
+ BEGIN INSERT INTO public.reservation_payment_intents(reservation_id,amount,status) VALUES(rid,585000,'pendiente'); RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Cobro bloqueado:%'; END;
+ ASSERT NOT EXISTS(SELECT 1 FROM public.reservation_payment_intents);
  BEGIN UPDATE public.event_reservations SET accepted_terms=true,terminos_pendientes=false WHERE id=rid; RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Solo el participante%'; END;
  BEGIN INSERT INTO public.reservation_payments(reservation_id,amount,currency,status) VALUES(rid,585000,'ARS','validado'); RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Cobro bloqueado:%'; END;
  BEGIN UPDATE public.event_reservations SET reservation_status='reserva_confirmada',confirmed_at=now() WHERE id=rid; RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Confirmación bloqueada%'; END;
@@ -52,6 +69,9 @@ DO $$ DECLARE t text; rid uuid; BEGIN
  ASSERT (SELECT accepted_terms AND NOT terminos_pendientes AND terminos_aceptados_at IS NOT NULL AND terminos_snapshot->>'canal'='enlace' FROM public.event_reservations WHERE id=rid);
  ASSERT public.get_reservation_terms_by_token(t)->>'status'='invalido';
  ASSERT NOT EXISTS(SELECT 1 FROM public.reservation_payments);
+ ASSERT (SELECT (terminos_snapshot->'individual_contract'->>'price')::numeric=1950000 AND terminos_snapshot->'individual_contract'->>'terms_version'='QA-1' AND (terminos_snapshot->'individual_contract'->'payment_plan'->'calculated'->>'total')::numeric=1950000 FROM public.event_reservations WHERE id=rid);
+ ASSERT (SELECT terminos_snapshot->'individual_contract'->'provider'->>'address'='Domicilio QA' AND terminos_snapshot->'individual_contract'->'insurance'->>'insurer'='Seguro QA' AND terminos_snapshot->'individual_contract'->>'source_sha256'=repeat('a',64) FROM public.event_reservations WHERE id=rid);
+ BEGIN INSERT INTO public.reservation_payment_intents(reservation_id,amount,status) VALUES(rid,585000,'pendiente'); RAISE EXCEPTION 'must fail'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'Cobro bloqueado:%'; END;
  PERFORM set_config('test.actor','00000000-0000-4000-8000-000000000001',false);
  UPDATE public.event_reservations SET reservation_status='cancelada',cancelled_at=now() WHERE id=rid;
  ASSERT (public.get_trip_request_capacity('5380df24-6bbf-4d25-81cd-a1ab2b41bd94','00000000-0000-4000-8000-000000000040')->>'remaining')::int=8;
@@ -104,3 +124,13 @@ DO $$ DECLARE plan uuid; snap jsonb; due numeric; d date; expected numeric; BEGI
  END LOOP;
 END $$;
 SELECT 'PASS: native groups, no double counting, idempotency, native terms, payments blocked, RLS, cancellation, rollback, 30/35/35 late installments' AS result;
+
+-- Other events retain their existing terms/payment-intention behavior.
+INSERT INTO public.events(id,title) VALUES('ffffffff-ffff-4fff-8fff-ffffffffffff','Otro evento QA');
+INSERT INTO public.event_reservations(id,event_id,terminos_token,terminos_token_expires_at,terminos_pendientes) VALUES('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','ffffffff-ffff-4fff-8fff-ffffffffffff',repeat('z',48),now()+interval '1 day',true);
+DO $$ BEGIN
+ ASSERT public.get_reservation_terms_by_token(repeat('z',48))->>'event_title'='Otro evento QA';
+ ASSERT NOT(public.get_reservation_terms_by_token(repeat('z',48)) ? 'summary');
+ INSERT INTO public.reservation_payment_intents(reservation_id,amount,status) VALUES('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,'pendiente');
+END $$;
+SELECT 'PASS: scoped checkout snapshot, pending legal blocks acceptance, no gateway intentions, unrelated event unchanged' AS result;

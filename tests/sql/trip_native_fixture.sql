@@ -36,3 +36,5 @@ BEGIN
  RETURN rid;
 END $$;
 CREATE FUNCTION public.qa_emails(i integer,n integer) RETURNS text[] LANGUAGE sql AS $$ SELECT array_agg('persona'||i||'-'||j||'@example.invalid' ORDER BY j) FROM generate_series(1,n) j $$;
+
+CREATE TABLE public.reservation_payment_intents(id uuid DEFAULT gen_random_uuid(),reservation_id uuid REFERENCES public.event_reservations(id),amount numeric,status text);

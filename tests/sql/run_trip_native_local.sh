@@ -19,6 +19,8 @@ PSQL=(psql -X -h "$DIR" -p "$PORT" -U lovable -d "$DB" -v ON_ERROR_STOP=1)
 SQL="${1:-$ROOT/drizzle/migrations/0130_trip_native_handoff_preparation.sql}"
 "${PSQL[@]}" -q -f "$SQL"
 "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0131_trip_native_links_explicit_privileges.sql"
+"${PSQL[@]}" -q -f "${2:-$ROOT/drizzle/migrations/0132_trip_native_checkout_contract_guards.sql}"
+"${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0133_trip_native_checkout_disclosures_snapshot.sql"
 "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_native_regression.sql"
 export CAPACITY_LOCAL_SOCKET="$DIR" CAPACITY_LOCAL_PORT="$PORT" CAPACITY_LOCAL_DB="$DB"
 python3 "$ROOT/tests/sql/trip_native_concurrency.py"

@@ -25,18 +25,18 @@ export function buildContractSections(camp: Camp): ContractSection[] {
   const fechas = camp === 'full' ? 'del lunes 18 al domingo 24 de enero de 2027 (7 días, 6 noches, salida el domingo)' : 'del jueves 21 al domingo 24 de enero de 2027 (4 días, 3 noches, salida el domingo)';
   const extra = camp === 'full' ? ' La noche previa del domingo 17/01 puede solicitarse como opcional: su disponibilidad y precio se confirman aparte y no forman parte del paquete.' : '';
   return [
-    { key: 'reserva_pagos', title: '1. Reserva y pagos', status: P, body: `El ${s.label} se realiza ${fechas}. La preinscripción no reserva cupo ni requiere pago. La plaza queda reservada únicamente cuando Ciclismo Reybaud confirma por escrito la disponibilidad de alojamiento y se acredita la seña. Plan acordado: seña del 30% del paquete; cuota del 35% con vencimiento 15/12/2026 y cuota del 35% con vencimiento 10/01/2027. Al reservar después de un vencimiento, esas cuotas son exigibles en ese momento. No se cobra mientras no estén validados hotel, precio y condiciones finales.` },
-    { key: 'precio_inclusiones', title: '2. Precio e inclusiones del paquete', status: P, body: `Las tarifas son por ciclista y estimativas hasta la confirmación del hotel y del kit. Cada paquete incluye solo el tipo de alojamiento y la gastronomía indicados: habitación doble o individual con desayuno, almuerzo y cena; cabaña de 3 plazas con desayuno, almuerzo y cena; o cabaña de 3 plazas con desayuno y sin almuerzo ni cena. El desayuno en cabaña está sujeto a validación del hotel. Los servicios y detalles finales del kit se confirmarán antes de la reserva.${extra}` },
-    { key: 'habitaciones', title: '3. Habitaciones y distribución', status: P, body: 'No se ofrecen habitaciones triples de hotel; las únicas plazas de a tres son cabañas. Las habitaciones y cabañas compartidas se asignan según disponibilidad, género y paquete contratado. Las solicitudes de compañero se consideran pero no se garantizan hasta la confirmación final del rooming.' },
-    { key: 'cancelaciones', title: '4. Cancelaciones, cambios y transferencia de cupo', status: P, body: 'Las condiciones de cancelación, devolución y transferencia se informarán antes de abrir las reservas y se aceptarán junto con la reserva [PENDIENTE: texto validado]. Toda solicitud se realiza por escrito por los canales oficiales. Reprogramación: si condiciones meteorológicas adversas ponen en riesgo la seguridad, o si sobreviene una imposibilidad de realizar el camp, Ciclismo Reybaud podrá anunciar una nueva fecha. Las inscripciones se trasladarán a esa fecha sin pago adicional; cada participante recibirá aviso y podrá elegir mantener su lugar o solicitar el reintegro por el canal indicado.' },
+    { key: 'reserva_pagos', title: '1. Reserva y pagos', status: P, body: `El ${s.label} se realiza ${fechas}. La preinscripción no reserva cupo ni requiere pago. La plaza queda confirmada únicamente después de validar alojamiento, aceptar expresamente la versión final de condiciones y acreditar la seña, con constancia de Ciclismo Reybaud. Plan acordado: seña del 30% del paquete; cuota del 35% con vencimiento 15/12/2026 y cuota del 35% con vencimiento 10/01/2027. Al reservar después de un vencimiento, esas cuotas son exigibles en ese momento. No se cobra mientras no estén validados hotel, precio y condiciones finales.` },
+    { key: 'precio_inclusiones', title: '2. Precio e inclusiones del paquete', status: P, body: `Las tarifas son ARS por ciclista; administración confirma el precio individual antes de aceptar y pagar. Cada paquete incluye solo el tipo de alojamiento y la gastronomía indicados: habitación doble o individual con desayuno, almuerzo y cena; cabaña de 3 plazas con desayuno, almuerzo y cena; o cabaña de 3 plazas con desayuno y sin almuerzo ni cena. El desayuno está incluido en todos los paquetes, también en cabañas. Todos incluyen jersey oficial con selección de talle, seguro de accidentes personales, entrenadores y guías, vehículo de apoyo, mecánico para asistencia básica, hidratación y nutrición en ruta, talleres técnicos y tecnología, entrenamientos, conectividad satelital y handys. No incluyen transporte a San Luis, traslado de bicicletas, bebidas adicionales, repuestos ni masajes.${extra}` },
+    { key: 'habitaciones', title: '3. Habitaciones y distribución', status: P, body: 'No se ofrecen habitaciones triples de hotel; las únicas plazas de a tres son cabañas. Inventario único compartido confirmado por Los Paraísos: 10 individuales, 10 dobles (20 plazas), 3 cabañas de 3 (9 plazas), total 39; staff excluido. Topes completo 30 y mini 15, sin sumarlos como stock. Las cabañas con y sin comidas comparten las mismas 9 plazas. La asignación requiere validación individual; cambios de categoría o precio requieren consentimiento previo. Las solicitudes de compañero se consideran pero no se garantizan hasta la confirmación final del rooming.' },
+    { key: 'cancelaciones', title: '4. Cancelaciones, cambios y transferencia de cupo', status: P, body: 'Borrador para revisión jurídica: respetar el arrepentimiento legal cuando corresponda. Las bajas voluntarias se evalúan por gastos reales, razonables, individualizados, documentados e irrecuperables, con detalle previo y posibilidad de reemplazo; si el cupo se revende, evitar recuperar costos dos veces. Por clima severo o imposibilidad ajena a Reybaud, traslado de reserva y pagos sin recargo a la nueva fecha con opción efectiva de rechazarla y pedir reintegro. Si la causa es atribuible a Reybaud o no se presta una alternativa aceptada, reintegro íntegro. No ejecutar automáticamente cambios ni deducciones; validación jurídica y aprobación administrativa previas.' },
     { key: 'programa_clima', title: '5. Programa y clima', status: P, body: 'Recorridos, horarios y actividades pueden ajustarse por clima, seguridad, estado de caminos, decisiones de autoridades o disponibilidad de proveedores. Ciclismo Reybaud prioriza la seguridad y procura ofrecer una alternativa equivalente.' },
     { key: 'aptitud_equipo', title: '6. Aptitud física y equipo', status: P, body: 'Cada participante declara condiciones de salud adecuadas y presenta apto médico vigente cuando se solicite. Es obligatorio usar casco, contar con una bicicleta en condiciones seguras y respetar las indicaciones del staff y las normas de tránsito.' },
     { key: 'nivel', title: '7. Nivel ciclista', status: P, body: 'El camp incluye salidas de ruta acordes al nivel informado por la organización. Cada persona debe informar lesiones, limitaciones, medicación relevante o cualquier condición que afecte su participación.' },
-    { key: 'dietas', title: '8. Alimentación y necesidades especiales', status: P, body: 'Las necesidades alimentarias deben informarse dentro del plazo que se comunique al confirmar la reserva [PENDIENTE: fecha]. Se hará lo posible por contemplarlas, sin garantizar ausencia total de contaminación cruzada. En cabaña sin almuerzo ni cena, esas comidas quedan a cargo del participante.' },
-    { key: 'seguros', title: '9. Seguro y pertenencias', status: P, body: 'Cada participante debe contar con obra social o prepaga y seguro de accidentes personales. Ciclismo Reybaud no responde por pérdida, robo o daño de bicicletas, equipos o pertenencias, salvo responsabilidad comprobable de la organización.' },
+    { key: 'dietas', title: '8. Alimentación y necesidades especiales', status: P, body: 'Las necesidades alimentarias y alergias deben informarse al reservar y actualizarse por canales oficiales. Se hará lo posible por contemplarlas, sin garantizar ausencia total de contaminación cruzada. En cabaña sin almuerzo ni cena, esas comidas quedan a cargo del participante.' },
+    { key: 'seguros', title: '9. Seguro y pertenencias', status: P, body: 'Todos los paquetes incluyen seguro de accidentes personales. Antes del cobro se deben informar aseguradora, vigencia, riesgos cubiertos, límites y exclusiones; no atribuirlo a una empresa no verificada. Cada participante informa contacto de emergencia y cobertura sanitaria habitual. No se excluyen responsabilidades legales de la organización.' },
     { key: 'convivencia', title: '10. Convivencia y conducta', status: P, body: 'Se espera conducta respetuosa con participantes, staff, alojamiento, proveedores y comunidad local. La organización podrá limitar la participación de quien ponga en riesgo la seguridad o el normal desarrollo del camp.' },
-    { key: 'imagen', title: '11. Uso de imagen', status: P, body: 'Podrán registrarse fotos y videos para comunicación de Ciclismo Reybaud. Quien no autorice el uso de su imagen debe informarlo por escrito antes del inicio.' },
-    { key: 'canales', title: '12. Canales oficiales', status: P, body: 'Toda información válida sobre pagos, horarios, cambios, logística y reprogramaciones se comunica por los canales oficiales de Ciclismo Reybaud.' },
+    { key: 'imagen', title: '11. Uso de imagen', status: P, body: 'Aceptar la reserva no autoriza el uso promocional de imágenes. El consentimiento comercial se solicita por separado, opcional y revocable para usos futuros.' },
+    { key: 'canales', title: '12. Canales oficiales', status: P, body: 'Antes de contratar deben informarse razón social, CUIT, domicilio y canal de atención del prestador, seguro y medios de pago. Modelo contractual y botones de arrepentimiento y baja accesibles según Ley 24.240 y Disposición 954/2025. Guardar identidad, precio, paquete, servicios y versión íntegra aceptada con fecha/hora. Comunicaciones por canales oficiales.' },
   ];
 }
 
@@ -59,7 +59,7 @@ export const RESCHEDULING_PROCEDURE = [
 
 export const INTERNAL_PROPOSALS = [
   { key: 'descuento_15_reintegro_post_reprogramacion', status: 'propuesta_interna_bajo_validacion_legal', vigente: false, publicable: false, aplicaAutomaticamente: false,
-    text: 'Preferencia comercial: si tras una reprogramación el participante pide devolución, retener 15%.',
+    text: 'Tope comercial propuesto de 15% de lo efectivamente abonado, únicamente para costos reales, individualizados, documentados e irrecuperables y cuando la ley lo permita; nunca retención por defecto ni tiempo administrativo estimado.',
     legalNote: 'No vigente. Requiere revisión legal (Ley 24.240, arts. 10 bis y 37): podría ser abusiva, en especial si la causa es atribuible al organizador. Nunca aplicar a causales operativas del organizador.' },
 ] as const;
 
@@ -71,10 +71,10 @@ export function reschedulingRefundAmount(paidCredited: number): number {
 export const RESERVATION_FLOW = [
   { key: 'solicitud_pendiente', label: 'Solicitud pendiente (preinscripción)' },
   { key: 'verificacion_alojamiento', label: 'Verificación manual de alojamiento, cupo y fechas superpuestas' },
-  { key: 'sena', label: 'Seña acreditada' },
+  { key: 'terminos', label: 'Aceptación individual de condiciones y plan, con versión exacta y fecha/hora' },
+  { key: 'sena', label: 'Seña acreditada al evento, nunca a mensualidades' },
   { key: 'reserva_confirmada', label: 'Reserva confirmada' },
   { key: 'cuotas', label: 'Cuotas del saldo' },
-  { key: 'terminos', label: 'Aceptación de términos' },
   { key: 'rooming', label: 'Rooming' },
 ] as const;
 
@@ -82,10 +82,12 @@ export const OPENING_BLOCKERS = [
   { key: 'inventario', label: 'Inventario confirmado por el hotel: dobles, individuales y cabañas de 3 plazas' },
   { key: 'simultaneo', label: 'Límite simultáneo de ciclistas 21–24/01 (camp completo + Mini) confirmado por hotel y vehículos' },
   { key: 'sena_cuotas', label: 'Conexión transaccional del plan acordado 30% / 35% al 15/12/2026 / 35% al 10/01/2027 con reserva y aceptación'  },
-  { key: 'noche_extra', label: 'Disponibilidad y precio de la noche extra del 17/01' },
+  { key: 'prestador', label: 'Identificación fiscal, domicilio y contacto del prestador antes de contratar' },
+  { key: 'seguro', label: 'Aseguradora, vigencia, riesgos, límites y exclusiones antes del cobro' },
+  { key: 'consumidor', label: 'Modelo de contrato y circuitos de arrepentimiento y baja verificados' },
   { key: 'reprogramacion', label: 'Política de reprogramación revisada legalmente' },
   { key: 'cancelacion', label: 'Texto de cancelación y transferencia validado' },
-  { key: 'tarifas_kit', label: 'Reconfirmación de tarifas y kit' },
+  { key: 'pago_integral', label: 'Recorrido financiero integral: seña, cuotas, saldo y cuenta corriente del evento verificados' },
 ] as const;
 
 export function packageGroup(nombre: string): PhysicalGroup {

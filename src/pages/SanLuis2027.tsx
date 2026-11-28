@@ -9,13 +9,14 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import SanLuisCommercialStatus from "@/components/event/SanLuisCommercialStatus";
 import SanLuisEnrollmentForm from "@/components/event/SanLuisEnrollmentForm";
 import { CampKey, SAN_LUIS_INTAKE_ENABLED, sanLuisCamps, sanLuisPackages } from "@/lib/sanLuisPreRegistration";
+import { sanLuisIncludedServices, sanLuisExcludedServices } from "@/lib/sanLuisConfirmedServices";
 import { formatPrice } from "@/lib/currency";
 
 const faqs = [
   ["¿Solicitar inscripción confirma mi reserva?", "No. La solicitud queda pendiente de revisión manual, sin cobro ni bloqueo de cupo. Administración verificará hotel, disponibilidad y tarifa; recién después recibirás el precio final y las condiciones para aceptarlas antes de cualquier pago."],
   ["¿Cuáles son las fechas y el checkout?", "El camp completo va del lunes 18 al domingo 24 de enero de 2027 (7 días, 6 noches). El Mini Camp va del jueves 21 al domingo 24 (4 días, 3 noches). En ambos, el checkout es el domingo. Los horarios y recorridos se comunicarán cuando estén confirmados."],
   ["¿Puedo ir con un acompañante?", "Podés indicarlo en el comentario. Las tarifas mostradas son por ciclista; la propuesta y disponibilidad para acompañantes se consultan por separado. No damos por confirmada su plaza."],
-  ["¿Qué comidas contempla cada modalidad?", "Doble, individual y cabaña con pensión completa contemplan desayuno, almuerzo y cena. La cabaña sin pensión no contempla almuerzo ni cena. El desayuno de las cabañas está sujeto a validación del hotel. La oferta final de alojamiento y servicios debe reconfirmarse."],
+  ["¿Qué comidas contempla cada modalidad?", "Doble, individual y cabaña con pensión completa contemplan desayuno, almuerzo y cena. La cabaña sin pensión no contempla almuerzo ni cena. El desayuno está incluido en todos los paquetes, también en cabaña: el hotel lo incluye con cada noche."],
   ["¿Cómo se distribuyen las habitaciones y cabañas?", "La doble es para 2 personas, la individual para 1 y la cabaña para 3. No se ofrecen habitaciones triples convencionales. Las dos tarifas de cabaña comparten el mismo inventario físico, no son cupos adicionales. La distribución se coordina según disponibilidad; el precio es por ciclista, no por habitación."],
   ["¿Puedo llegar el domingo 17 de enero?", "Solo para el camp completo podés expresar interés en una noche extra el domingo 17/01. Su precio y disponibilidad están pendientes del hotel. No está incluida en la tarifa, no se suma al total ni se cobra en la preinscripción."],
 ];
@@ -43,7 +44,7 @@ export default function SanLuis2027() {
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-background via-background/70 to-background/10" />
         <div className="w-full max-w-6xl mx-auto px-5 py-10 md:px-8 md:py-14 space-y-6">
           <p className="text-accent text-sm font-semibold flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-accent shrink-0" /> {SAN_LUIS_INTAKE_ENABLED ? "Solicitudes abiertas · aprobación manual antes de pagar" : "Vista previa · inscripción próximamente"}</p>
-          <div><p className="font-heading text-lg uppercase text-foreground/90 mb-2">Reybaud · Enero 2027</p><h1 className="text-5xl md:text-7xl font-bold leading-[1.05] max-w-3xl">Training Camp<br /><span className="text-primary">San Luis</span></h1></div>
+          <div><p className="font-heading text-lg uppercase text-foreground/90 mb-2">Ciclismo Reybaud · Enero 2027</p><h1 className="text-5xl md:text-7xl font-bold leading-[1.05] max-w-3xl">Training Camp<br /><span className="text-primary">San Luis</span></h1></div>
           <p className="max-w-xl text-lg leading-relaxed">Días de ruta, montaña y ciclismo compartido.<br className="hidden sm:block" /> Elegí una semana completa o una escapada de cuatro días.</p>
           <div className="flex flex-wrap gap-4 text-sm"><span className="flex gap-2 items-center"><MapPin className="h-4 w-4 text-accent" /> San Luis, Argentina</span><span className="flex gap-2 items-center"><Bike className="h-4 w-4 text-accent" /> Dirección técnica Reybaud</span></div>
           <div className="flex flex-col sm:flex-row gap-3"><Button asChild className="min-h-12"><a href="#inscripcion">Solicitar inscripción <ArrowRight className="h-4 w-4" /></a></Button><Button asChild variant="outline" className="min-h-12"><a href="#propuestas">Ver las modalidades <ArrowDown className="h-4 w-4" /></a></Button></div>
@@ -63,13 +64,21 @@ export default function SanLuis2027() {
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{sanLuisPackages[key].map((p, i) => <article key={p.id} className={`rounded-lg border p-5 flex flex-col gap-4 ${packageId === p.id ? "border-primary bg-primary/5" : "border-border bg-card"}`}>
               <div className="flex items-center justify-between"><BedDouble className="h-6 w-6 text-accent" />{i === 3 && <span className="text-xs font-semibold text-accent">Menor tarifa</span>}</div>
               <div><h4 className="text-xl leading-tight min-h-14">{p.label}</h4><p className="text-sm text-muted-foreground mt-1">{p.occupancy === 3 ? "Cabaña de 3 plazas" : `${p.occupancy} ${p.occupancy === 1 ? "persona" : "personas"} por habitación`}</p></div>
-              <ul className="text-sm space-y-2 flex-1"><li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />{sanLuisCamps[key].nights} noches de alojamiento</li><li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />{p.occupancy === 3 ? "Desayuno a validar con hotel" : "Desayuno en la propuesta"}</li><li className="flex gap-2"><Utensils className="h-4 w-4 shrink-0 text-accent" />{p.meals ? "Almuerzo y cena contemplados" : "Sin almuerzo ni cena"}</li></ul>
+              <ul className="text-sm space-y-2 flex-1"><li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />{sanLuisCamps[key].nights} noches de alojamiento</li><li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />Desayuno incluido</li><li className="flex gap-2"><Utensils className="h-4 w-4 shrink-0 text-accent" />{p.meals ? "Almuerzo y cena incluidos" : "Sin almuerzo ni cena"}</li></ul>
               <div><p className="text-2xl font-heading font-semibold">{formatPrice(p.price, "ARS")}</p><p className="text-xs text-muted-foreground">ARS estimados por ciclista · no por habitación</p></div>
               <Button asChild variant={packageId === p.id ? "default" : "outline"} className="min-h-11 w-full"><a href="#inscripcion" aria-label={`Solicitar inscripción: ${p.label}`} onClick={() => select(key, p.id)}>{packageId === p.id ? <><Check className="h-4 w-4" /> Solicitar esta modalidad</> : "Solicitar inscripción"}</a></Button>
             </article>)}</div>
           </TabsContent>)}
         </Tabs>
-        <div className="mt-6 space-y-2 text-sm text-muted-foreground leading-relaxed"><p>Las cabañas con y sin comidas comparten inventario. No se ofrecen habitaciones triples convencionales.</p><p>Máximo físico compartido: 39 personas entre ambos camps (10 individuales, 10 dobles y 3 cabañas de 3 plazas). Los techos de 30 y 15 no se suman: cada alojamiento requiere validación del hotel. La cabaña del staff no integra este cupo. Enviar una solicitud no bloquea una plaza.</p><p>Los servicios y detalles finales del kit se confirmarán antes de la reserva.</p></div>
+        <div className="mt-6 space-y-2 text-sm text-muted-foreground leading-relaxed"><p>Las cabañas con y sin comidas comparten inventario. No se ofrecen habitaciones triples convencionales.</p><p>Máximo físico compartido: 39 personas entre ambos camps (10 individuales, 10 dobles y 3 cabañas de 3 plazas). Los techos de 30 y 15 no se suman: cada alojamiento requiere validación del hotel. La cabaña del staff no integra este cupo. Enviar una solicitud no bloquea una plaza.</p><p>Todos los paquetes incluyen jersey oficial con selección de talle. Recorridos y horarios se comunicarán en el programa operativo.</p></div>
+      </section>
+
+      <section aria-label="Servicios confirmados" className="max-w-6xl mx-auto px-5 pb-10 md:px-8">
+        <h2 className="text-3xl mb-5">Incluido en todos los paquetes</h2>
+        <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">{sanLuisIncludedServices.map(service => <li key={service.key} className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />{service.label}</li>)}</ul>
+        <p className="text-sm text-muted-foreground mt-4">La aseguradora, vigencia, cobertura, límites y exclusiones se informarán antes de cualquier pago.</p>
+        <h3 className="text-xl mt-6 mb-3">No incluido</h3>
+        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">{sanLuisExcludedServices.map(service => <li key={service}>{service}</li>)}</ul>
       </section>
 
       <section className="bg-secondary/50 border-y border-border"><div className="max-w-6xl mx-auto px-5 py-10 md:px-8 grid md:grid-cols-3 gap-8">

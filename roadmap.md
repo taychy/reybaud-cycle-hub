@@ -1,8 +1,14 @@
+## San Luis enero 2027 · Cierre comercial solicitado (28/11/2026)
+- [x] Reconciliar servicios confirmados; copia contractual v4 admin-only verificada por SHA256, sin publicar propuestas jurídicas.
+- [x] Verificar reserva nativa, contrato individual auditado, cuotas, permisos y concurrencia en PostgreSQL descartable; 85 Vitest y build OK, navegador móvil/admin real revisados.
+- [x] Auditar cuenta viajes prod/emisor existentes; domicilio fiscal ausente, seguro sin detalle y contrato no aprobado jurídicamente. Cero reservas/pagos/holds, paquetes/planes inactivos; no publicación condicional.
+- [ ] Activar y publicar venta: bloqueado por aprobación jurídica, domicilio/ficha del prestador, detalle seguro, controles de arrepentimiento/baja y recorrido financiero integral. Proteger intenciones de pasarela y mantener CHECK(false).
+
 ## San Luis enero 2027 · Reserva nativa desde retención (28/11/2026)
 - [x] Implementar conversión atómica e idempotente por participante, con compuerta de preparación cerrada y sin activar ventas ni aceptar en nombre del usuario.
 - [x] Reutilizar condiciones y cuotas nativas 30/35/35; ocho planes inactivos, cobro bloqueado sin condiciones finales y aceptación individual.
 - [x] Probar concurrencia, grupos, doble conversión, permisos y rollback en PostgreSQL aislado; 68 pruebas, pantallas y estado Cloud verificados.
-- [ ] Habilitar preparación/cobro y verificar seña/cuenta corriente end-to-end: faltan condiciones finales aprobadas, instrucciones de pago revisadas y recorrido financiero integrado. No hay reservas/cobros reales; publicación no autorizada.
+- [ ] Habilitar preparación/cobro y verificar seña/cuenta corriente end-to-end: faltan condiciones finales aprobadas, instrucciones de pago revisadas y recorrido financiero integrado. No hay reservas/cobros reales; publicación ahora autorizada solo si circuito completo seguro, todavía no verificado.
 
 ## San Luis enero 2027 · Solicitudes de inscripción con aprobación manual (28/11/2026)
 - [x] Habilitar formulario público seguro para ambos camps, sin reserva, cobro ni cupo comprometido.

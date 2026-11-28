@@ -925,6 +925,20 @@
       "when": 1795860444037,
       "tag": "0131_trip_native_links_explicit_privileges",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1795904512343,
+      "tag": "0132_trip_native_checkout_contract_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1795904616265,
+      "tag": "0133_trip_native_checkout_disclosures_snapshot",
+      "breakpoints": true
     }
   ]
 }

@@ -20180,6 +20180,14 @@ export type Database = {
       }
       _trip_day_shared: { Args: { p_reservation_id: string }; Returns: boolean }
       _trip_food_stay: { Args: { p_reservation_id: string }; Returns: Json }
+      _trip_native_checkout_ready: {
+        Args: { p_event_id: string }
+        Returns: boolean
+      }
+      _trip_native_contract_summary: {
+        Args: { p_reservation_id: string }
+        Returns: Json
+      }
       _trip_native_terms_ready: {
         Args: { p_event_id: string }
         Returns: boolean
@@ -22145,6 +22153,10 @@ export type Database = {
       }
       get_trip_food_stay: {
         Args: { p_reservation_id: string; p_token?: string }
+        Returns: Json
+      }
+      get_trip_native_checkout_by_terms_token: {
+        Args: { p_token: string }
         Returns: Json
       }
       get_trip_request_capacity: {

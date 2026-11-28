@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, AlertTriangle } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 
 interface DraftRow { version: number; status: string; created_at: string; content: any }
 
@@ -38,8 +39,11 @@ export default function SanLuis2027ContractDraftPanel({ eventId }: { eventId: st
       <Card><CardHeader><CardTitle className="text-base">Flujo de reserva previsto</CardTitle></CardHeader>
         <CardContent><ol className="list-decimal pl-5 text-sm space-y-1">{(c.reservation_flow ?? []).map((s: any) => <li key={s.key}>{s.label}</li>)}</ol>
           <p className="mt-2 text-xs text-muted-foreground">El cupo se confirma a mano y falla cerrado: sin inventario del hotel ni límite simultáneo 21–24/01 confirmados, no hay plazas. No se suman 30 + 15.</p></CardContent></Card>
-      <Card><CardHeader><CardTitle className="text-base">Condiciones (12 secciones · borrador)</CardTitle></CardHeader>
-        <CardContent className="space-y-3 text-sm">{(c.sections ?? []).map((s: any) => (
+      <Card><CardHeader><CardTitle className="text-base">Condiciones · borrador interno</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm">{c.contract_document ? <>
+          <p className="text-xs text-muted-foreground">Fuente comercial consolidada · {c.source?.version} · no es aprobación jurídica ni habilita cobros.</p>
+          <div className="prose prose-sm prose-invert max-w-none overflow-x-auto"><ReactMarkdown>{c.contract_document}</ReactMarkdown></div>
+        </> : (c.sections ?? []).map((s: any) => (
           <div key={s.key}><p className="font-medium">{s.title} <span className="text-xs font-normal text-amber-500">pendiente de validación</span></p><p className="text-muted-foreground whitespace-pre-line">{s.body}</p></div>
         ))}</CardContent></Card>
       <Card><CardHeader><CardTitle className="text-base">Reprogramación · procedimiento (no ejecutado)</CardTitle></CardHeader>
