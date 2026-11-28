@@ -1,7 +1,9 @@
 ## San Luis · Venta asistida real (28/11/2026 23:13 UTC)
-- [ ] Reserva pública transaccional, términos versionados, caducidad 48h y cupo compartido, sin vincular alumnos por email declarado.
-- [ ] Validación admin y transferencia/efectivo auditados en pagos/cuotas/cuenta del evento; pasarela automática cerrada.
-- [ ] Pruebas aisladas de concurrencia, duplicados, permisos, ledger y aceptación; activar solo dos camps y publicar/verificar producción.
+- [x] Tay ratificó a las 23:31 UTC continuar el cierre sin rediseño: pruebas terminadas, activar dos flags y ocho paquetes, verificar RPC en lectura y publicar.
+- [x] Reserva pública transaccional, términos versionados, caducidad 48h y cupo compartido, sin vincular alumnos por email declarado.
+- [x] Validación admin y transferencia/efectivo auditados en pagos/cuotas/cuenta del evento; pasarela automática cerrada. Full/Mini y ocho paquetes/planes activados con audit_log, dos flags asistidas=true; CHECK(false) intacto.
+- [x] 37 Vitest y SQL descartable (39 global, 30/15, singles10/dobles20/cabañas9, doble clic reserva/pago, permisos, cuotas, parcial, vigencia, rollback y otros eventos); e2e navegador público/admin autenticado con RPCs reales en base descartable: seña585000/persona, saldo1365000/persona, lectura pública confirmada. Ofertas reales Full/Mini verificadas sin crear operaciones.
+- [ ] Publicación y lectura del dominio: autorización expresa vigente; siete hallazgos críticos previos ajenos al alcance, sin ignorar ni modificar.
 
 ## San Luis · Lanzamiento asistido solicitado (28/11/2026 23:08 UTC)
 - [x] Ajustar CTA «Reservar mi lugar», ocho tarifas definitivas y recepción identificada sin prometer cupo confirmado; 14 pruebas y build OK, selección móvil sin desborde.
