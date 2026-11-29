@@ -24,5 +24,12 @@ fi
 if [[ -n ${3:-} ]]; then
   "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_assisted_identity_regression.sql"
 fi
+if [[ -n ${4:-} ]]; then
+  "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_rooming_access_fixture.sql"
+  "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0088_controlled_pool_shared_room_compatibility.sql"
+  "${PSQL[@]}" -q -f "$4"
+  "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_rooming_access_regression.sql"
+fi
 export CAPACITY_LOCAL_SOCKET="$DIR" CAPACITY_LOCAL_PORT="$PORT" CAPACITY_LOCAL_DB="$DB"
+if [[ -n ${4:-} ]]; then python3 "$ROOT/tests/sql/trip_rooming_concurrency.py"; fi
 python3 "$ROOT/tests/sql/trip_assisted_concurrency.py"

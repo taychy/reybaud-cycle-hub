@@ -9,6 +9,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
 import SanLuisCommercialStatus from "@/components/event/SanLuisCommercialStatus";
 import TripAssistedBookingForm from "@/components/event/TripAssistedBookingForm";
+import TripParticipantRecovery from "@/components/event/TripParticipantRecovery";
 import { CampKey, SAN_LUIS_INTAKE_ENABLED, sanLuisCamps, sanLuisPackages } from "@/lib/sanLuisPreRegistration";
 import { sanLuisIncludedServices, sanLuisExcludedServices } from "@/lib/sanLuisConfirmedServices";
 import { formatPrice } from "@/lib/currency";
@@ -94,6 +95,7 @@ export default function SanLuis2027() {
         <div><p className="text-accent text-sm uppercase font-semibold mb-2">Solicitud con revisión manual</p><h2 className="text-4xl mb-4">Reservar mi lugar</h2><p className="text-muted-foreground leading-relaxed">Contanos quiénes vienen y qué propuesta eligen. No necesitás ser alumno ni tener una cuenta en Reybaud. Si ya dejaste una preinscripción con el mismo email, la vinculamos sin borrarla.</p>{selected && <div className="mt-7"><SanLuisCommercialStatus eventId={current.id} packageId={selected.id} price={selected.price} /></div>}</div>
         <TripAssistedBookingForm camp={camp} packageId={packageId} onSelectionChange={select} />
       </section>
+      <section className="max-w-6xl mx-auto px-5 pb-10 md:px-8"><TripParticipantRecovery /></section>
       <section className="max-w-6xl mx-auto px-5 pb-14 md:px-8"><h2 className="text-3xl mb-6">Antes de sumarte</h2><Accordion type="single" collapsible>{faqs.map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger className="text-left gap-4">{q}</AccordionTrigger><AccordionContent className="max-w-3xl text-muted-foreground leading-relaxed">{a}</AccordionContent></AccordionItem>)}</Accordion></section>
     </main>
     <footer className="border-t border-border max-w-6xl mx-auto px-5 py-7 md:px-8 text-xs text-muted-foreground space-y-3"><p>Reybaud · Training Camp San Luis · Enero 2027</p><p>Foto: sierras de Potrero de los Funes, ViviPotreroCommon · <a className="underline" href="https://commons.wikimedia.org/wiki/File:Vista_sierras_Potrero_de_los_Funes.jpg" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a> · <a className="underline" href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>. Encuadre adaptado. Imagen del destino, no de un recorrido confirmado.</p><Link className="underline" to="/politica-privacidad">Privacidad</Link></footer>

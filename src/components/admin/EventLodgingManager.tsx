@@ -1,4 +1,5 @@
 import SharedRoomAssignmentPanel from "./SharedRoomAssignmentPanel";
+import SharedTripRooming from "./SharedTripRooming";
 /**
  * Gestión de alojamiento por evento:
  *   • Definir habitaciones/cabañas físicas (nombre, capacidad, género, paquete)
@@ -153,6 +154,8 @@ const tipoBadge = (room: Pick<Room, "tipo" | "capacidad">) => {
 
 const EventLodgingManager = ({ open, onOpenChange, eventId, eventTitle }: Props) => {
   const [loading, setLoading] = useState(false);
+  const [sharedPool, setSharedPool] = useState(false);
+  const [scopeError, setScopeError] = useState(false);
   const [packages, setPackages] = useState<Pkg[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -180,6 +183,12 @@ const EventLodgingManager = ({ open, onOpenChange, eventId, eventTitle }: Props)
   const loadAll = async (silent = false) => {
     const seq = ++loadSeq.current;
     if (!silent) setLoading(true);
+    const { data: sharedScope, error: sharedScopeError } = await supabase.from("trip_capacity_events").select("pool_id").eq("event_id", eventId).maybeSingle();
+    if (seq !== loadSeq.current) return;
+    setScopeError(!!sharedScopeError);
+    if (sharedScopeError) { setLoading(false); return; }
+    setSharedPool(!!sharedScope);
+    if (sharedScope) { setLoading(false); return; }
     const [pkgR, resR, roomR, relR] = await Promise.all([
       supabase
         .from("event_packages")
@@ -692,7 +701,7 @@ const EventLodgingManager = ({ open, onOpenChange, eventId, eventTitle }: Props)
           <div className="flex justify-center py-16">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           </div>
-        ) : (
+        ) : scopeError ? <div className="space-y-3"><p role="alert" className="text-destructive">No se pudo verificar el inventario de alojamiento.</p><Button variant="outline" onClick={() => void loadAll()}>Reintentar</Button></div> : sharedPool ? <SharedTripRooming eventId={eventId} /> : (
           <div className="space-y-4">
             <SharedRoomAssignmentPanel eventId={eventId} />
             {/* Totales */}

@@ -22,6 +22,7 @@ import { Shirt } from "lucide-react";
 import EventFoodProgramEditor from "./EventFoodProgramEditor";
 import EventAdditionalDayReport from "./EventAdditionalDayReport";
 import EventExtraMealSurveyReport from "./EventExtraMealSurveyReport";
+import SharedTripRooming from "./SharedTripRooming";
 
 
 
@@ -74,6 +75,7 @@ const downloadCSV = (rows: string[][], filename: string) => {
 
 const EventTripReports = ({ open, onOpenChange, eventId, eventTitle }: Props) => {
   const [loading, setLoading] = useState(false);
+  const [sharedPool, setSharedPool] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const choiceSurveys = useChoiceSurveys(eventId, open);
   const [addonRows, setAddonRows] = useState<any[]>([]);
@@ -85,6 +87,9 @@ const EventTripReports = ({ open, onOpenChange, eventId, eventTitle }: Props) =>
     if (!open) return;
     setLoading(true);
     (async () => {
+      const { data: sharedScope } = await supabase.from("trip_capacity_events").select("pool_id").eq("event_id", eventId).maybeSingle();
+      setSharedPool(!!sharedScope);
+      const { data: scopeEvents } = sharedScope ? await supabase.from("trip_capacity_events").select("event_id").eq("pool_id", sharedScope.pool_id) : { data: null };
       const { data: reservations } = await supabase
         .from("event_reservations")
         .select("id, alumno_id, external_participant_id, package_id, reservation_status")
@@ -111,7 +116,7 @@ const EventTripReports = ({ open, onOpenChange, eventId, eventTitle }: Props) =>
         pkgIds.length
           ? supabase.from("event_packages").select("id, nombre, personas_por_habitacion, incluye_gastronomia").in("id", pkgIds)
           : Promise.resolve({ data: [] as any[] }),
-        (supabase as any).from("event_rooms").select("id, nombre, genero, capacidad, tipo, package_id").eq("event_id", eventId),
+        (supabase as any).from("event_rooms").select("id, nombre, genero, capacidad, tipo, package_id").in("event_id", scopeEvents?.map(e => e.event_id) ?? [eventId]),
         resIds.length
           ? (supabase as any).from("event_room_assignments").select("room_id, reservation_id").in("reservation_id", resIds)
           : Promise.resolve({ data: [] as any[] }),
@@ -376,6 +381,7 @@ const EventTripReports = ({ open, onOpenChange, eventId, eventTitle }: Props) =>
             ))}
 
             <TabsContent value="habitaciones" className="space-y-3 mt-4">
+              {sharedPool && <SharedTripRooming eventId={eventId} readOnly />}
               <div className="flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">
                   {rows.length} participante(s) · {Object.keys(habitaciones).length} habitación(es) asignada(s)

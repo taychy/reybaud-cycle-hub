@@ -1,10 +1,18 @@
+## San Luis enero · Continuación mínima (29/11/2026)
+- [x] Código y SQL preparado para rooming compartido sobre tablas existentes: códigos internos, asignación manual auditada, capacidad por noche/tipo y liberación al cancelar; sin crear habitaciones en producción.
+- [x] Recuperación individual preparada: credencial hash revocable de 7 días, entrega privada manual; ficha existente solo con documento y cuenta verificados, contratos/pagos intactos.
+- [x] Restricción server-only del resolvedor preparada y validada con regresiones de programas; permiso productivo todavía sin cambiar por restricción de SQL solo lectura.
+- [x] Reutilizados Alojamiento/Reportes/listados; 86 Vitest, SQL descartable y concurrencia Full/Mini OK, build OK, interfaz móvil sin desborde y asignación simulada releída; huellas productivas idénticas.
+- [ ] Habilitar SQL preparado y códigos internos: bloqueado por instrucción de SQL productivo solo lectura; no aplicado ni generadas habitaciones reales.
+- [ ] Publicar y verificar recorrido productivo: despliegue global no cumple condición de aislamiento; no publicado. Listado admin autenticado quedó cargando en esta verificación; no afirmar validación productiva completa.
+
 ## San Luis enero · Reutilización acotada (29/11/2026)
 - [x] Contraste código/SQL: octubre41 reservas/162 pagos/18 habitaciones; enero0/0/0 y cero holds, huellas históricas/clientes/mensualidades iguales antes/después.
 - [x] Migración0141: titular autenticado canónico sin cliente duplicado, pagos nativos con dueño, lectura individual/alias; invitados sin enlace por email. Mis Reservas conserva detalle y recibo existente sin MP; Gestión reutiliza TripAssistedSalesPanel.
 - [x] Ocho descripciones públicas depuradas y auditadas privadamente, precios/condiciones/cupo39 y topes30/15 intactos. 66 Vitest, SQL descartable y concurrencia OK; build automático OK, sesión propia/móvil, rooming y reportes sin guardar; no publicación.
-- [ ] Completar asignación física compartida: cero habitaciones enero; requiere validación específica Full/Mini, no copiar ni duplicar inventario de octubre.
-- [ ] Recuperación/vinculación individual de invitados: requiere verificación auditada del participante; no inferirla por email declarado.
-- [ ] Corregir exposición global resolve_alumno_for_enrollment: fuera de enero, requiere alcance separado y regresiones de programas; no cambiar permisos colateralmente.
+- [x] Asignación física compartida preparada en continuación mínima; activación pendiente allí, cero habitaciones productivas.
+- [x] Recuperación/vinculación individual preparada en continuación mínima, con verificación auditada y sin enlace por email declarado.
+- [x] Corrección del permiso global preparada y validada en continuación mínima; activación pendiente allí.
 - [ ] Publicar pantallas y verificar operación comercial real: requiere autorización explícita; pruebas reales de reserva/pago prohibidas en este pedido.
 
 ## San Luis · UX de reserva pública (29/11/2026)

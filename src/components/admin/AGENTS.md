@@ -1,0 +1,2 @@
+- Shared-trip rooming reuses event_rooms/event_room_assignments with a pool/group scope and checkout-exclusive night guards; all assignments are manual and never change commercial packages or capacity. Why: one physical inventory without repricing or parallel sales.
+- Assisted guest recovery issues only individual expiring hashed credentials after documented administrative verification; canonical student linking requires an existing verified account and checked document, never declared email. Why: preserve unique customers and immutable contracts without leaking companions.
