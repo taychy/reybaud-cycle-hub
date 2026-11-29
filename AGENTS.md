@@ -45,4 +45,3 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
-- Continuity review (3+ unpaid monthly months): count only via SQL _unpaid_monthly_months over vw_cuenta_corriente_movimientos (distinct months, FIFO unapplied credit); cases in continuity_review_cases via RPCs only; decisions never cancel or alter debt. UI fails closed if RPCs are absent. Why: human review without a second ledger or automatic baja.
