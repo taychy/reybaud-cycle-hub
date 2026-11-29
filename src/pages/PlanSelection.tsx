@@ -210,7 +210,10 @@ const PlanSelection = () => {
       .eq("activo", true)
       .order("precio", { ascending: false })
       .then(async ({ data }) => {
-        const planesData = ((data as any[]) || []) as Plan[];
+        // Planes ocultos: solo se muestran al titular que ya los tiene contratados (renovación).
+        const { data: ownSubs } = await supabase.from("suscripciones").select("plan_id").eq("alumno_id", alumnoId);
+        const ownPlanIds = new Set(((ownSubs as any[]) ?? []).map((r) => r.plan_id));
+        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => !p.visibilidad || p.visibilidad === "visible" || ownPlanIds.has(p.id));
         const programIds = planesData.filter(p => p.tipo === "programa" && p.max_inscripciones).map(p => p.id);
         if (programIds.length > 0) {
           const { data: counts } = await supabase.rpc("get_program_inscriptions_count", { p_plan_ids: programIds } as any);

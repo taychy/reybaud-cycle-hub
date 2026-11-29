@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { DollarSign, History, TrendingUp, TrendingDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { nextScheduledByPlan, todayAR, fmtDateAR } from "@/lib/scheduledTariff";
 
 interface Plan {
   id: string;
@@ -187,6 +188,7 @@ const ManagePrecios = () => {
   const getLatestChange = (planId: string) =>
     historial.find((h) => h.plan_id === planId);
 
+  const nextSched = nextScheduledByPlan(historial as any, todayAR());
   const planHistory = histPlanId ? historial.filter((h) => h.plan_id === histPlanId) : [];
 
   if (loading) return <div className="animate-pulse text-muted-foreground p-8">Cargando precios...</div>;
@@ -225,7 +227,9 @@ const ManagePrecios = () => {
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0">{plan.moneda}</Badge>
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono font-bold">{formatPrice(plan.precio, plan.moneda)}</TableCell>
+                    <TableCell className="font-mono font-bold">{formatPrice(plan.precio, plan.moneda)}{nextSched[plan.id] && (
+                      <p className="text-[11px] text-amber-400">Próxima: {formatPrice(nextSched[plan.id].precio, plan.moneda)} desde {fmtDateAR(nextSched[plan.id].fecha)} <Badge variant="outline" className="ml-1 text-[9px] px-1 py-0 border-amber-500/40 text-amber-400">Programado</Badge></p>
+                    )}</TableCell>
                     <TableCell className="font-mono text-muted-foreground">
                       {latest ? (
                         <span className="flex items-center gap-1">
@@ -277,6 +281,9 @@ const ManagePrecios = () => {
                   <div>
                     <h3 className="font-medium">{plan.nombre}</h3>
                     <p className="text-xl font-mono font-bold text-primary">{formatPrice(plan.precio, plan.moneda)}</p>
+                    {nextSched[plan.id] && (
+                      <p className="text-[11px] text-amber-400">Próxima: {formatPrice(nextSched[plan.id].precio, plan.moneda)} desde {fmtDateAR(nextSched[plan.id].fecha)} <Badge variant="outline" className="ml-1 text-[9px] px-1 py-0 border-amber-500/40 text-amber-400">Programado</Badge></p>
+                    )}
                   </div>
                   <Badge variant={plan.activo ? "default" : "secondary"}>
                     {plan.activo ? "Activo" : "Inactivo"}

@@ -909,15 +909,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
               <span>
                 Precio correspondiente al período: <span className="font-mono">{moneda} {expectedPeriodPrice}</span> (la sub se generó con {moneda} {sub.precio_base})
               </span>
-              {!isSubscriptionPriceLocked(sub) && <Button
-                variant="outline"
-                size="sm"
-                className="h-5 px-2 text-[10px] border-amber-500/40 hover:bg-amber-500/20"
-                disabled={aligningId === sub.id}
-                onClick={() => alignSubPrice(sub)}
-              >
-                {aligningId === sub.id ? "..." : "Alinear"}
-              </Button>}
+              <span className="shrink-0 text-amber-400/80">Solo informativo</span>
             </div>
           )}
 
