@@ -20,7 +20,7 @@ import CheckoutMethodStep from "@/components/checkout/CheckoutMethodStep";
 import CheckoutConfirmStep from "@/components/checkout/CheckoutConfirmStep";
 import ManualPaymentConfirm from "@/components/checkout/ManualPaymentConfirm";
 import { getEffectiveSubStatus } from "@/lib/subscriptionStatus";
-import { getEarlyRenewal, clearEarlyRenewal, formatLocalDate, revalidateEarlyRenewalSource } from "@/lib/earlyRenewal";
+import { getEarlyRenewal, setEarlyRenewal, computeNextPeriodFromFechaFin, clearEarlyRenewal, formatLocalDate, revalidateEarlyRenewalSource } from "@/lib/earlyRenewal";
 import { tryReuseExistingSubscription, clearReuseSubId, getReuseSubId, expireStaleSubs, closeOrphanPendingSubs, setReuseSubId } from "@/lib/paymentReuseSub";
 import PausaConfirmDialog from "@/components/PausaConfirmDialog";
 import ReingresoPeriodStep from "@/components/checkout/ReingresoPeriodStep";
@@ -156,7 +156,9 @@ const PlanSelection = () => {
   }, [alumnoId]);
   const [notifyDone, setNotifyDone] = useState(false);
   const [notifyProcessing, setNotifyProcessing] = useState(false);
-  const [activeGrupalPlan, setActiveGrupalPlan] = useState<{ planId: string; planName: string } | null>(null);
+  const [activeGrupalPlan, setActiveGrupalPlan] = useState<{ planId: string; planName: string; subId?: string; estado?: string; fechaFin?: string | null } | null>(null);
+  // Bloqueo mostrado junto a la tarjeta tocada (no al pie de la lista).
+  const [cardBlock, setCardBlock] = useState<{ planId: string; offerNextPeriod: boolean } | null>(null);
   const [activePausaPlan, setActivePausaPlan] = useState<{ planId: string; planName: string; fechaFin: string | null } | null>(null);
   const [scheduleAfterPausa, setScheduleAfterPausa] = useState(false);
   // Precio mostrado = tarifa vigente para el período que se compra (misma regla del servidor).
@@ -374,7 +376,7 @@ const PlanSelection = () => {
 
       const { data } = await supabase
         .from("suscripciones")
-        .select("plan_id, fecha_fin, estado, planes(nombre, categoria)")
+        .select("id, plan_id, fecha_fin, estado, planes(nombre, categoria)")
         .eq("alumno_id", alumnoId)
         .in("estado", ["activa", "pendiente", "pendiente_verificacion", "pago_pendiente", "acceso_pausado"])
         .is("cancelada_at", null)
@@ -386,7 +388,7 @@ const PlanSelection = () => {
       // Una pausa en "pendiente" (sin pagar) no debería impedir contratar otro plan.
       const pausa = subs.find((s) => s.planes?.categoria === "pausa" && s.estado === "activa");
       if (grupal && !upgradeFromSubId) {
-        setActiveGrupalPlan({ planId: grupal.plan_id, planName: grupal.planes?.nombre || "Plan grupal" });
+        setActiveGrupalPlan({ planId: grupal.plan_id, planName: grupal.planes?.nombre || "Plan grupal", subId: grupal.id, estado: grupal.estado, fechaFin: grupal.fecha_fin ?? null });
       }
       if (pausa) {
         setActivePausaPlan({ planId: pausa.plan_id, planName: pausa.planes?.nombre || "Pausa", fechaFin: pausa.fecha_fin ?? null });
@@ -564,6 +566,10 @@ const PlanSelection = () => {
 
   const handleSelectPlan = (planId: string) => {
     const plan = planes.find(p => p.id === planId);
+    setCardBlock(null);
+    // Grupal del período vigente sin pagar: la deuda queda como está y el alumno
+    // puede elegir explícitamente el período siguiente (nunca dos grupales del mismo mes).
+    const currentUnpaid = !!activeGrupalPlan && ["pendiente", "pago_pendiente"].includes(activeGrupalPlan.estado ?? "");
     // Si el alumno ya está en pausa, bloquear elegir otro plan distinto SALVO que venga
     // explícitamente desde el flujo de reactivación de vacaciones (la pausa se cancela al confirmar)
     // o que haya elegido arrancar el plan nuevo recién cuando termine la pausa.
@@ -588,6 +594,7 @@ const PlanSelection = () => {
       !isEarlyRenewal
     ) {
       setSelected(null);
+      setCardBlock({ planId, offerNextPeriod: currentUnpaid });
       setError(
         `Ya tenés un plan grupal activo (${activeGrupalPlan.planName}). Solo podés tener un plan grupal a la vez. Si querés cambiarlo, cancelá el actual o esperá a que finalice el período.`
       );
@@ -610,8 +617,11 @@ const PlanSelection = () => {
       // reutilizar la pendiente). Si tiene REUSE_SUB_KEY, lo dejamos seguir.
       if (!reuseId) {
         setSelected(null);
+        setCardBlock({ planId, offerNextPeriod: currentUnpaid });
         setError(
-          `Ya tenés ${activeGrupalPlan.planName} activo para este período. No hace falta que lo pagues de nuevo. Si querés renovarlo antes de tiempo, hacelo desde "Mis pagos".`
+          currentUnpaid
+            ? `Tu cuota de ${activeGrupalPlan.planName} de este mes sigue pendiente y se conserva como está. Podés pagarla desde "Mis planes y pagos" o elegir el mes siguiente.`
+            : `Ya tenés ${activeGrupalPlan.planName} activo para este período. No hace falta que lo pagues de nuevo. Si querés renovarlo antes de tiempo, hacelo desde "Mis pagos".`
         );
         return;
       }
@@ -627,6 +637,18 @@ const PlanSelection = () => {
     setPaymentMethod(null);
     setPausaFechaRegreso(null);
     setError(null);
+  };
+
+  /** Elección explícita del mes siguiente: no toca ni duplica la cuota pendiente. */
+  const handleChooseNextPeriod = (planId: string) => {
+    if (!activeGrupalPlan?.subId || !activeGrupalPlan.fechaFin) return;
+    setEarlyRenewal({ subId: activeGrupalPlan.subId, planId, fechaFin: activeGrupalPlan.fechaFin, autoRenovacion: false });
+    setEarlyRenewalCtx(getEarlyRenewal());
+    setCardBlock(null);
+    setError(null);
+    setSelected(planId);
+    setModality(null);
+    setPaymentMethod(null);
   };
 
   const handleConfirmPausa = (data: { fechaRegreso: string; tipo: "lesion" | "vacaciones"; motivo: string }) => {
@@ -1416,6 +1438,19 @@ const PlanSelection = () => {
                       </div>
                     )}
                   </button>
+                  {cardBlock?.planId === plan.id && error && (
+                    <div role="alert" className="md:col-span-3 text-sm text-destructive bg-destructive/10 rounded-md p-3 space-y-2">
+                      <p>{error}</p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Button variant="outline" size="sm" onClick={() => navigate("/alumno/pagos")}>Ir a Mis planes y pagos</Button>
+                        {cardBlock.offerNextPeriod && activeGrupalPlan?.fechaFin && (
+                          <Button variant="gold" size="sm" onClick={() => handleChooseNextPeriod(plan.id)}>
+                            Elegir {formatLocalDate(computeNextPeriodFromFechaFin(activeGrupalPlan.fechaFin).fechaInicio)} en adelante y continuar
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {isSelected && (
                     <div className="md:col-span-3 animate-fade-in">
                       <Button
@@ -1441,7 +1476,7 @@ const PlanSelection = () => {
               </div>
             )}
 
-            {error && (
+            {error && !cardBlock && (
               <div className="max-w-md mx-auto text-sm text-destructive bg-destructive/10 rounded-md p-3 text-center space-y-3">
                 <p>{error}</p>
                 {pausaBlocked && (
