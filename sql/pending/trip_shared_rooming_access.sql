@@ -1,12 +1,12 @@
--- Prepared only. Do not apply to the shared production database without authorization.
+-- Idempotent additive migration (applied with authorization).
 -- Additive rooming on existing tables; no hotel rows, bookings, payments or customer backfill.
-ALTER TABLE public.event_rooms ADD COLUMN trip_pool_id uuid REFERENCES public.trip_capacity_pools(id),
- ADD COLUMN trip_group_key text, ADD COLUMN internal_provisional boolean NOT NULL DEFAULT false;
-ALTER TABLE public.event_rooms ADD CONSTRAINT room_trip_group_fk FOREIGN KEY(trip_pool_id,trip_group_key) REFERENCES public.trip_capacity_groups(pool_id,group_key);
-CREATE INDEX room_trip_pool_idx ON public.event_rooms(trip_pool_id);
-ALTER TABLE public.trip_assisted_reservations ADD COLUMN recovery_hash text, ADD COLUMN recovery_expires_at timestamptz;
+ALTER TABLE public.event_rooms ADD COLUMN IF NOT EXISTS trip_pool_id uuid REFERENCES public.trip_capacity_pools(id),
+ ADD COLUMN IF NOT EXISTS trip_group_key text, ADD COLUMN IF NOT EXISTS internal_provisional boolean NOT NULL DEFAULT false;
+DO $c$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='room_trip_group_fk') THEN ALTER TABLE public.event_rooms ADD CONSTRAINT room_trip_group_fk FOREIGN KEY(trip_pool_id,trip_group_key) REFERENCES public.trip_capacity_groups(pool_id,group_key); END IF; END $c$;
+CREATE INDEX IF NOT EXISTS room_trip_pool_idx ON public.event_rooms(trip_pool_id);
+ALTER TABLE public.trip_assisted_reservations ADD COLUMN IF NOT EXISTS recovery_hash text, ADD COLUMN IF NOT EXISTS recovery_expires_at timestamptz;
 
-CREATE FUNCTION public._shared_trip_room_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public._shared_trip_room_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE pool uuid; g record; room_count_now integer;
 BEGIN
  pool:=CASE WHEN TG_OP='DELETE' THEN OLD.trip_pool_id ELSE NEW.trip_pool_id END;
@@ -28,9 +28,10 @@ BEGIN
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public._shared_trip_room_guard() FROM PUBLIC,anon,authenticated;
+DROP TRIGGER IF EXISTS shared_trip_room_guard ON public.event_rooms;
 CREATE TRIGGER shared_trip_room_guard BEFORE INSERT OR UPDATE OR DELETE ON public.event_rooms FOR EACH ROW EXECUTE FUNCTION public._shared_trip_room_guard();
 
-CREATE FUNCTION public._shared_trip_assignment_check(p_room uuid,p_reservation uuid,p_assignment uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public._shared_trip_assignment_check(p_room uuid,p_reservation uuid,p_assignment uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE h record; r record; n date; occupied integer;
 BEGIN
  IF auth.uid() IS NULL OR NOT(public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid()))
@@ -55,11 +56,12 @@ END $$;
 REVOKE ALL ON FUNCTION public._shared_trip_assignment_check(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 DO $patch$ DECLARE d text; n text; BEGIN
  d:=pg_get_functiondef('public.enforce_event_room_package_consistency()'::regprocedure);
+ IF d LIKE '%_shared_trip_assignment_check%' THEN RETURN; END IF;
  n:=replace(d,'BEGIN',E'BEGIN\n IF EXISTS(SELECT 1 FROM public.event_rooms WHERE id=NEW.room_id AND trip_pool_id IS NOT NULL) THEN\n PERFORM public._shared_trip_assignment_check(NEW.room_id,NEW.reservation_id,NEW.id); RETURN NEW; END IF;\n IF EXISTS(SELECT 1 FROM public.event_reservations r JOIN public.trip_capacity_events e ON e.event_id=r.event_id WHERE r.id=NEW.reservation_id) THEN RAISE EXCEPTION ''Usá el alojamiento compartido, sin modificar el paquete comercial''; END IF;');
  IF n=d THEN RAISE EXCEPTION 'Definición de rooming inesperada; detener'; END IF; EXECUTE n;
 END $patch$;
 
-CREATE FUNCTION public.admin_prepare_shared_trip_rooms(p_event_id uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public.admin_prepare_shared_trip_rooms(p_event_id uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE pool uuid; host uuid; g record; i integer;
 BEGIN
  IF auth.uid() IS NULL OR NOT(public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid())) THEN RAISE EXCEPTION 'Solo administración' USING ERRCODE='42501'; END IF;
@@ -79,7 +81,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.admin_prepare_shared_trip_rooms(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.admin_prepare_shared_trip_rooms(uuid) TO authenticated,service_role;
 
-CREATE FUNCTION public.admin_assign_shared_trip_room(p_reservation_id uuid,p_room_id uuid,p_note text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public.admin_assign_shared_trip_room(p_reservation_id uuid,p_room_id uuid,p_note text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE b uuid; pool uuid; previous uuid;
 BEGIN
  IF auth.uid() IS NULL OR NOT(public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid())) THEN RAISE EXCEPTION 'Solo administración' USING ERRCODE='42501'; END IF;
@@ -100,7 +102,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.admin_assign_shared_trip_room(uuid,uuid,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.admin_assign_shared_trip_room(uuid,uuid,text) TO authenticated,service_role;
 
-CREATE FUNCTION public._shared_trip_cancel_room() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public._shared_trip_cancel_room() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE b uuid;
 BEGIN
  IF NEW.cancelled_at IS NOT NULL OR NEW.reservation_status IN ('cancelada','rechazada') THEN
@@ -112,9 +114,10 @@ BEGIN
  END IF; RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public._shared_trip_cancel_room() FROM PUBLIC,anon,authenticated;
+DROP TRIGGER IF EXISTS shared_trip_cancel_room ON public.event_reservations;
 CREATE TRIGGER shared_trip_cancel_room AFTER UPDATE OF cancelled_at,reservation_status ON public.event_reservations FOR EACH ROW EXECUTE FUNCTION public._shared_trip_cancel_room();
 
-CREATE FUNCTION public.admin_shared_trip_rooming(p_event_id uuid) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public.admin_shared_trip_rooming(p_event_id uuid) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
 DECLARE pool uuid; first_night date; last_night date;
 BEGIN
  IF auth.uid() IS NULL OR NOT(public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid())) THEN RAISE EXCEPTION 'Solo administración' USING ERRCODE='42501'; END IF;
@@ -133,7 +136,7 @@ REVOKE ALL ON FUNCTION public.admin_shared_trip_rooming(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.admin_shared_trip_rooming(uuid) TO authenticated,service_role;
 
 -- Individual recovery after human verification; raw credentials never stored or audited.
-CREATE FUNCTION public.admin_reissue_trip_participant_access(p_reservation_id uuid,p_hash text,p_note text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public.admin_reissue_trip_participant_access(p_reservation_id uuid,p_hash text,p_note text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE b uuid;
 BEGIN
  IF auth.uid() IS NULL OR NOT(public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid())) THEN RAISE EXCEPTION 'Solo administración' USING ERRCODE='42501'; END IF;
@@ -146,7 +149,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.admin_reissue_trip_participant_access(uuid,text,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.admin_reissue_trip_participant_access(uuid,text,text) TO authenticated,service_role;
 
-CREATE FUNCTION public.get_trip_participant_receipt(p_reservation_id uuid,p_secret text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public.get_trip_participant_receipt(p_reservation_id uuid,p_secret text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
 DECLARE b uuid; result jsonb;
 BEGIN
  IF coalesce(p_secret,'') !~ '^[a-f0-9]{64}$' THEN RAISE EXCEPTION 'Acceso inválido o vencido' USING ERRCODE='42501'; END IF;
@@ -160,7 +163,7 @@ GRANT EXECUTE ON FUNCTION public.get_trip_participant_receipt(uuid,text) TO anon
 
 -- Link only an individually verified participant to an existing verified canonical student.
 -- The external identity and accepted contract remain as historical evidence; no new customer.
-CREATE FUNCTION public._trip_assisted_identity_link_allowed(n public.event_reservations,o public.event_reservations) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public._trip_assisted_identity_link_allowed(n public.event_reservations,o public.event_reservations) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
  SELECT auth.uid() IS NOT NULL AND (public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid()))
  AND current_setting('app.trip_identity_link',true)=n.id::text AND o.alumno_id IS NULL AND n.alumno_id IS NOT NULL
  AND EXISTS(SELECT 1 FROM public.alumnos a JOIN auth.users u ON u.id=a.user_id WHERE a.id=n.alumno_id AND u.email_confirmed_at IS NOT NULL)
@@ -168,10 +171,11 @@ $$;
 REVOKE ALL ON FUNCTION public._trip_assisted_identity_link_allowed(public.event_reservations,public.event_reservations) FROM PUBLIC,anon,authenticated;
 DO $patch$ DECLARE d text; n text; BEGIN
  d:=pg_get_functiondef('public._trip_assisted_reservation_row(public.event_reservations,public.event_reservations,text)'::regprocedure);
+ IF d LIKE '%_trip_assisted_identity_link_allowed%' THEN RETURN; END IF;
  n:=replace(d,'IF (n.created_by,n.event_id,n.package_id,n.alumno_id,','IF (n.created_by,n.event_id,n.package_id,CASE WHEN public._trip_assisted_identity_link_allowed(n,o) THEN o.alumno_id ELSE n.alumno_id END,');
  IF n=d THEN RAISE EXCEPTION 'Definición de identidad inesperada; detener'; END IF; EXECUTE n;
 END $patch$;
-CREATE FUNCTION public.admin_link_trip_verified_student(p_reservation_id uuid,p_alumno_id uuid,p_document text,p_note text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION public.admin_link_trip_verified_student(p_reservation_id uuid,p_alumno_id uuid,p_document text,p_note text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE b uuid; pool uuid; a record; r record;
 BEGIN
  IF auth.uid() IS NULL OR NOT(public.has_role(auth.uid(),'admin'::public.app_role) OR public.is_super_admin(auth.uid())) THEN RAISE EXCEPTION 'Solo administración' USING ERRCODE='42501'; END IF;

@@ -995,6 +995,13 @@
       "when": 1795919925298,
       "tag": "0141_trip_assisted_verified_student_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1795960270358,
+      "tag": "0142_trip_shared_rooming_access",
+      "breakpoints": true
     }
   ]
 }

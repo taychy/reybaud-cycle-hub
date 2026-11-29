@@ -6653,11 +6653,14 @@ export type Database = {
           event_id: string
           genero: string | null
           id: string
+          internal_provisional: boolean
           nombre: string
           notas: string | null
           package_id: string | null
           sort_order: number
           tipo: string | null
+          trip_group_key: string | null
+          trip_pool_id: string | null
           updated_at: string
         }
         Insert: {
@@ -6666,11 +6669,14 @@ export type Database = {
           event_id: string
           genero?: string | null
           id?: string
+          internal_provisional?: boolean
           nombre: string
           notas?: string | null
           package_id?: string | null
           sort_order?: number
           tipo?: string | null
+          trip_group_key?: string | null
+          trip_pool_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -6679,11 +6685,14 @@ export type Database = {
           event_id?: string
           genero?: string | null
           id?: string
+          internal_provisional?: boolean
           nombre?: string
           notas?: string | null
           package_id?: string | null
           sort_order?: number
           tipo?: string | null
+          trip_group_key?: string | null
+          trip_pool_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -6700,6 +6709,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "event_packages"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_rooms_trip_pool_id_fkey"
+            columns: ["trip_pool_id"]
+            isOneToOne: false
+            referencedRelation: "trip_capacity_pools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "room_trip_group_fk"
+            columns: ["trip_pool_id", "trip_group_key"]
+            isOneToOne: false
+            referencedRelation: "trip_capacity_groups"
+            referencedColumns: ["pool_id", "group_key"]
           },
         ]
       }
@@ -17645,16 +17668,22 @@ export type Database = {
         Row: {
           attendee_index: number
           booking_id: string
+          recovery_expires_at: string | null
+          recovery_hash: string | null
           reservation_id: string
         }
         Insert: {
           attendee_index: number
           booking_id: string
+          recovery_expires_at?: string | null
+          recovery_hash?: string | null
           reservation_id: string
         }
         Update: {
           attendee_index?: number
           booking_id?: string
+          recovery_expires_at?: string | null
+          recovery_hash?: string | null
           reservation_id?: string
         }
         Relationships: [
@@ -20554,12 +20583,23 @@ export type Database = {
         Returns: number
       }
       _ruteo_grupo: { Args: { p_unidad: string }; Returns: string }
+      _shared_trip_assignment_check: {
+        Args: { p_assignment: string; p_reservation: string; p_room: string }
+        Returns: undefined
+      }
       _stock_disponible: {
         Args: { p_key: string; p_product_id: string }
         Returns: number
       }
       _subscription_period_quote: { Args: { p_sub_id: string }; Returns: Json }
       _supplier_variant_norm: { Args: { v: Json }; Returns: string }
+      _trip_assisted_identity_link_allowed: {
+        Args: {
+          n: Database["public"]["Tables"]["event_reservations"]["Row"]
+          o: Database["public"]["Tables"]["event_reservations"]["Row"]
+        }
+        Returns: boolean
+      }
       _trip_assisted_receipt: { Args: { p_booking_id: string }; Returns: Json }
       _trip_assisted_reservation_row: {
         Args: {
@@ -20719,6 +20759,10 @@ export type Database = {
           p_user_id?: string
         }
         Returns: string
+      }
+      admin_assign_shared_trip_room: {
+        Args: { p_note: string; p_reservation_id: string; p_room_id: string }
+        Returns: undefined
       }
       admin_booking_crosssell_audience: {
         Args: { p_event_id: string; p_source_event_id: string }
@@ -20914,6 +20958,19 @@ export type Database = {
         Args: { p_event_id: string; p_source_reservation_id: string }
         Returns: Json
       }
+      admin_link_trip_verified_student: {
+        Args: {
+          p_alumno_id: string
+          p_document: string
+          p_note: string
+          p_reservation_id: string
+        }
+        Returns: undefined
+      }
+      admin_prepare_shared_trip_rooms: {
+        Args: { p_event_id: string }
+        Returns: undefined
+      }
       admin_prepare_trip_native_reservations: {
         Args: {
           p_note: string
@@ -20960,6 +21017,10 @@ export type Database = {
           _reserva_id: string
         }
         Returns: Json
+      }
+      admin_reissue_trip_participant_access: {
+        Args: { p_hash: string; p_note: string; p_reservation_id: string }
+        Returns: undefined
       }
       admin_renew_reservation_terms_link: {
         Args: { p_reservation_id: string }
@@ -21141,6 +21202,7 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_shared_trip_rooming: { Args: { p_event_id: string }; Returns: Json }
       admin_trip_additional_day_link: {
         Args: { p_reservation_id: string }
         Returns: string
@@ -22695,6 +22757,10 @@ export type Database = {
       }
       get_trip_native_payment_context: {
         Args: { p_access_token?: string; p_reservation_id: string }
+        Returns: Json
+      }
+      get_trip_participant_receipt: {
+        Args: { p_reservation_id: string; p_secret: string }
         Returns: Json
       }
       get_trip_request_capacity: {
