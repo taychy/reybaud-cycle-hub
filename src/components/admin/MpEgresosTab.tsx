@@ -14,6 +14,7 @@ import { getMpMovementDetail, suggestGastoDescripcion } from "@/lib/mpMovementDe
 import { collectorIdDeMovimiento, matchCoachPorContraparte, type ContraparteCoach } from "@/lib/gastoReglas";
 import RegistrarDevolucionDialog, { type DevolucionMpMovement } from "@/components/admin/RegistrarDevolucionDialog";
 import VincularDevolucionMpDialog from "@/components/admin/VincularDevolucionMpDialog";
+import EgresoResolverWizard from "@/components/admin/egresos/EgresoResolverWizard";
 
 
 type AiSugerencia = {
@@ -123,6 +124,7 @@ export default function MpEgresosTab({ mes }: { mes?: string }) {
   const [devoluciones, setDevoluciones] = useState<Record<string, DevolucionMov>>({});
   const [devolucionMov, setDevolucionMov] = useState<DevolucionMpMovement | null>(null);
   const [busqueda, setBusqueda] = useState("");
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [vincularRefundId, setVincularRefundId] = useState<string | null>(null);
 
 
@@ -505,10 +507,15 @@ export default function MpEgresosTab({ mes }: { mes?: string }) {
           <div className="text-xs text-muted-foreground">
             La IA analiza los pendientes, propone categoría o vínculo con la agenda y sugiere renombres para que el próximo match sea automático.
           </div>
+          <div className="flex gap-2 flex-wrap">
+          <Button size="sm" onClick={() => { if (ejecuciones.length === 0) loadEjecuciones(); setWizardOpen(true); }} disabled={egresos.length === 0}>
+            Resolver pendientes ({egresos.length})
+          </Button>
           <Button size="sm" variant="outline" onClick={runAI} disabled={aiLoading || egresos.length === 0}>
             {aiLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
             Sugerir con IA
           </Button>
+          </div>
         </div>
       )}
 
@@ -865,6 +872,16 @@ export default function MpEgresosTab({ mes }: { mes?: string }) {
 
 
 
+      <EgresoResolverWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        movimientos={egresos}
+        ejecuciones={ejecuciones}
+        devolucionIds={new Set(Object.keys(devoluciones))}
+        aiSug={aiSug}
+        categorias={CATEGORIAS}
+        unidades={UNIDADES}
+      />
     </div>
   );
 }
