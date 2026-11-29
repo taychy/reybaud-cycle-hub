@@ -1020,8 +1020,7 @@ const BookingFlow = () => {
               </div>
               {servicio.precio && (
                 <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <DollarSign className="w-4 h-4" /> ${Number(selectedDate && precioTurno ? precioTurno : servicio.precio).toLocaleString("es-AR")} {servicio.moneda}
-                  <span className="text-xs">{selectedDate ? "· tarifa de la fecha elegida" : "· tarifa actual; importe definitivo según la fecha elegida"}</span>
+                  <DollarSign className="w-4 h-4" /> ${Number(servicio.precio).toLocaleString("es-AR")} {servicio.moneda}
                 </div>
               )}
             </div>

@@ -8,8 +8,6 @@ import { ArrowLeft, Star, User, Send, MessageCircle, Loader2 } from "lucide-reac
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import logo from "@/assets/logo.png";
-import { isInternalCatalogPlan, priceUnit, todayAR, firstOfNextMonth, fmtDateAR } from "@/lib/scheduledTariff";
-import { useTarifasVigentes } from "@/hooks/useTarifasVigentes";
 
 type TipoAsesoria = "personalizada_expertos" | "personalizada_claudio";
 
@@ -21,8 +19,6 @@ interface Plan {
   precio: number;
   moneda: string;
   frecuencia: string;
-  tipo_consumo?: string | null;
-  categoria?: string | null;
 }
 
 const formatPrice = (precio: number, moneda: string) => {
@@ -71,12 +67,12 @@ const Asesoria = () => {
   useEffect(() => {
     supabase
       .from("planes")
-      .select("id, nombre, descripcion_corta, descripcion, precio, moneda, frecuencia, tipo_consumo, categoria")
+      .select("id, nombre, descripcion_corta, descripcion, precio, moneda, frecuencia")
       .eq("activo", true)
       .eq("visibilidad", "visible")
       .order("precio", { ascending: false })
       .then(({ data }) => {
-        const all = ((data as Plan[]) || []).filter((p) => !isInternalCatalogPlan(p));
+        const all = (data as Plan[]) || [];
         // Separate asesoría plans from group plans
         const asesoria = all.filter((p) =>
           p.nombre.toLowerCase().includes("asesoría") || p.nombre.toLowerCase().includes("asesoria")
@@ -89,13 +85,6 @@ const Asesoria = () => {
         setLoading(false);
       });
   }, []);
-
-  const nextDate = firstOfNextMonth(todayAR());
-  const tarifasProx = useTarifasVigentes("plan", [...planesGrupales, ...planesAsesoria].map((p) => p.id), nextDate);
-  const tarifasHoy = useTarifasVigentes("plan", [...planesGrupales, ...planesAsesoria].map((p) => p.id), todayAR());
-  // Tarifa efectiva hoy según fecha (cubre la ventana antes de que el catálogo se actualice).
-  const precioHoy = (p: Plan) => { const t = tarifasHoy[p.id]; return t != null ? Number(t) : Number(p.precio); };
-  const nextTarifa = (p: Plan) => { const t = tarifasProx[p.id]; return t != null && Number(t) !== precioHoy(p) ? Number(t) : null; };
 
   const handlePostularme = (tipo: TipoAsesoria) => {
     setTipoSeleccionado(tipo);
@@ -174,10 +163,9 @@ const Asesoria = () => {
                   </h3>
                   <p className="text-xs text-muted-foreground">{plan.descripcion_corta || plan.descripcion}</p>
                   <p className="text-2xl font-heading font-bold gold-text-gradient">
-                    {formatPrice(precioHoy(plan), plan.moneda)}
+                    {formatPrice(plan.precio, plan.moneda)}
                   </p>
-                  <span className="text-xs text-muted-foreground">{priceUnit(plan)}</span>
-                  {nextTarifa(plan) && <p className="text-[11px] text-amber-400">Desde {fmtDateAR(nextDate)}: {formatPrice(nextTarifa(plan)!, plan.moneda)}</p>}
+                  <span className="text-xs text-muted-foreground">/mes</span>
                 </div>
               ))}
             </div>
@@ -223,10 +211,9 @@ const Asesoria = () => {
 
                     <div className="text-center">
                       <span className="text-3xl font-heading font-bold gold-text-gradient">
-                        {formatPrice(precioHoy(plan), plan.moneda)}
+                        {formatPrice(plan.precio, plan.moneda)}
                       </span>
-                      <span className="text-muted-foreground text-sm"> {priceUnit(plan)}</span>
-                      {nextTarifa(plan) && <p className="text-xs text-amber-400">Desde {fmtDateAR(nextDate)}: {formatPrice(nextTarifa(plan)!, plan.moneda)}</p>}
+                      <span className="text-muted-foreground text-sm"> /mes</span>
                     </div>
 
                     <ul className="space-y-2 flex-1">

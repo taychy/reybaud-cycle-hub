@@ -14,8 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Plus, Pencil, Copy, Archive, ArchiveRestore, Package, GraduationCap, Filter, Check, X, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { nextScheduledByPlan, todayAR, fmtDateAR } from "@/lib/scheduledTariff";
-import { useTarifasVigentes } from "@/hooks/useTarifasVigentes";
 
 interface Plan {
   id: string;
@@ -150,13 +148,6 @@ const ManagePlanes = () => {
   };
 
   useEffect(() => { fetchAll(); }, []);
-  const tarifaHoy = useTarifasVigentes("plan", planes.map((p: any) => p.id), todayAR());
-  const [nextSched, setNextSched] = useState<Record<string, { precio: number; fecha: string }>>({});
-  useEffect(() => {
-    const t = todayAR();
-    supabase.from("precio_historial").select("plan_id, precio_nuevo, fecha_vigencia, programado").eq("programado", true).gt("fecha_vigencia", t)
-      .then(({ data }) => setNextSched(nextScheduledByPlan((data as any[]) ?? [], t)));
-  }, []);
 
   const isArchived = (p: Plan) => (p.visibilidad === "archivado");
   const filteredPlanes = filterType === "archivo"
@@ -474,12 +465,7 @@ const ManagePlanes = () => {
                       </div>
                     </TableCell>
                     <TableCell>{getTipoBadge(tipo)}</TableCell>
-                    <TableCell className="font-mono">{formatPrice(plan.precio, plan.moneda)}{tarifaHoy[plan.id] != null && Number(tarifaHoy[plan.id]) !== Number(plan.precio) && (
-                      <p className="text-[11px] text-sky-400">Vigente hoy según fecha: {formatPrice(Number(tarifaHoy[plan.id]), plan.moneda)} · catálogo guardado aún: {formatPrice(plan.precio, plan.moneda)}</p>
-                    )}
-                    {nextSched[plan.id] && (
-                      <p className="text-[11px] text-amber-400">Próxima: {formatPrice(nextSched[plan.id].precio, plan.moneda)} desde {fmtDateAR(nextSched[plan.id].fecha)} <Badge variant="outline" className="ml-1 text-[9px] px-1 py-0 border-amber-500/40 text-amber-400">Programado</Badge></p>
-                    )}</TableCell>
+                    <TableCell className="font-mono">{formatPrice(plan.precio, plan.moneda)}</TableCell>
                     <TableCell className="text-sm">
                       {tipo === "programa" ? "Pago único" : frecuenciaOptions.find((f) => f.value === plan.frecuencia)?.label || plan.frecuencia}
                     </TableCell>
@@ -549,12 +535,6 @@ const ManagePlanes = () => {
                     </div>
                     <h3 className="font-medium">{plan.nombre}</h3>
                     <p className="text-lg font-mono font-bold text-primary">{formatPrice(plan.precio, plan.moneda)}</p>
-                    {tarifaHoy[plan.id] != null && Number(tarifaHoy[plan.id]) !== Number(plan.precio) && (
-                      <p className="text-[11px] text-sky-400">Vigente hoy según fecha: {formatPrice(Number(tarifaHoy[plan.id]), plan.moneda)} · catálogo guardado aún: {formatPrice(plan.precio, plan.moneda)}</p>
-                    )}
-                    {nextSched[plan.id] && (
-                      <p className="text-[11px] text-amber-400">Próxima: {formatPrice(nextSched[plan.id].precio, plan.moneda)} desde {fmtDateAR(nextSched[plan.id].fecha)} <Badge variant="outline" className="ml-1 text-[9px] px-1 py-0 border-amber-500/40 text-amber-400">Programado</Badge></p>
-                    )}
                     {plan.precio_promocional && (
                       <p className="text-sm text-green-600">Promo: {formatPrice(plan.precio_promocional, plan.moneda)}</p>
                     )}

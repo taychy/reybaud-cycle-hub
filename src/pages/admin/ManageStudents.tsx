@@ -300,7 +300,7 @@ const ManageStudents = () => {
   const [sedes, setSedes] = useState<{ id: string; nombre: string }[]>([]);
 
   useEffect(() => {
-    supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, created_at, precio_base, precio_final, planes(id, nombre, precio, moneda, categoria)").order("created_at", { ascending: false }).then(({ data }) => {
+    supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, created_at, planes(id, nombre, precio, moneda, categoria)").order("created_at", { ascending: false }).then(({ data }) => {
       setSuscripciones((data as any) || []);
     });
     supabase.from("planes").select("*").eq("activo", true).order("nombre").then(({ data }) => {
@@ -955,7 +955,7 @@ const ManageStudents = () => {
       setDrawerAlumno({ ...alumno, estado: newEstado } as any);
     }
     // Refresh suscripciones
-    supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, precio_base, precio_final, planes(id, nombre, precio, moneda, categoria)").then(({ data }) => {
+    supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, planes(id, nombre, precio, moneda, categoria)").then(({ data }) => {
       setSuscripciones((data as any) || []);
     });
   };
@@ -1988,7 +1988,7 @@ const ManageStudents = () => {
                       openOverduePreviewToken={overduePreviewRequestToken}
                       onRefresh={() => {
                         fetchAlumnos();
-                        supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, precio_base, precio_final, planes(id, nombre, precio, moneda, categoria)").then(({ data }) => {
+                        supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, planes(id, nombre, precio, moneda, categoria)").then(({ data }) => {
                           setSuscripciones((data as any) || []);
                         });
                       }}
@@ -2344,7 +2344,7 @@ const ManageStudents = () => {
                 {(() => {
                   const sub = changePlanAlumno ? getActiveSub(changePlanAlumno.id) : null;
                   return sub?.planes ? (
-                    <p className="text-sm text-muted-foreground">Plan actual: <span className="text-foreground font-medium">{sub.planes.nombre}</span> — precio del plan actual (catálogo): {sub.planes.moneda} {sub.planes.precio} · precio real de suscripción: {sub.planes.moneda} {(sub as any).precio_final ?? (sub as any).precio_base ?? sub.planes.precio}</p>
+                    <p className="text-sm text-muted-foreground">Plan actual: <span className="text-foreground font-medium">{sub.planes.nombre}</span> — {sub.planes.moneda} {sub.planes.precio}</p>
                   ) : <p className="text-sm text-muted-foreground">Sin plan activo</p>;
                 })()}
                 <div className="space-y-2">
@@ -2390,7 +2390,7 @@ const ManageStudents = () => {
         suscripciones={suscripciones as any}
         planes={planes as any}
         isSuperAdmin={isSuperAdmin}
-        onSuccess={() => { fetchAlumnos(); supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, created_at, metodo_pago, precio_base, precio_final, planes(id, nombre, precio, moneda, categoria)").order("created_at", { ascending: false }).then(({ data }) => setSuscripciones((data as any) || [])); }}
+        onSuccess={() => { fetchAlumnos(); supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, created_at, metodo_pago, planes(id, nombre, precio, moneda, categoria)").order("created_at", { ascending: false }).then(({ data }) => setSuscripciones((data as any) || [])); }}
       />
 
       {bajaSolicitud && bajaAdminAlumno && (

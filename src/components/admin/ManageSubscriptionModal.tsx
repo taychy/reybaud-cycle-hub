@@ -471,7 +471,7 @@ export function ManageSubscriptionModal({ open, onOpenChange, alumno, suscripcio
                 <div className="space-y-3">
                   <p className="text-sm font-medium">Cambiar plan</p>
                   {primarySub?.planes && (
-                    <p className="text-xs text-muted-foreground">Plan actual: {primarySub.planes.nombre} — precio del plan actual (catálogo): {primarySub.planes.moneda} {primarySub.planes.precio} · precio real de suscripción: {primarySub.planes.moneda} {(primarySub as any).precio_final ?? (primarySub as any).precio_base ?? primarySub.planes.precio}</p>
+                    <p className="text-xs text-muted-foreground">Plan actual: {primarySub.planes.nombre} — {primarySub.planes.moneda} {primarySub.planes.precio}</p>
                   )}
                   <Select value={newPlanId} onValueChange={setNewPlanId}>
                     <SelectTrigger className="bg-secondary border-border"><SelectValue placeholder="Seleccionar nuevo plan" /></SelectTrigger>
