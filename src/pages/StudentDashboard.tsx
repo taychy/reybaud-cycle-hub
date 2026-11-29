@@ -1,3 +1,4 @@
+import StudentContinuityNotice from "@/components/continuity/StudentContinuityNotice";
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -568,6 +569,7 @@ const StudentDashboard = () => {
           <div className="w-full max-w-md space-y-5 animate-fade-in">
             {/* Access restriction banner */}
             {renderAccessBanner()}
+            <StudentContinuityNotice />
             {/* Install banner */}
             {showInstallBanner && !window.matchMedia("(display-mode: standalone)").matches && (
               <div className="flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary">

@@ -1,3 +1,4 @@
+import ContinuityReviewsPanel from "@/components/admin/ContinuityReviewsPanel";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { formatPrice } from "@/lib/currency";
 import { PAYMENT_METHODS, getPaymentMethodLabel } from "@/lib/paymentMethods";
@@ -748,6 +749,7 @@ const AdminPayments = () => {
         </TabsList>
 
         <TabsContent value="deudores" className="space-y-6">
+          <ContinuityReviewsPanel />
           <DeudoresTab />
         </TabsContent>
 
