@@ -36,9 +36,11 @@ import { buildWhatsAppUrl, buildRecordHoraHelpMessage } from "@/lib/contactInfo"
 import StudentInstallmentsPlan, { StudentInstallmentsPlanHandle } from "./StudentInstallmentsPlan";
 import { StudentTermsPendingBanner } from "./ReservationTermsPending";
 import ReschedulingEntry from "@/components/rescheduling/ReschedulingEntry";
+import StudentTripAssistedReceipt from "./StudentTripAssistedReceipt";
 
 interface Reservation {
   id: string;
+  created_by?: string | null;
   reservation_status: string;
   payment_status: string;
   amount_total: number | null;
@@ -292,7 +294,7 @@ const buildChecklist = (reservation: Reservation, meta: any, checklistData: Reco
   return base;
 };
 
-const ReservationStatusCard = ({
+const StandardReservationStatusCard = ({
   reservation: rawReservation, alumnoId, eventCurrency, eventId, eventDate, eventTitle, eventType, eventMetadata,
   reglamentoUrl, whatsappUrl, alumnoNombre, hideHelpAndCancel, onPaymentReported, afterPackageSlot,
 }: ReservationStatusCardProps) => {
@@ -1502,5 +1504,10 @@ const PendingPaymentsNote = ({
     </div>
   );
 };
+
+const ReservationStatusCard = (props: ReservationStatusCardProps) =>
+  props.reservation.created_by === 'public_assisted'
+    ? <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />
+    : <StandardReservationStatusCard {...props} />;
 
 export default ReservationStatusCard;

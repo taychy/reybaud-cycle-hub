@@ -69,6 +69,7 @@ import EventForm, {
   type EventFormData,
 } from "@/components/admin/EventForm";
 import AdminEventReservations from "@/components/admin/AdminEventReservations";
+import TripAssistedSalesPanel from "@/components/admin/TripAssistedSalesPanel";
 import EventAnnouncementsManager from "@/components/admin/EventAnnouncementsManager";
 import EventSurveyManager from "@/components/admin/EventSurveyManager";
 import EventRsvpDashboard from "@/components/admin/EventRsvpDashboard";
@@ -744,6 +745,9 @@ const EventsList = () => {
               )}
               <TabsContent value="gestion" className="pt-4">
                 <div className="space-y-6">
+                  {reservationsEvent.metadata?.assisted_sale?.enabled === true && (
+                    <TripAssistedSalesPanel key={reservationsEvent.id} eventId={reservationsEvent.id} />
+                  )}
                   <DatePollReport eventId={reservationsEvent.id} />
                   {reservationsEvent.metadata?.rsvp_enabled === true ? (
                     <EventRsvpDashboard eventId={reservationsEvent.id} />

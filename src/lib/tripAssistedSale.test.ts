@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, type AssistedReceipt } from './tripAssistedSale';
+import { assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, shouldOpenAssistedCheckout, type AssistedReceipt } from './tripAssistedSale';
 import { sanLuisPackages } from './sanLuisPreRegistration';
 describe('Venta asistida real', () => {
+  it('una reserva propia verificada permanece en Mis Reservas, no vuelve a nueva inscripción', () => expect(shouldOpenAssistedCheckout('00000000-0000-4000-8000-000000000002')).toBe(false));
+  it('sin reserva propia verificada conserva el checkout asistido público', () => expect(shouldOpenAssistedCheckout(null)).toBe(true));
   it('preserva ocho precios definitivos', () => expect(Object.values(sanLuisPackages).flat().map(p => p.price)).toEqual([1950000,2480000,1950000,1420000,1070000,1340000,1070000,830000]));
   it('distribuye 30% del doble para dos personas sin crear más ingreso', () => expect(assistedSplit(1170000,2)).toEqual([585000,585000]));
   it('centavos se conservan en el último participante', () => expect(assistedSplit(100,3)).toEqual([33.33,33.33,33.34]));

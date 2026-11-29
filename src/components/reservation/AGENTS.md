@@ -1,0 +1,1 @@
+- Assisted student views reuse TripAssistedReceipt through an owner-scoped read RPC; never mount standard automatic-payment or generic cancellation controls for public_assisted reservations. Why: preserve manual validation and immutable event-ledger guards without exposing companions.

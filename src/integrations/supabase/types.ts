@@ -20635,6 +20635,10 @@ export type Database = {
         }
       }
       _trip_assisted_terms: { Args: { p_event_id: string }; Returns: Json }
+      _trip_assisted_verified_holder: {
+        Args: { p_email: string; p_index: number }
+        Returns: string
+      }
       _trip_day_access: {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: boolean
@@ -22379,6 +22383,10 @@ export type Database = {
           room_tipo: string
           roommates: string[]
         }[]
+      }
+      get_my_trip_assisted_reservation: {
+        Args: { p_reservation_id: string }
+        Returns: Json
       }
       get_my_trip_food_survey: { Args: { p_event: string }; Returns: Json }
       get_package_active_price: {

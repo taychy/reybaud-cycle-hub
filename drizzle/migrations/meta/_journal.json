@@ -988,6 +988,13 @@
       "when": 1795909338197,
       "tag": "0140_scope_public_catalog_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1795919925298,
+      "tag": "0141_trip_assisted_verified_student_identity",
+      "breakpoints": true
     }
   ]
 }

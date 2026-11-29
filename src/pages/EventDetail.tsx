@@ -51,6 +51,7 @@ import { isEventDateTbd, DATES_TBD_LABEL } from "@/lib/eventDates";
 import { premiumDateSummary } from "@/lib/premiumEventSummary";
 import { eventRescheduledPresentation } from "@/lib/eventRescheduledPresentation";
 import { isSanLuisEvent, sanLuisCamps } from "@/lib/sanLuisPreRegistration";
+import { shouldOpenAssistedCheckout } from "@/lib/tripAssistedSale";
 
 type Alumno = Tables<"alumnos">;
 
@@ -221,10 +222,18 @@ const EventDetail = () => {
       .select("*")
       .eq("id", id)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(async ({ data }) => {
         if (data && isSanLuisEvent(id) && (data.metadata as any)?.assisted_sale?.enabled === true) {
-          navigate(`/san-luis-2027?camp=${id === sanLuisCamps.mini.id ? 'mini' : 'full'}#inscripcion`, { replace: true });
-          return;
+          // Keep the established detail for an existing, server-verified owner.
+          // Visitors and new bookings still use the controlled public checkout.
+          const { data: ownAlumno, error: identityError } = await supabase.rpc('current_alumno_id');
+          const { data: ownReservation } = ownAlumno && !identityError
+            ? await supabase.from('event_reservations').select('id').eq('event_id', id).eq('alumno_id', ownAlumno).maybeSingle()
+            : { data: null };
+          if (shouldOpenAssistedCheckout(ownReservation?.id)) {
+            navigate(`/san-luis-2027?camp=${id === sanLuisCamps.mini.id ? 'mini' : 'full'}#inscripcion`, { replace: true });
+            return;
+          }
         }
         if (data) setEvent(data as unknown as Event);
         setLoading(false);

@@ -1,3 +1,12 @@
+## San Luis enero · Reutilización acotada (29/11/2026)
+- [x] Contraste código/SQL: octubre41 reservas/162 pagos/18 habitaciones; enero0/0/0 y cero holds, huellas históricas/clientes/mensualidades iguales antes/después.
+- [x] Migración0141: titular autenticado canónico sin cliente duplicado, pagos nativos con dueño, lectura individual/alias; invitados sin enlace por email. Mis Reservas conserva detalle y recibo existente sin MP; Gestión reutiliza TripAssistedSalesPanel.
+- [x] Ocho descripciones públicas depuradas y auditadas privadamente, precios/condiciones/cupo39 y topes30/15 intactos. 66 Vitest, SQL descartable y concurrencia OK; build automático OK, sesión propia/móvil, rooming y reportes sin guardar; no publicación.
+- [ ] Completar asignación física compartida: cero habitaciones enero; requiere validación específica Full/Mini, no copiar ni duplicar inventario de octubre.
+- [ ] Recuperación/vinculación individual de invitados: requiere verificación auditada del participante; no inferirla por email declarado.
+- [ ] Corregir exposición global resolve_alumno_for_enrollment: fuera de enero, requiere alcance separado y regresiones de programas; no cambiar permisos colateralmente.
+- [ ] Publicar pantallas y verificar operación comercial real: requiere autorización explícita; pruebas reales de reserva/pago prohibidas en este pedido.
+
 ## San Luis · UX de reserva pública (29/11/2026)
 - [x] Simplificar identidad verificada/invitados, elección, resumen y condiciones sin cambiar backend ni publicar.
 - [x] 100 pruebas en 10 archivos y compilación automática OK; navegador 390/1280 con envío interceptado y precarga de sesión real sin reservas/pagos. Identidad, cambios de cuenta, respuestas tardías, participantes, aceptación y ocho precios verificados; commit para revisión, publicación separada.

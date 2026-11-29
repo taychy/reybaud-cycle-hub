@@ -2,6 +2,7 @@
 set -euo pipefail
 unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
 export PGSSLMODE=disable
+export PGOPTIONS='-c timezone=America/Argentina/Buenos_Aires'
 AS=(); [[ $(id -u) -eq 0 ]] && AS=(setpriv --reuid=1000 --regid=1000 --clear-groups)
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR=/tmp/trip-assisted-pg; PORT=55454
@@ -15,6 +16,13 @@ for f in tests/sql/trip_capacity_fixture.sql drizzle/migrations/0129_trip_shared
 "${PSQL[@]}" -q -f "${2:-$ROOT/tests/sql/trip_assisted_fixture.sql}"
 "${PSQL[@]}" -q -f "${1:-$(ls "$ROOT"/drizzle/migrations/*trip_assisted_sale.sql)}"
 "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0139_trip_assisted_state_integrity.sql"
+if [[ -n ${3:-} ]]; then
+  "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_assisted_identity_fixture.sql"
+  "${PSQL[@]}" -q -f "$3"
+fi
 "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_assisted_regression.sql"
+if [[ -n ${3:-} ]]; then
+  "${PSQL[@]}" -q -f "$ROOT/tests/sql/trip_assisted_identity_regression.sql"
+fi
 export CAPACITY_LOCAL_SOCKET="$DIR" CAPACITY_LOCAL_PORT="$PORT" CAPACITY_LOCAL_DB="$DB"
 python3 "$ROOT/tests/sql/trip_assisted_concurrency.py"

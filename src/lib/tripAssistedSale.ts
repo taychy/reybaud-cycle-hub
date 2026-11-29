@@ -8,6 +8,11 @@ export type AssistedReceipt = z.infer<typeof assistedReceiptSchema>;
 export type AssistedOffer = z.infer<typeof assistedOfferSchema>;
 export type AssistedPerson = z.infer<typeof assistedPersonSchema>;
 
+/** Existing verified owners stay in their reservation; only new visitors enter checkout. */
+export function shouldOpenAssistedCheckout(verifiedOwnReservationId: string | null | undefined) {
+  return !verifiedOwnReservationId;
+}
+
 export function newAssistedAccess(): {id: string; secret: string} {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return { id: crypto.randomUUID(), secret: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') };
