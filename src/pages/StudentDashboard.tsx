@@ -1,3 +1,4 @@
+import StudentContinuityNotice from "@/components/continuity/StudentContinuityNotice";
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -31,6 +32,7 @@ import PendingAutoRenewalBanner from "@/components/PendingAutoRenewalBanner";
 import HomeTrainingExtras from "@/components/HomeTrainingExtras";
 import logo from "@/assets/logo.png";
 import type { Tables } from "@/integrations/supabase/types";
+import { subscriptionAmount } from "@/lib/subscriptionAmount";
 
 type Alumno = Tables<"alumnos">;
 type Entrenamiento = Tables<"entrenamientos">;
@@ -153,7 +155,7 @@ const StudentDashboard = () => {
       // Fetch ALL subscriptions for access permissions
       const { data: allSubs } = await supabase
         .from("suscripciones")
-        .select(`id, created_at, plan_id, ${SUB_ACCESS_COLUMNS}, planes(nombre, precio)`)
+        .select(`id, created_at, plan_id, ${SUB_ACCESS_COLUMNS}, precio_base, precio_final, planes(nombre, precio)`)
         .eq("alumno_id", alumnoData.id)
         .order("created_at", { ascending: false });
 
@@ -208,7 +210,7 @@ const StudentDashboard = () => {
             id: sub.id,
             estado: sub.estado,
             planName: sub.planes?.nombre || "Plan",
-            precio: sub.planes?.precio || 0,
+            precio: subscriptionAmount(sub, sub.planes?.precio),
             fechaPago: sub.created_at,
             medioPago: "pendiente_verificacion",
           })));
@@ -567,6 +569,7 @@ const StudentDashboard = () => {
           <div className="w-full max-w-md space-y-5 animate-fade-in">
             {/* Access restriction banner */}
             {renderAccessBanner()}
+            <StudentContinuityNotice />
             {/* Install banner */}
             {showInstallBanner && !window.matchMedia("(display-mode: standalone)").matches && (
               <div className="flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary">

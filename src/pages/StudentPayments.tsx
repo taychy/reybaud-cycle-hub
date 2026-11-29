@@ -741,7 +741,7 @@ const StudentPayments = () => {
                           ) : (
                             <div className="flex justify-between">
                               <span className="text-muted-foreground text-xs">Monto</span>
-                              <span className="font-semibold gold-text-gradient text-sm">{sub.plan ? formatPrice(sub.plan.precio) : "—"}</span>
+                              <span className="font-semibold gold-text-gradient text-sm">{formatPrice(sub.precio_final ?? sub.precio_base ?? sub.plan?.precio ?? 0)}</span>
                             </div>
                           )}
                         </div>

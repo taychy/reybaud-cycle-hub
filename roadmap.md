@@ -549,5 +549,3 @@
 - [x] Probar límites, concurrencia y accesos; auditar estados y verificar móvil/página pública. SQL aislado y 65 tests; sin datos reales de prueba.
 - [x] Conectar preparación de retención a reserva nativa con condiciones y cuotas existentes; permanece deshabilitada hasta aprobar términos finales.
 - [ ] Completar cobro validado y cuenta corriente end-to-end: pendiente de condiciones finales, instrucciones de pago revisadas y verificación financiera integrada, sin publicación autorizada.
-
-- [ ] Release aislada San Luis enero 2027: commit de aislamiento listo; publicar (coordinación externa) y luego restaurar main desde preserve/main-pre-sanluis-release (3345d3da) sin publicar.

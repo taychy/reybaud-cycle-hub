@@ -1,3 +1,4 @@
+import { fetchTarifaVigente } from "@/lib/tarifaVigente";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { RegisterPaymentModal } from "@/components/admin/RegisterPaymentModal";
 import { BonoClasesCard } from "@/components/admin/BonoClasesCard";
 import { PAYMENT_METHODS } from "@/lib/paymentMethods";
+import { isSubscriptionPriceLocked } from "@/lib/subscriptionAmount";
 
 type Alumno = Tables<"alumnos">;
 type Plan = Tables<"planes">;
@@ -687,7 +689,8 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
           ...getBonoSnapshotFields(selectedPlan, changeFechaInicio),
         };
         if (usarPrecioActual) {
-          const newBase = selectedPlan?.precio || 0;
+          // Tarifa del período elegido (servidor), no catálogo del día: noviembre nunca toma la de diciembre.
+          const newBase = (await fetchTarifaVigente("plan", newPlanId, changeFechaInicio)) ?? (selectedPlan?.precio || 0);
           updatePayload.precio_base = newBase;
           updatePayload.precio_final = newBase;
           updatePayload.descuento_id = null;
@@ -732,6 +735,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   }
 
   const alignSubPrice = async (sub: SuscripcionData) => {
+    if (isSubscriptionPriceLocked(sub)) { toast.error("Mensualidad ya cobrada: no se modifica su precio"); return; }
     const newPrice = sub.planes?.precio;
     if (newPrice == null) return;
     const oldPrice = sub.precio_base ?? 0;
@@ -907,15 +911,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
               <span>
                 Precio correspondiente al período: <span className="font-mono">{moneda} {expectedPeriodPrice}</span> (la sub se generó con {moneda} {sub.precio_base})
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-5 px-2 text-[10px] border-amber-500/40 hover:bg-amber-500/20"
-                disabled={aligningId === sub.id}
-                onClick={() => alignSubPrice(sub)}
-              >
-                {aligningId === sub.id ? "..." : "Alinear"}
-              </Button>
+              <span className="shrink-0 text-amber-400/80">Solo informativo</span>
             </div>
           )}
 

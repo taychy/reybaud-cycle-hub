@@ -1,3 +1,4 @@
+import ContinuityReviewsPanel from "@/components/admin/ContinuityReviewsPanel";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { formatPrice } from "@/lib/currency";
 import { PAYMENT_METHODS, getPaymentMethodLabel } from "@/lib/paymentMethods";
@@ -32,6 +33,7 @@ import DeudoresTab from "@/components/admin/DeudoresTab";
 import StorePaymentsTab from "@/components/admin/StorePaymentsTab";
 import TurneraPaymentsTab from "@/components/admin/TurneraPaymentsTab";
 import InconsistenciasTab from "@/components/admin/InconsistenciasTab";
+import { subscriptionAmount } from "@/lib/subscriptionAmount";
 
 
 
@@ -417,7 +419,7 @@ const AdminPayments = () => {
           body: {
             alumno_id: sub.alumno_id,
             concepto: `Suscripción ${sub.planes.nombre}`,
-            monto: sub.planes.precio,
+            monto: subscriptionAmount(sub as any, sub.planes.precio),
             referencia_tipo: "suscripcion",
             referencia_id: sub.id,
             segmento: "escuela",
@@ -575,7 +577,7 @@ const AdminPayments = () => {
           body: {
             alumno_id: manualPayDialog.alumno_id,
             concepto: `Suscripción ${manualPayDialog.planes.nombre}`,
-            monto: manualPayDialog.planes.precio,
+            monto: subscriptionAmount(manualPayDialog as any, manualPayDialog.planes.precio),
             referencia_tipo: "suscripcion",
             referencia_id: manualPayDialog.id,
             segmento: "escuela",
@@ -747,6 +749,7 @@ const AdminPayments = () => {
         </TabsList>
 
         <TabsContent value="deudores" className="space-y-6">
+          <ContinuityReviewsPanel />
           <DeudoresTab />
         </TabsContent>
 
@@ -1089,7 +1092,7 @@ const AdminPayments = () => {
                                       alumno_id: sub.alumno_id,
                                       cliente_nombre: [sub.alumnos?.nombre, sub.alumnos?.apellido].filter(Boolean).join(" "),
                                       concepto: `Suscripción ${sub.planes.nombre}`,
-                                      monto: sub.planes.precio,
+                                      monto: subscriptionAmount(sub as any, sub.planes.precio),
                                       referencia_tipo: "suscripcion",
                                       referencia_id: sub.id,
                                       segmento: "escuela",
@@ -1154,7 +1157,7 @@ const AdminPayments = () => {
                               <div className="px-6 py-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm border-b border-border/50">
                                 <div>
                                   <p className="text-xs text-muted-foreground mb-0.5">Monto</p>
-                                  <p className="font-semibold">{sub.planes ? formatPrice(sub.planes.precio, sub.planes.moneda) : "—"}</p>
+                                  <p className="font-semibold">{sub.planes ? formatPrice(subscriptionAmount(sub as any, sub.planes.precio), sub.planes.moneda) : "—"}</p>
                                 </div>
                                 <div>
                                   <p className="text-xs text-muted-foreground mb-0.5">F. Emisión</p>
