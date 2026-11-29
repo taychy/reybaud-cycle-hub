@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => ({
       devOptions: { enabled: false },
       includeAssets: ["favicon.png", "favicon.ico"],
       workbox: {
-        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         // Excluimos /~oauth y la ruta de chequeo de actualización para que
         // SIEMPRE pasen por la red (sin pasar por el SW cacheado).
         navigateFallbackDenylist: [
