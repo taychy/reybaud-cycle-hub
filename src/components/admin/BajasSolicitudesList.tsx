@@ -50,6 +50,7 @@ const fmt = (iso: string) => {
 export default function BajasSolicitudesList() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filterEstado, setFilterEstado] = useState<string>("solicitada");
   const [confirmRow, setConfirmRow] = useState<Row | null>(null);
   const [evitarRow, setEvitarRow] = useState<Row | null>(null);
@@ -57,14 +58,20 @@ export default function BajasSolicitudesList() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("bajas_solicitudes")
-      .select("id, alumno_id, origen, motivo, motivo_otro_detalle, comentario, estado, created_at, snapshot, alumnos(id, nombre, apellido, email)")
-      .order("created_at", { ascending: false })
-      .limit(200);
-    setLoading(false);
-    if (error) { toast.error(error.message); return; }
-    setRows((data || []) as unknown as Row[]);
+    setLoadError(null);
+    try {
+      const { data, error } = await supabase
+        .from("bajas_solicitudes")
+        .select("id, alumno_id, origen, motivo, motivo_otro_detalle, comentario, estado, created_at, snapshot, alumnos:alumnos!bajas_solicitudes_alumno_id_fkey(id, nombre, apellido, email)")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      setRows((data || []) as unknown as Row[]);
+    } catch {
+      setLoadError("No se pudieron cargar las solicitudes de baja. Intentá nuevamente.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -99,14 +106,21 @@ export default function BajasSolicitudesList() {
               <SelectItem value="all">Todas</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="ghost" size="sm" onClick={load}>
+          <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
             <RefreshCw className="w-4 h-4 mr-1" /> Actualizar
           </Button>
-          <span className="text-xs text-muted-foreground ml-auto">{visible.length} solicitud(es)</span>
+          {!loading && !loadError && <span className="text-xs text-muted-foreground ml-auto">{visible.length} solicitud(es)</span>}
         </div>
 
         {loading ? (
           <div className="py-10 text-center text-muted-foreground animate-pulse">Cargando...</div>
+        ) : loadError ? (
+          <div role="alert" className="py-6 space-y-3 text-center">
+            <p className="text-sm text-destructive">{loadError}</p>
+            <Button variant="outline" size="sm" onClick={load}>
+              <RefreshCw className="w-4 h-4 mr-1" /> Reintentar
+            </Button>
+          </div>
         ) : visible.length === 0 ? (
           <div className="py-10 text-center text-sm text-muted-foreground">Sin solicitudes en este estado.</div>
         ) : (

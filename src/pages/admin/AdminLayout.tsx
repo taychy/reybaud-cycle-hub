@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Outlet, NavLink, useLocation, Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Users, Dumbbell, LogOut, Menu, X, UserCog, ShieldCheck, Trophy, Package, DollarSign, MapPin, LayoutDashboard, ScrollText, Receipt, ShoppingCart, Tag, Image, BarChart3, Boxes, FileText, TrendingUp, Wallet, CalendarClock, Banknote, MessageCircle, Megaphone, RefreshCw, Truck, GraduationCap, Workflow, BellRing, ClipboardList, ChevronDown, Settings, AlertTriangle, CalendarDays, Camera } from "lucide-react";
+import { Users, UserMinus, Dumbbell, LogOut, Menu, X, UserCog, ShieldCheck, Trophy, Package, DollarSign, MapPin, LayoutDashboard, ScrollText, Receipt, ShoppingCart, Tag, Image, BarChart3, Boxes, FileText, TrendingUp, Wallet, CalendarClock, Banknote, MessageCircle, Megaphone, RefreshCw, Truck, GraduationCap, Workflow, BellRing, ClipboardList, ChevronDown, Settings, AlertTriangle, CalendarDays, Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import logo from "@/assets/logo.png";
@@ -35,6 +35,7 @@ const modules: NavModule[] = [
         label: "Personas",
         items: [
           { to: "/admin/alumnos", label: "Alumnos", icon: Users, noveltyKey: "alumnos" },
+          { to: "/admin/bajas", label: "Bajas", icon: UserMinus },
           { to: "/admin/coaches", label: "Coaches", icon: UserCog },
           // { to: "/admin/asesoria", label: "Asesoría", icon: UserCog }, // oculto: sin uso operativo real
           // { to: "/admin/solicitudes-cambio-plan", label: "Solicitudes cambio plan", icon: RefreshCw, noveltyKey: "cambios_plan" }, // integrado como tab en Alumnos
