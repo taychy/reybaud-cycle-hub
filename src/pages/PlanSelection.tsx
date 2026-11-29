@@ -20,6 +20,7 @@ import CheckoutMethodStep from "@/components/checkout/CheckoutMethodStep";
 import CheckoutConfirmStep from "@/components/checkout/CheckoutConfirmStep";
 import ManualPaymentConfirm from "@/components/checkout/ManualPaymentConfirm";
 import { getEffectiveSubStatus } from "@/lib/subscriptionStatus";
+import { resolveGrupalBlock } from "@/lib/grupalSelectionBlock";
 import { getEarlyRenewal, setEarlyRenewal, computeNextPeriodFromFechaFin, clearEarlyRenewal, formatLocalDate, revalidateEarlyRenewalSource } from "@/lib/earlyRenewal";
 import { tryReuseExistingSubscription, clearReuseSubId, getReuseSubId, expireStaleSubs, closeOrphanPendingSubs, setReuseSubId } from "@/lib/paymentReuseSub";
 import PausaConfirmDialog from "@/components/PausaConfirmDialog";
@@ -567,12 +568,6 @@ const PlanSelection = () => {
   const handleSelectPlan = (planId: string) => {
     const plan = planes.find(p => p.id === planId);
     setCardBlock(null);
-    // Grupal del período vigente sin pagar: la deuda queda como está y el alumno
-    // puede elegir explícitamente el período siguiente (nunca dos grupales del mismo mes).
-    const currentUnpaid = !!activeGrupalPlan && ["pendiente", "pago_pendiente"].includes(activeGrupalPlan.estado ?? "");
-    // Si el alumno ya está en pausa, bloquear elegir otro plan distinto SALVO que venga
-    // explícitamente desde el flujo de reactivación de vacaciones (la pausa se cancela al confirmar)
-    // o que haya elegido arrancar el plan nuevo recién cuando termine la pausa.
     if (activePausaPlan && plan?.categoria !== "pausa" && !isFromVacation && !scheduleAfterPausa) {
       setSelected(null);
       setPausaBlocked(true);
@@ -584,47 +579,22 @@ const PlanSelection = () => {
 
 
 
-    // Bloquear si el alumno ya tiene un plan grupal activo y elige otro grupal distinto.
-    // Excepción: renovación anticipada / cambio para el PRÓXIMO período — ahí justamente
-    // el alumno elige un plan distinto que arranca cuando termina el actual.
-    if (
-      plan?.categoria === "grupal" &&
-      activeGrupalPlan &&
-      activeGrupalPlan.planId !== planId &&
-      !isEarlyRenewal
-    ) {
+    // Grupal: nunca dos del mismo período; cuota pendiente se conserva y se ofrece el mes siguiente.
+    const block = resolveGrupalBlock({
+      planId, categoria: plan?.categoria, active: activeGrupalPlan,
+      isEarlyRenewal, isUpgradeFlow, hasReuseSub: !!getReuseSubId(),
+    });
+    if (block && activeGrupalPlan) {
       setSelected(null);
-      setCardBlock({ planId, offerNextPeriod: currentUnpaid });
+      setCardBlock({ planId, offerNextPeriod: block.offerNextPeriod });
       setError(
-        `Ya tenés un plan grupal activo (${activeGrupalPlan.planName}). Solo podés tener un plan grupal a la vez. Si querés cambiarlo, cancelá el actual o esperá a que finalice el período.`
-      );
-      return;
-    }
-
-
-    // Bloqueo temprano: si el alumno YA tiene ESTE MISMO plan activo/pendiente
-    // para el período vigente, mostrar mensaje amable en vez de dejarlo pagar
-    // y que el trigger DB devuelva DUPLICATE_GRUPAL_CATEGORY.
-    if (
-      plan?.categoria === "grupal" &&
-      activeGrupalPlan &&
-      activeGrupalPlan.planId === planId &&
-      !isEarlyRenewal &&
-      !isUpgradeFlow
-    ) {
-      const reuseId = getReuseSubId();
-      // Sólo bloqueamos si NO viene desde "Pagar este plan" (donde sí queremos
-      // reutilizar la pendiente). Si tiene REUSE_SUB_KEY, lo dejamos seguir.
-      if (!reuseId) {
-        setSelected(null);
-        setCardBlock({ planId, offerNextPeriod: currentUnpaid });
-        setError(
-          currentUnpaid
+        block.kind === "other_grupal"
+          ? `Ya tenés un plan grupal activo (${activeGrupalPlan.planName}). Solo podés tener un plan grupal a la vez. Si querés cambiarlo, cancelá el actual o esperá a que finalice el período.`
+          : block.offerNextPeriod
             ? `Tu cuota de ${activeGrupalPlan.planName} de este mes sigue pendiente y se conserva como está. Podés pagarla desde "Mis planes y pagos" o elegir el mes siguiente.`
             : `Ya tenés ${activeGrupalPlan.planName} activo para este período. No hace falta que lo pagues de nuevo. Si querés renovarlo antes de tiempo, hacelo desde "Mis pagos".`
-        );
-        return;
-      }
+      );
+      return;
     }
     // Pausa: abrir diálogo de confirmación con fecha de regreso
     if (plan?.categoria === "pausa") {

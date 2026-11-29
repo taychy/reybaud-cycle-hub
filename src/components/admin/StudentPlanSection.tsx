@@ -1,3 +1,4 @@
+import { fetchTarifaVigente } from "@/lib/tarifaVigente";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -688,7 +689,8 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
           ...getBonoSnapshotFields(selectedPlan, changeFechaInicio),
         };
         if (usarPrecioActual) {
-          const newBase = selectedPlan?.precio || 0;
+          // Tarifa del período elegido (servidor), no catálogo del día: noviembre nunca toma la de diciembre.
+          const newBase = (await fetchTarifaVigente("plan", newPlanId, changeFechaInicio)) ?? (selectedPlan?.precio || 0);
           updatePayload.precio_base = newBase;
           updatePayload.precio_final = newBase;
           updatePayload.descuento_id = null;
