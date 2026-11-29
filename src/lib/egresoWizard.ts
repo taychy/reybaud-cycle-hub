@@ -10,6 +10,7 @@ export interface EgresoAnswer {
   ejecucionId?: string | null;
   periodo?: string | null;
   categoria?: string | null;
+  subcategoria?: string | null;
   unidad?: string | null;
 }
 
@@ -27,8 +28,51 @@ export interface ProposalCtx {
 
 export interface Proposal { answer: EgresoAnswer | null; confianza: Confianza; explicacion: string }
 
+/** Catálogo exclusivo del modo sombra. No sustituye las categorías de la base. */
+export const CATEGORIAS_EGRESO = [
+  { nombre: "Sueldos y profesionales", subcategorias: ["Sueldos", "Variables", "Profesores", "Honorarios"] },
+  { nombre: "Locales y servicios", subcategorias: ["Alquiler", "Oficina", "Servicios", "Mantenimiento"] },
+  { nombre: "Vehículos y traslados", subcategorias: ["Peajes", "Combustible", "Seguros", "Reparaciones", "Traslados"] },
+  { nombre: "Tecnología", subcategorias: ["Software", "Internet", "Telefonía", "Equipos"] },
+  { nombre: "Compras e insumos", subcategorias: ["Insumos", "Equipamiento", "Compras generales"] },
+  { nombre: "Marketing y ventas", subcategorias: ["Publicidad", "Promoción", "Ventas"] },
+  { nombre: "Impuestos y comisiones", subcategorias: ["Impuestos", "Tasas", "Comisiones"] },
+  { nombre: "Educación y bienestar", subcategorias: ["Formación", "Educación", "Salud", "Bienestar"] },
+] as const;
+
 export function normKey(s: string | null | undefined): string {
   return String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+const CATEGORIA_LEGACY: Record<string, [string, string | null]> = {
+  sueldos: ["Sueldos y profesionales", "Sueldos"],
+  "sueldos variables": ["Sueldos y profesionales", "Variables"],
+  "profesores liquidaciones": ["Sueldos y profesionales", "Profesores"],
+  honorarios: ["Sueldos y profesionales", "Honorarios"],
+  alquiler: ["Locales y servicios", "Alquiler"],
+  oficina: ["Locales y servicios", "Oficina"],
+  servicios: ["Locales y servicios", "Servicios"],
+  vehiculo: ["Vehículos y traslados", null],
+  software: ["Tecnología", "Software"],
+  insumos: ["Compras e insumos", "Insumos"],
+  marketing: ["Marketing y ventas", null],
+  impuestos: ["Impuestos y comisiones", "Impuestos"],
+  comisiones: ["Impuestos y comisiones", "Comisiones"],
+  educacion: ["Educación y bienestar", "Educación"],
+};
+
+/** Solo las equivalencias inequívocas. Otros, Personal, Tarjetas, MP, etc. requieren revisión. */
+export function categoriaSimplificada(valor: string | null | undefined): { categoria: string; subcategoria: string | null } | null {
+  const clave = normKey(valor);
+  const actual = CATEGORIAS_EGRESO.find((c) => normKey(c.nombre) === clave);
+  if (actual) return { categoria: actual.nombre, subcategoria: null };
+  const alias = CATEGORIA_LEGACY[clave];
+  return alias ? { categoria: alias[0], subcategoria: alias[1] } : null;
+}
+
+export function subcategoriaPorOperacion(operacion: string | null | undefined): string | null {
+  const valor = normKey(operacion);
+  return valor.includes("peajes") || valor.includes("tolls paygo") ? "Peajes" : null;
 }
 
 export function recipientKey(collectorId: string | null | undefined, contraparte: string | null | undefined): string | null {
@@ -37,9 +81,15 @@ export function recipientKey(collectorId: string | null | undefined, contraparte
   return n.length >= 3 ? `n:${n}` : null;
 }
 
-export function proposeEgreso(mov: { id: string; fecha: string }, key: string | null, contraparte: string | null, ctx: ProposalCtx): Proposal {
+export function proposeEgreso(mov: { id: string; fecha: string; operacion?: string | null }, key: string | null, contraparte: string | null, ctx: ProposalCtx): Proposal {
   if (ctx.devolucionIds.has(mov.id)) return { answer: { tipo: "devolucion" }, confianza: "alta", explicacion: "Ya está registrado como devolución." };
-  if (key && ctx.session[key]) return { answer: ctx.session[key], confianza: "alta", explicacion: "Respondiste lo mismo para este destinatario en esta sesión." };
+  const subcategoriaMp = subcategoriaPorOperacion(mov.operacion);
+  if (key && ctx.session[key]) {
+    const anterior = ctx.session[key];
+    if (!subcategoriaMp || (anterior.tipo === "gasto" && anterior.categoria === "Vehículos y traslados"))
+      return { answer: anterior, confianza: "alta", explicacion: "Repetiste esta clasificación para la misma contraparte durante esta revisión." };
+    return { answer: { tipo: "gasto", categoria: "Vehículos y traslados", subcategoria: subcategoriaMp, unidad: null }, confianza: "baja", explicacion: "La operación informada por Mercado Pago no coincide con la respuesta anterior. Revisá este movimiento." };
+  }
   const cn = normKey(contraparte);
   if (cn && ctx.cuentasPropias.some((c) => { const k = normKey(c); return k.length >= 3 && (cn.includes(k) || k.includes(cn)); }))
     return { answer: { tipo: "transferencia_propia" }, confianza: "media", explicacion: "El destinatario coincide con una cuenta propia." };
@@ -51,19 +101,33 @@ export function proposeEgreso(mov: { id: string; fecha: string }, key: string | 
   if (key) {
     const h = ctx.historial.filter((x) => x.key === key && x.categoria);
     if (h.length) {
-      const cats = new Set(h.map((x) => `${x.categoria}|${x.unidad ?? ""}`));
-      const [categoria, unidad] = h[0].categoria ? [h[0].categoria, h[0].unidad] : [null, null];
-      if (cats.size === 1) return { answer: { tipo: "gasto", categoria, unidad }, confianza: h.length >= 2 ? "alta" : "media", explicacion: `Este destinatario se categorizó ${h.length} ${h.length === 1 ? "vez" : "veces"} como ${categoria}.` };
-      return { answer: { tipo: "gasto", categoria, unidad }, confianza: "baja", explicacion: "El historial de este destinatario tiene categorías distintas." };
+      const mapeadas = h.map((x) => ({ ...x, normalizada: categoriaSimplificada(x.categoria) }));
+      const categorias = new Set(mapeadas.map((x) => x.normalizada?.categoria ?? "sin_equivalencia"));
+      if (categorias.size === 1 && !categorias.has("sin_equivalencia")) {
+        const categoria = mapeadas[0].normalizada!.categoria;
+        const unidades = new Set(mapeadas.map((x) => x.unidad ?? ""));
+        const unidad = unidades.size === 1 ? (mapeadas[0].unidad || null) : null;
+        if (subcategoriaMp && categoria !== "Vehículos y traslados")
+          return { answer: { tipo: "gasto", categoria: "Vehículos y traslados", subcategoria: subcategoriaMp, unidad: null }, confianza: "baja", explicacion: "Mercado Pago informa peajes, pero el historial del destinatario indica otro rubro. Revisá antes de confirmar." };
+        const subcategorias = new Set(mapeadas.map((x) => x.normalizada?.subcategoria).filter(Boolean));
+        const subcategoria = subcategoriaMp ?? (subcategorias.size === 1 ? Array.from(subcategorias)[0] : null);
+        return {
+          answer: { tipo: "gasto", categoria, subcategoria, unidad },
+          confianza: h.length >= 2 && !!unidad ? "alta" : "media",
+          explicacion: `El identificador de esta contraparte tiene ${h.length} ${h.length === 1 ? "registro previo" : "registros previos"} en ${categoria}${subcategoriaMp ? "; Mercado Pago identifica la operación como peaje" : ""}.${!unidad ? " La unidad de negocio necesita confirmación." : ""}`,
+        };
+      }
+      return { answer: subcategoriaMp ? { tipo: "gasto", categoria: "Vehículos y traslados", subcategoria: subcategoriaMp, unidad: null } : null, confianza: "baja", explicacion: "El historial tiene categorías ambiguas o diferentes; necesitamos que revises este movimiento." };
     }
   }
+  if (subcategoriaMp) return { answer: { tipo: "gasto", categoria: "Vehículos y traslados", subcategoria: subcategoriaMp, unidad: null }, confianza: "media", explicacion: "Mercado Pago identifica la operación como peaje. Falta confirmar la unidad de negocio." };
   if (ctx.ai) {
     const a: EgresoAnswer = ctx.ai.tipo === "agenda" && ctx.ai.ejecucion_id
       ? { tipo: "obligacion", ejecucionId: ctx.ai.ejecucion_id, periodo: mes }
-      : { tipo: "gasto", categoria: ctx.ai.categoria ?? null, unidad: ctx.ai.unidad_negocio ?? null };
+      : { tipo: "gasto", categoria: categoriaSimplificada(ctx.ai.categoria)?.categoria ?? null, unidad: ctx.ai.unidad_negocio ?? null };
     return { answer: a, confianza: "baja", explicacion: `Sugerencia IA: ${ctx.ai.motivo ?? "sin explicación"}. Confirmá antes.` };
   }
-  return { answer: null, confianza: "baja", explicacion: "Sin datos suficientes del destinatario; necesitamos tu respuesta." };
+  return { answer: null, confianza: "baja", explicacion: "Mercado Pago no aporta datos suficientes para saber qué se pagó. Podés revisar el ID en tu actividad o posponer." };
 }
 
 /** Respuesta completa para avanzar: obligación requiere candidato+período; gasto requiere categoría+unidad. */
@@ -74,8 +138,8 @@ export function isAnswerComplete(a: EgresoAnswer | null | undefined): boolean {
   return true;
 }
 
-/** Aprendizaje solo de sesión: nunca guarda obligaciones (cambian por período) ni "posponer". */
+/** Aprendizaje solo de sesión: jamás repetir automáticamente devoluciones, transferencias u obligaciones. */
 export function learn(session: Record<string, EgresoAnswer>, key: string | null, a: EgresoAnswer): Record<string, EgresoAnswer> {
-  if (!key || a.tipo === "posponer" || a.tipo === "obligacion") return session;
+  if (!key || a.tipo !== "gasto" || !isAnswerComplete(a)) return session;
   return { ...session, [key]: a };
 }
