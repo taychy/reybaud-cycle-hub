@@ -211,13 +211,20 @@ const PlanSelection = () => {
       .eq("activo", true)
       .order("precio", { ascending: false })
       .then(async ({ data }) => {
-        // Planes ocultos: solo se muestran al titular que ya los tiene contratados (renovación).
         const { data: ownSubs } = await supabase.from("suscripciones").select("plan_id").eq("alumno_id", alumnoId);
         const ownPlanIds = new Set(((ownSubs as any[]) ?? []).map((r) => r.plan_id));
-        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => ownPlanIds.has(p.id)
-          || ((!p.visibilidad || p.visibilidad === "visible")
-            // Alumno nuevo (sin contratos): no se le ofrecen planes internos (test / pausa).
-            && !(ownPlanIds.size === 0 && isInternalCatalogPlan(p))));
+        // Planes internos (test / pausa) y planes con visibilidad oculta: solo se muestran al
+        // titular que ya contrató ESE plan (renovación), aunque tenga otros contratos vigentes.
+        // Exención obligatoria: los planes de categoria "pausa" siguen visibles para quien nunca
+        // los contrató, porque iniciar la pausa se hace eligiéndolos en este catálogo (no hay
+        // otra ruta ni preselección automática del plan de pausa).
+        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => {
+          const isHidden = !!p.visibilidad && p.visibilidad !== "visible";
+          if (isHidden) return ownPlanIds.has(p.id);
+          if (p.categoria === "pausa") return true;
+          if (isInternalCatalogPlan(p)) return ownPlanIds.has(p.id);
+          return true;
+        });
         const programIds = planesData.filter(p => p.tipo === "programa" && p.max_inscripciones).map(p => p.id);
         if (programIds.length > 0) {
           const { data: counts } = await supabase.rpc("get_program_inscriptions_count", { p_plan_ids: programIds } as any);
