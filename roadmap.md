@@ -1,3 +1,7 @@
+## San Luis · UX de reserva pública (29/11/2026)
+- [x] Simplificar identidad verificada/invitados, elección, resumen y condiciones sin cambiar backend ni publicar.
+- [x] 100 pruebas en 10 archivos y compilación automática OK; navegador 390/1280 con envío interceptado y precarga de sesión real sin reservas/pagos. Identidad, cambios de cuenta, respuestas tardías, participantes, aceptación y ocho precios verificados; commit para revisión, publicación separada.
+
 ## San Luis · Venta asistida real (28/11/2026 23:13 UTC)
 - [x] Tay ratificó a las 23:31 UTC continuar el cierre sin rediseño: pruebas terminadas, activar dos flags y ocho paquetes, verificar RPC en lectura y publicar.
 - [x] Reserva pública transaccional, términos versionados, caducidad 48h y cupo compartido, sin vincular alumnos por email declarado.

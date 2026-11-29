@@ -1,0 +1,1 @@
+- Assisted booking contact prefills use read-only current_alumno_id after auth.getUser, select only contact fields, and discard drafts on session/impersonation changes; never use useAlumnoSession's impersonated identity or register aliases. Why: public reservations must not expose another person's data or modify student profiles.

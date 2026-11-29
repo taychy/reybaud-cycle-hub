@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { sanLuisPaymentPreview } from '@/lib/sanLuisCommercial';
-import { formatPrice } from '@/lib/currency';
 
-export default function SanLuisCommercialStatus({ eventId, packageId, price }: { eventId: string; packageId: string; price: number }) {
+export default function SanLuisCommercialStatus({ eventId, packageId }: { eventId: string; packageId: string; price: number }) {
  const [remaining, setRemaining] = useState<number | null>(null);
  const [failed, setFailed] = useState(false);
  useEffect(() => {
@@ -19,12 +17,9 @@ export default function SanLuisCommercialStatus({ eventId, packageId, price }: {
   const timer=window.setInterval(()=>void load(),60000);
   return()=>{alive=false;window.clearInterval(timer);};
  },[eventId,packageId]);
- const preview=sanLuisPaymentPreview(price,new Date().toISOString().slice(0,10));
  return <div aria-label="Capacidad y plan previsto" className="border-t border-border pt-4 space-y-3 text-sm">
   <p className="font-medium">{remaining===null ? (failed?'Disponibilidad a consultar con administración':'Consultando capacidad…') : `${remaining} plazas dentro del límite para esta modalidad`}</p>
-  <p className="text-xs text-muted-foreground">Capacidad remanente, no disponibilidad hotelera confirmada. Requiere validación manual; la solicitud no retiene plazas.</p>
-  <p className="font-medium">Plan acordado · todavía sin cobro</p>
-  <ul className="space-y-1 text-muted-foreground">{preview.installments.map(p=><li key={p.label}>{p.percent}% · {p.label}: {formatPrice(p.amount,'ARS')} · {p.dueDate===null?'al reservar':p.dueDate==='2026-12-15'?'15/12/2026':'10/01/2027'}</li>)}</ul>
-  <p className="text-xs text-muted-foreground">Las cuotas vencidas serán exigibles al reservar. Noche extra 17/01 aparte, a cotizar. El precio y las condiciones finales deberán aprobarse y aceptarse antes de pagar.</p>
+  <p className="leading-relaxed">Tu reserva pendiente retiene plazas 48h; administración valida la distribución antes de habilitar la transferencia. Se confirma al acreditarse la seña.</p>
+  <p className="text-muted-foreground leading-relaxed">La disponibilidad de alojamiento se valida para cada reserva; no hay habitación confirmada todavía.</p>
  </div>;
 }
