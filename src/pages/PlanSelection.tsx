@@ -68,6 +68,7 @@ const frecuenciaLabels: Record<string, string> = {
 };
 
 import type { DeclaredPaymentMethod } from "@/components/checkout/CheckoutMethodStep";
+import { isInternalCatalogPlan } from "@/lib/scheduledTariff";
 
 type PaymentMethod = DeclaredPaymentMethod;
 type CheckoutStep = "select-plan" | "select-period" | "select-modality" | "select-method" | "confirm" | "processing" | "card-form";
@@ -213,7 +214,10 @@ const PlanSelection = () => {
         // Planes ocultos: solo se muestran al titular que ya los tiene contratados (renovación).
         const { data: ownSubs } = await supabase.from("suscripciones").select("plan_id").eq("alumno_id", alumnoId);
         const ownPlanIds = new Set(((ownSubs as any[]) ?? []).map((r) => r.plan_id));
-        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => !p.visibilidad || p.visibilidad === "visible" || ownPlanIds.has(p.id));
+        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => ownPlanIds.has(p.id)
+          || ((!p.visibilidad || p.visibilidad === "visible")
+            // Alumno nuevo (sin contratos): no se le ofrecen planes internos (test / pausa).
+            && !(ownPlanIds.size === 0 && isInternalCatalogPlan(p))));
         const programIds = planesData.filter(p => p.tipo === "programa" && p.max_inscripciones).map(p => p.id);
         if (programIds.length > 0) {
           const { data: counts } = await supabase.rpc("get_program_inscriptions_count", { p_plan_ids: programIds } as any);

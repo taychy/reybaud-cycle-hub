@@ -15,6 +15,7 @@ import { Plus, Pencil, Copy, Archive, ArchiveRestore, Package, GraduationCap, Fi
 import { toast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { nextScheduledByPlan, todayAR, fmtDateAR } from "@/lib/scheduledTariff";
+import { useTarifasVigentes } from "@/hooks/useTarifasVigentes";
 
 interface Plan {
   id: string;
@@ -149,6 +150,7 @@ const ManagePlanes = () => {
   };
 
   useEffect(() => { fetchAll(); }, []);
+  const tarifaHoy = useTarifasVigentes("plan", planes.map((p: any) => p.id), todayAR());
   const [nextSched, setNextSched] = useState<Record<string, { precio: number; fecha: string }>>({});
   useEffect(() => {
     const t = todayAR();
@@ -472,7 +474,10 @@ const ManagePlanes = () => {
                       </div>
                     </TableCell>
                     <TableCell>{getTipoBadge(tipo)}</TableCell>
-                    <TableCell className="font-mono">{formatPrice(plan.precio, plan.moneda)}{nextSched[plan.id] && (
+                    <TableCell className="font-mono">{formatPrice(plan.precio, plan.moneda)}{tarifaHoy[plan.id] != null && Number(tarifaHoy[plan.id]) !== Number(plan.precio) && (
+                      <p className="text-[11px] text-sky-400">Vigente hoy según fecha: {formatPrice(Number(tarifaHoy[plan.id]), plan.moneda)} · catálogo guardado aún: {formatPrice(plan.precio, plan.moneda)}</p>
+                    )}
+                    {nextSched[plan.id] && (
                       <p className="text-[11px] text-amber-400">Próxima: {formatPrice(nextSched[plan.id].precio, plan.moneda)} desde {fmtDateAR(nextSched[plan.id].fecha)} <Badge variant="outline" className="ml-1 text-[9px] px-1 py-0 border-amber-500/40 text-amber-400">Programado</Badge></p>
                     )}</TableCell>
                     <TableCell className="text-sm">
@@ -544,6 +549,9 @@ const ManagePlanes = () => {
                     </div>
                     <h3 className="font-medium">{plan.nombre}</h3>
                     <p className="text-lg font-mono font-bold text-primary">{formatPrice(plan.precio, plan.moneda)}</p>
+                    {tarifaHoy[plan.id] != null && Number(tarifaHoy[plan.id]) !== Number(plan.precio) && (
+                      <p className="text-[11px] text-sky-400">Vigente hoy según fecha: {formatPrice(Number(tarifaHoy[plan.id]), plan.moneda)} · catálogo guardado aún: {formatPrice(plan.precio, plan.moneda)}</p>
+                    )}
                     {nextSched[plan.id] && (
                       <p className="text-[11px] text-amber-400">Próxima: {formatPrice(nextSched[plan.id].precio, plan.moneda)} desde {fmtDateAR(nextSched[plan.id].fecha)} <Badge variant="outline" className="ml-1 text-[9px] px-1 py-0 border-amber-500/40 text-amber-400">Programado</Badge></p>
                     )}

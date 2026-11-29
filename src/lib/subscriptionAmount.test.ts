@@ -3,7 +3,7 @@ import { subscriptionAmount, isSubscriptionPriceLocked } from "./subscriptionAmo
 
 describe("subscriptionAmount", () => {
   it("Lourdes dic prepagada: respeta snapshot 68.775 aunque el catálogo cambie", () => {
-    expect(subscriptionAmount({ precio_base: 68775, precio_final: 68775 }, 73590)).toBe(68775);
+    expect(subscriptionAmount({ precio_base: 68775, precio_final: 68775 }, 73500)).toBe(68775);
   });
   it("beca 100%: final 0 no cae al catálogo", () => {
     expect(subscriptionAmount({ precio_base: 60000, precio_final: 0 }, 64200)).toBe(0);

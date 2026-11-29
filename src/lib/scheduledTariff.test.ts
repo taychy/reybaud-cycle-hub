@@ -10,8 +10,8 @@ describe("scheduledTariff", () => {
     expect(firstOfNextMonth("2026-12-05")).toBe("2027-01-01");
   });
   it("29/11 muestra la tarifa del 01/12 como programada", () => {
-    const r = nextScheduledByPlan([{ plan_id: "p", precio_nuevo: 73590, fecha_vigencia: "2026-12-01", programado: true }], "2026-11-29");
-    expect(r.p).toEqual({ precio: 73590, fecha: "2026-12-01" });
+    const r = nextScheduledByPlan([{ plan_id: "p", precio_nuevo: 73500, fecha_vigencia: "2026-12-01", programado: true }], "2026-11-29");
+    expect(r.p).toEqual({ precio: 73500, fecha: "2026-12-01" });
   });
   it("desde 01/12 ya no se presenta como futura", () => {
     expect(nextScheduledByPlan([{ plan_id: "p", precio_nuevo: 1, fecha_vigencia: "2026-12-01", programado: true }], "2026-12-01")).toEqual({});
