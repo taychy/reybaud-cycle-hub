@@ -6,6 +6,7 @@ import {
   ArrowUpRight, ArrowDownRight, Minus, Receipt, Wallet,
   Target, AlertTriangle, Percent,
 } from "lucide-react";
+import { subscriptionAmount } from "@/lib/subscriptionAmount";
 
 interface KPI {
   label: string;
@@ -70,7 +71,7 @@ const SuperAdminDashboard = () => {
 
       const [alumnosRes, subsRes, planesRes, gastosRes, storeOrdersRes, reservationPaymentsRes] = await Promise.all([
         supabase.from("alumnos").select("id, estado, created_at"),
-        supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, mp_status, created_at"),
+        supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, mp_status, created_at, precio_base, precio_final"),
         // BUG (fix): faltaba "moneda" -> plan.moneda siempre daba undefined y todo se trataba como ARS por accidente
         supabase.from("planes").select("id, nombre, precio, moneda"),
         // BUG (fix): faltaba "moneda" en el select -> mismo problema en gastos. Se agrega unidad_negocio para el prorrateo.
@@ -96,18 +97,18 @@ const SuperAdminDashboard = () => {
       // activa | finalizada | conciliado.
       const ESTADOS_COBRADOS = ["activa", "finalizada", "conciliado"];
       const subsActivas = subs.filter(s => s.estado === "activa");
-      const mrr = subsActivas.reduce((sum, s) => sum + (planesMap.get(s.plan_id)?.precio || 0), 0);
+      const mrr = subsActivas.reduce((sum, s) => sum + subscriptionAmount(s as any, planesMap.get(s.plan_id)?.precio), 0);
 
       const subsActivasLastMonth = subs.filter(s => {
         if (s.estado === "cancelada" || !s.fecha_inicio) return false;
         return s.fecha_inicio <= endOfLastMonth && (!s.fecha_fin || s.fecha_fin >= startOfLastMonth);
       });
-      const mrrLastMonth = subsActivasLastMonth.reduce((sum, s) => sum + (planesMap.get(s.plan_id)?.precio || 0), 0);
+      const mrrLastMonth = subsActivasLastMonth.reduce((sum, s) => sum + subscriptionAmount(s as any, planesMap.get(s.plan_id)?.precio), 0);
       const mrrChange = mrrLastMonth > 0 ? ((mrr - mrrLastMonth) / mrrLastMonth * 100).toFixed(1) : "—";
 
       const cobradoEsteMes = subs
         .filter(s => ESTADOS_COBRADOS.includes(s.estado) && s.fecha_inicio && s.fecha_inicio >= startOfMonth)
-        .reduce((sum, s) => sum + (planesMap.get(s.plan_id)?.precio || 0), 0);
+        .reduce((sum, s) => sum + subscriptionAmount(s as any, planesMap.get(s.plan_id)?.precio), 0);
 
       const cobradoMesAnterior = subs
         .filter(s => {
@@ -115,7 +116,7 @@ const SuperAdminDashboard = () => {
           return s.fecha_inicio >= startOfLastMonth && s.fecha_inicio <= endOfLastMonth &&
             ESTADOS_COBRADOS.includes(s.estado);
         })
-        .reduce((sum, s) => sum + (planesMap.get(s.plan_id)?.precio || 0), 0);
+        .reduce((sum, s) => sum + subscriptionAmount(s as any, planesMap.get(s.plan_id)?.precio), 0);
 
       const subsEstesMes = subs.filter(s => s.fecha_inicio && s.fecha_inicio >= startOfMonth);
       const cobradas = subsEstesMes.filter(s => s.estado === "activa");
@@ -135,7 +136,7 @@ const SuperAdminDashboard = () => {
       const churnRate = alumnosActivos > 0 ? ((inactivosEsteMes / alumnosActivos) * 100).toFixed(1) : "0";
 
       const pendientes = subs.filter(s => s.estado === "pendiente");
-      const montoPendiente = pendientes.reduce((sum, s) => sum + (planesMap.get(s.plan_id)?.precio || 0), 0);
+      const montoPendiente = pendientes.reduce((sum, s) => sum + subscriptionAmount(s as any, planesMap.get(s.plan_id)?.precio), 0);
 
       const ingresosTotal = cobradoEsteMes + storeMes;
       const rentabilidad = ingresosTotal - gastosEsteMes;
@@ -160,7 +161,7 @@ const SuperAdminDashboard = () => {
         if (!plan) return;
         if (!planPerfMap[s.plan_id]) planPerfMap[s.plan_id] = { name: plan.nombre, inscriptos: 0, facturacion: 0, moneda: (plan as any).moneda || "ARS" };
         planPerfMap[s.plan_id].inscriptos++;
-        planPerfMap[s.plan_id].facturacion += plan.precio;
+        planPerfMap[s.plan_id].facturacion += subscriptionAmount(s as any, plan.precio);
       });
       const totalFact = Object.values(planPerfMap).reduce((s, p) => s + p.facturacion, 0);
       const perfArr = Object.values(planPerfMap)
@@ -195,7 +196,7 @@ const SuperAdminDashboard = () => {
           .filter(s => s.fecha_inicio && s.fecha_inicio >= mStart && s.fecha_inicio <= mEnd && ESTADOS_COBRADOS.includes(s.estado))
           .forEach(s => {
             const plan = planesMap.get(s.plan_id);
-            addTo(ingresos.escuela, plan?.moneda || "ARS", plan?.precio || 0);
+            addTo(ingresos.escuela, plan?.moneda || "ARS", subscriptionAmount(s as any, plan?.precio));
           });
 
         // Tienda: ventas pagadas ese mes (asumido ARS -- no se detectó columna de moneda en store_orders)

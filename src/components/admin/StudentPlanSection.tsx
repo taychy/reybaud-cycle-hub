@@ -23,6 +23,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { RegisterPaymentModal } from "@/components/admin/RegisterPaymentModal";
 import { BonoClasesCard } from "@/components/admin/BonoClasesCard";
 import { PAYMENT_METHODS } from "@/lib/paymentMethods";
+import { isSubscriptionPriceLocked } from "@/lib/subscriptionAmount";
 
 type Alumno = Tables<"alumnos">;
 type Plan = Tables<"planes">;
@@ -732,6 +733,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   }
 
   const alignSubPrice = async (sub: SuscripcionData) => {
+    if (isSubscriptionPriceLocked(sub)) { toast.error("Mensualidad ya cobrada: no se modifica su precio"); return; }
     const newPrice = sub.planes?.precio;
     if (newPrice == null) return;
     const oldPrice = sub.precio_base ?? 0;
@@ -907,7 +909,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
               <span>
                 Precio correspondiente al período: <span className="font-mono">{moneda} {expectedPeriodPrice}</span> (la sub se generó con {moneda} {sub.precio_base})
               </span>
-              <Button
+              {!isSubscriptionPriceLocked(sub) && <Button
                 variant="outline"
                 size="sm"
                 className="h-5 px-2 text-[10px] border-amber-500/40 hover:bg-amber-500/20"
@@ -915,7 +917,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
                 onClick={() => alignSubPrice(sub)}
               >
                 {aligningId === sub.id ? "..." : "Alinear"}
-              </Button>
+              </Button>}
             </div>
           )}
 
