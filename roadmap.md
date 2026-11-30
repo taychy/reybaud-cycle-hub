@@ -1,3 +1,9 @@
+## Rodada Colonia · Solicitud sin checkout (30/11/2026)
+- [x] Modo opt-in reutilizable, recepción privada y gestión individual auditada; migraciones0143/0144 bloquean reservas financieras y planes por paquete.
+- [x] Evento0775a681 y paquete único USD100 guardados en borrador inactivo/oculto, recepción apagada; costos22/persona y35/bloque5 privados, sin cupo/logística inventados.
+- [x] 32 controles SQL descartables,36 pruebas UI/lib/regresiones y build automático OK; admin propio, móvil390/desktop1280, anónimo y envío interceptado verificados sin solicitudes/pagos reales.
+- [ ] Apertura y publicación aislada: requiere validación final/autorización; no publicar main completo porque contiene mensualidades, egresos y continuidad pendientes.
+
 ## San Luis enero · Continuación mínima (29/11/2026)
 - [x] Código y SQL preparado para rooming compartido sobre tablas existentes: códigos internos, asignación manual auditada, capacidad por noche/tipo y liberación al cancelar; sin crear habitaciones en producción.
 - [x] Recuperación individual preparada: credencial hash revocable de 7 días, entrega privada manual; ficha existente solo con documento y cuenta verificados, contratos/pagos intactos.

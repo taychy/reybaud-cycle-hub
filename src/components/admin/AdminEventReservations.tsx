@@ -62,6 +62,8 @@ import ReservationBasePriceEditor from "@/components/admin/ReservationBasePriceE
 import EditPaymentDrawer from "@/components/admin/EditPaymentDrawer";
 import { reservationNet, isReservaCancelada, deudaExigibleReserva, isReservaSinDeuda, paymentRefundState, refundByPayment, type RefundRow } from "@/lib/reservationRefunds";
 import { AdminTermsBadge } from "@/components/reservation/ReservationTermsPending";
+import { isContactEvent } from "@/lib/contactEvent";
+import ContactEventRequests from "@/components/admin/ContactEventRequests";
 
 /* ─── Types ─── */
 
@@ -303,7 +305,7 @@ interface OverdueInfo { count: number; amount: number; currency: string; days: n
 
 /* ─── Component ─── */
 
-const AdminEventReservations = ({
+const NativeAdminEventReservations = ({
   eventId, eventTitle, eventCurrency, eventPrice, eventNature, eventType, eventMetadata,
   eventDate, eventLocation, eventMaxCapacity, eventStatus, eventPaymentMode = "cuotas",
 }: AdminEventReservationsProps) => {
@@ -3368,5 +3370,9 @@ const TimelineItem = ({ label, date, color }: { label: string; date: string; col
     </span>
   </div>
 );
+
+const AdminEventReservations = (props: AdminEventReservationsProps) => isContactEvent(props.eventMetadata)
+  ? <ContactEventRequests key={props.eventId} eventId={props.eventId} title={props.eventTitle} />
+  : <NativeAdminEventReservations {...props} />;
 
 export default AdminEventReservations;

@@ -4789,6 +4789,32 @@ export type Database = {
           },
         ]
       }
+      event_contact_private_costs: {
+        Row: {
+          event_id: string
+          known_costs: Json
+          notes: string
+        }
+        Insert: {
+          event_id: string
+          known_costs: Json
+          notes?: string
+        }
+        Update: {
+          event_id?: string
+          known_costs?: Json
+          notes?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_contact_private_costs_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: true
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       event_contract_drafts: {
         Row: {
           content: Json
@@ -21088,6 +21114,10 @@ export type Database = {
         Args: { p_note: string; p_reservation_id: string }
         Returns: undefined
       }
+      admin_review_contact_event_request: {
+        Args: { p_note: string; p_request_id: string; p_status: string }
+        Returns: Json
+      }
       admin_review_event_consumer_request: {
         Args: {
           p_note: string
@@ -22246,6 +22276,7 @@ export type Database = {
           mp_banco_total: number
         }[]
       }
+      get_contact_event_offer: { Args: { p_event_id: string }; Returns: Json }
       get_crosssell_context: {
         Args: { p_event_id: string; p_token?: string }
         Returns: Json
@@ -24048,6 +24079,20 @@ export type Database = {
         Returns: boolean
       }
       store_order_estados_comprometidos: { Args: never; Returns: string[] }
+      submit_contact_event_request: {
+        Args: {
+          p_comment: string
+          p_consent: boolean
+          p_email: string
+          p_event_id: string
+          p_first_name: string
+          p_last_name: string
+          p_package_id: string
+          p_phone: string
+          p_website?: string
+        }
+        Returns: Json
+      }
       submit_date_poll_vote: {
         Args: { p_choice: string; p_suggestion?: string; p_token: string }
         Returns: Json

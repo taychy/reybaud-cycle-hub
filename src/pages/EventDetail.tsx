@@ -52,6 +52,8 @@ import { premiumDateSummary } from "@/lib/premiumEventSummary";
 import { eventRescheduledPresentation } from "@/lib/eventRescheduledPresentation";
 import { isSanLuisEvent, sanLuisCamps } from "@/lib/sanLuisPreRegistration";
 import { shouldOpenAssistedCheckout } from "@/lib/tripAssistedSale";
+import { isContactEvent } from "@/lib/contactEvent";
+import ContactEventBooking from "@/components/event/ContactEventBooking";
 
 type Alumno = Tables<"alumnos">;
 
@@ -457,6 +459,10 @@ const EventDetail = () => {
         <Button variant="outline" onClick={handleBack}>Volver</Button>
       </div>
     );
+  }
+
+  if (isContactEvent(event.metadata)) {
+    return <ContactEventBooking key={event.id} eventId={event.id} onBack={handleBack} readOnly={isImpersonating} />;
   }
 
   const d = new Date(event.date + "T12:00:00");

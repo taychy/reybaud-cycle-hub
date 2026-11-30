@@ -1002,6 +1002,20 @@
       "when": 1795960270358,
       "tag": "0142_trip_shared_rooming_access",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1796051747628,
+      "tag": "0143_contact_only_event_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1796051890835,
+      "tag": "0144_contact_event_guard_package_scope",
+      "breakpoints": true
     }
   ]
 }

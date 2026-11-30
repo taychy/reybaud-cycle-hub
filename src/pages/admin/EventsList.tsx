@@ -69,6 +69,7 @@ import EventForm, {
   type EventFormData,
 } from "@/components/admin/EventForm";
 import AdminEventReservations from "@/components/admin/AdminEventReservations";
+import { isContactEvent } from "@/lib/contactEvent";
 import TripAssistedSalesPanel from "@/components/admin/TripAssistedSalesPanel";
 import EventAnnouncementsManager from "@/components/admin/EventAnnouncementsManager";
 import EventSurveyManager from "@/components/admin/EventSurveyManager";
@@ -576,9 +577,9 @@ const EventsList = () => {
                       <DropdownMenuItem onClick={() => setReservationsEvent(ev)}>
                         <Users className="w-4 h-4 mr-2" /> Gestión
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setFinanceEvent(ev)}>
+                      {!isContactEvent(ev.metadata) && <DropdownMenuItem onClick={() => setFinanceEvent(ev)}>
                         <Wallet className="w-4 h-4 mr-2" /> Finanzas
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                       <DropdownMenuItem onClick={() => setBudgetEvent(ev)}>
                         <Calculator className="w-4 h-4 mr-2" />
                         {eventsWithBudget.has(ev.id) ? "Ver presupuesto" : "Crear presupuesto"}
@@ -767,6 +768,7 @@ const EventsList = () => {
                     eventPaymentMode={(reservationsEvent as any).payment_mode || "cuotas"}
                   />
                   )}
+                  {!isContactEvent(reservationsEvent.metadata) && <>
                   <div className="border-t border-border pt-6">
                     <EventRoadbookEditor eventId={reservationsEvent.id} eventTitle={reservationsEvent.title} />
                   </div>
@@ -776,6 +778,7 @@ const EventsList = () => {
                   <div className="border-t border-border pt-6">
                     <EventSurveyManager eventId={reservationsEvent.id} eventTitle={reservationsEvent.title} />
                   </div>
+                  </>}
                 </div>
               </TabsContent>
               <TabsContent value="presupuesto" className="pt-4">
