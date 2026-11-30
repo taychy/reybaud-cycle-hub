@@ -16,7 +16,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:mocks.rpc,from:(tab
   chain.then=(resolve:(v:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(resolve);
   return chain;
 }}}));
-beforeAll(()=>vi.stubGlobal('ResizeObserver',class{observe(){}unobserve(){}disconnect(){}}));
+beforeAll(()=>{vi.stubGlobal('ResizeObserver',class{observe(){}unobserve(){}disconnect(){}});vi.stubGlobal('location',{host:'id-preview--6a1f3174-a013-459c-8bd9-30c01c52e32a.lovable.app',origin:'https://id-preview--6a1f3174-a013-459c-8bd9-30c01c52e32a.lovable.app'});});
 afterAll(()=>vi.unstubAllGlobals());
 beforeEach(()=>{mocks.rpc.mockReset();mocks.alias=null;mocks.confirmed=false;mocks.required=true;row.comment='';mocks.rpc.mockImplementation(async()=>{mocks.confirmed=true;return{data:{ok:true},error:null};});});
 describe('manual external confirmation',()=>{
@@ -27,7 +27,10 @@ describe('manual external confirmation',()=>{
    await waitFor(()=>expect(screen.queryByRole('button',{name:'Verificar seña externa'})).toBeNull());
    expect(screen.getByText('Necesito orientación')).toBeInTheDocument();
    expect(screen.getByText(/Pelotón: No sé mi pelotón/)).toBeInTheDocument();
-   expect(decodeURIComponent(contact.getAttribute('href') ?? '')).toContain(`/eventos/${COLONIA_CONTACT_EVENT_ID}`);
+   const contactHref=decodeURIComponent(contact.getAttribute('href') ?? '');
+   expect(contactHref).toContain(`https://reybaud-app.com/eventos/${COLONIA_CONTACT_EVENT_ID}`);
+   expect(contactHref).not.toContain('lovable.app');
+   expect(contactHref).not.toContain('id-preview');
    expect(mocks.rpc).not.toHaveBeenCalled();
  });
  it('blocks confirmation without a supplied alias, no money calls',async()=>{
