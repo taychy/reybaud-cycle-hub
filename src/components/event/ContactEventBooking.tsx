@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CONTACT_EVENT_RECEIPT } from "@/lib/contactEvent";
+import { COLONIA_CONTACT_EVENT_ID, CONTACT_PELOTON_OPTIONS, contactPelotonComment, contactReceipt } from "@/lib/contactEvent";
 import { formatPrice } from "@/lib/currency";
 
 export interface ContactOffer {
@@ -39,13 +39,15 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
   const [received, setReceived] = useState(false);
   const [error, setError] = useState("");
   const [packageId, setPackageId] = useState("");
+  const [peloton, setPeloton] = useState("");
+  const requiresPeloton = eventId === COLONIA_CONTACT_EVENT_ID;
   useEffect(() => {
     let active = true;
     let sequence = 0;
     const resolveIdentity = async () => {
       const request = ++sequence;
       setIdentityLoading(true); setIdentity(null); setReceived(false); setConsent(false); setComment("");
-      setFirst(""); setLast(""); setEmail(""); setPhone(""); setWebsite("");
+      setFirst(""); setLast(""); setEmail(""); setPhone(""); setWebsite(""); setPeloton("");
       const { data: user } = await supabase.auth.getUser();
       if (user.user && !readOnly) {
         const { data: ownId } = await supabase.rpc("current_alumno_id");
@@ -62,7 +64,7 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
   }, [eventId, readOnly]);
   useEffect(() => {
     let active = true;
-    setLoading(true); setOffer(null); setReceived(false); setConsent(false); setComment(""); setError("");
+    setLoading(true); setOffer(null); setReceived(false); setConsent(false); setComment(""); setError(""); setPeloton("");
     supabase.rpc("get_contact_event_offer" as never, { p_event_id: eventId } as never).then(({ data, error: failure }) => {
       if (!active) return;
       const next = data as unknown as ContactOffer | null;
@@ -80,11 +82,14 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offer?.can_submit || !consent || !packageId || sending || readOnly || received || identityLoading) return;
+    if (requiresPeloton && !CONTACT_PELOTON_OPTIONS.some(o => o.id === peloton)) {
+      setError("Elegí en qué pelotón pedaleás."); return;
+    }
     setSending(true); setError("");
     try {
       const { data, error: failure } = await supabase.rpc("submit_contact_event_request" as never, {
         p_event_id: eventId, p_package_id: packageId, p_first_name: first, p_last_name: last,
-        p_email: email, p_phone: phone, p_comment: comment, p_consent: consent, p_website: website,
+        p_email: email, p_phone: phone, p_comment: requiresPeloton ? contactPelotonComment(peloton, comment) : comment, p_consent: consent, p_website: website,
       } as never);
       if (failure || !(data as { ok?: boolean } | null)?.ok) throw new Error(failure?.message ?? "No se pudo guardar la solicitud.");
       setReceived(true);
@@ -119,14 +124,15 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
         <Label htmlFor="contact-package">Modalidad</Label><Select value={packageId} disabled={received || sending} onValueChange={value => { setPackageId(value); setConsent(false); }}><SelectTrigger id="contact-package"><SelectValue /></SelectTrigger><SelectContent>{packages.map(p => <SelectItem key={p.id} value={p.id}>{p.name} · {formatPrice(p.price,p.currency)}</SelectItem>)}</SelectContent></Select>
         <p className="text-3xl font-semibold">{formatPrice(selectedPackage.price,selectedPackage.currency)} <span className="text-sm font-normal text-muted-foreground">total por ciclista</span></p>
         {externalDeposit && <div className="space-y-2 text-sm"><p>Seña {formatPrice(offer.deposit?.amount ?? 0,offer.deposit?.currency ?? "USD")} para confirmar · destinatario: {offer.deposit?.recipient}.</p><p>Saldo de la modalidad tras verificar la seña: {formatPrice(selectedPackage.price - (offer.deposit?.amount ?? 0),selectedPackage.currency)}. Sin deuda automática ni cobros en esta página.</p><p className="text-muted-foreground">Datos de transferencia a informar por WhatsApp. No transfieras hasta recibirlos de administración.</p></div>}
-        {received ? <div role="status" className="space-y-3"><h3 className="font-semibold">Pendiente contacto/seña</h3><p>{CONTACT_EVENT_RECEIPT}</p></div> : <form onSubmit={submit} className="space-y-4 max-w-xl">
-          <p className="text-sm">Administración te contactará por WhatsApp. Solicitud ≠ reserva confirmada: solo se confirma después de la verificación manual de la seña recibida por el destinatario externo.</p>
+        {received ? <div role="status" className="space-y-3"><h3 className="font-semibold">{externalDeposit ? "Pendiente contacto/seña" : "Pendiente de contacto"}</h3><p>{contactReceipt(externalDeposit)}</p></div> : <form onSubmit={submit} className="space-y-4 max-w-xl">
+          <p className="text-sm">{externalDeposit ? "Administración te contactará por WhatsApp. Solicitud ≠ reserva confirmada: solo se confirma después de la verificación manual de la seña recibida por el destinatario externo." : "Dejá tus datos y administración te contactará por WhatsApp. Enviar la solicitud no garantiza la confirmación final."}</p>
+          {requiresPeloton && <div className="space-y-2"><Label htmlFor="contact-peloton">¿En qué pelotón pedaleás?</Label><Select required value={peloton} onValueChange={setPeloton} disabled={sending}><SelectTrigger id="contact-peloton" aria-required="true"><SelectValue placeholder="Elegí tu pelotón" /></SelectTrigger><SelectContent>{CONTACT_PELOTON_OPTIONS.map(o => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}</SelectContent></Select><p className="text-sm text-muted-foreground">Elegí tu ritmo habitual. Si no sabés cuál te corresponde, seleccioná «No sé mi pelotón» y te ayudamos por WhatsApp.</p></div>}
           <div className="grid sm:grid-cols-2 gap-4"><div><Label htmlFor="contact-first">Nombre</Label><Input id="contact-first" required minLength={2} maxLength={80} value={first} readOnly={!!identity} onChange={e => setFirst(e.target.value)} /></div><div><Label htmlFor="contact-last">Apellido</Label><Input id="contact-last" required minLength={2} maxLength={80} value={last} readOnly={!!identity} onChange={e => setLast(e.target.value)} /></div></div>
           <div><Label htmlFor="contact-email">Email</Label><Input id="contact-email" type="email" required maxLength={150} value={email} readOnly={!!identity} onChange={e => setEmail(e.target.value)} /></div>
           <div><Label htmlFor="contact-phone">WhatsApp (con código de país)</Label><Input id="contact-phone" type="tel" required maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} /></div>
-          <div><Label htmlFor="contact-comment">Comentario (opcional)</Label><Textarea id="contact-comment" maxLength={600} value={comment} onChange={e => setComment(e.target.value)} /></div>
+          <div><Label htmlFor="contact-comment">Comentario (opcional)</Label><Textarea id="contact-comment" maxLength={requiresPeloton ? 570 : 600} value={comment} onChange={e => setComment(e.target.value)} /></div>
           <input aria-hidden="true" tabIndex={-1} className="hidden" autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
-          <div className="flex gap-3 items-start"><Checkbox id="contact-consent" checked={consent} onCheckedChange={v => setConsent(v === true)} /><Label htmlFor="contact-consent" className="leading-relaxed">Autorizo el contacto por WhatsApp, acepto la modalidad elegida y entiendo que mi solicitud no confirma el lugar: requiere verificar manualmente la seña externa, sin cobro en esta página.</Label></div>
+          <div className="flex gap-3 items-start"><Checkbox id="contact-consent" checked={consent} onCheckedChange={v => setConsent(v === true)} /><Label htmlFor="contact-consent" className="leading-relaxed">{externalDeposit ? "Autorizo el contacto por WhatsApp, acepto la modalidad elegida y entiendo que mi solicitud no confirma el lugar: requiere verificar manualmente la seña externa, sin cobro en esta página." : "Autorizo el contacto por WhatsApp, acepto la modalidad elegida y entiendo que mi solicitud no confirma el lugar."}</Label></div>
           {error && <p role="alert" className="text-destructive">{error}</p>}
           <Button type="submit" className="h-auto py-3 whitespace-normal text-left" disabled={!offer.can_submit || !consent || sending || readOnly || identityLoading}>{sending && <Loader2 className="h-4 w-4 animate-spin mr-2 shrink-0" />}{externalDeposit ? "Solicitar mi lugar · seña USD20 para confirmar, datos de transferencia a informar por WhatsApp" : "Solicitar mi lugar"}</Button>
         </form>}

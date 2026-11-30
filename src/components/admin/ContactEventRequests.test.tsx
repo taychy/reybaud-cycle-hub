@@ -1,14 +1,15 @@
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterAll,beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import ContactEventRequests from './ContactEventRequests';
-const mocks=vi.hoisted(()=>({rpc:vi.fn(),alias:null as string|null,confirmed:false}));
+import { COLONIA_CONTACT_EVENT_ID } from '@/lib/contactEvent';
+const mocks=vi.hoisted(()=>({rpc:vi.fn(),alias:null as string|null,confirmed:false,required:true}));
 const row={id:'request',package_id:'shower',reference:'QA-LOCAL',email:'ana@example.test',phone:'+59899123456',attendees:[{firstName:'Ana',lastName:'Prueba'}],comment:'',status:'recibida',estimated_total:100,currency:'USD',admin_notes:'',created_at:'2026-11-30T15:00:00Z',contact_terms:{package_name:'Rodada + brunch + ducha',deposit_amount:20,deposit_currency:'USD',recipient:'Valentín Carsillo'}};
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:mocks.rpc,from:(table:string)=>{
   let data:unknown=[];
   if(table==='event_enrollment_requests') data=[row];
   if(table==='event_contact_private_costs') data=null;
   if(table==='event_packages') data=[{id:'shower',nombre:row.contact_terms.package_name}];
-  if(table==='events') data={is_active:true,show_public:true,estado_publicacion:'publicado',metadata:{external_deposit:{alias:mocks.alias,manual_confirmation_enabled:true}}};
+  if(table==='events') data={is_active:true,show_public:true,estado_publicacion:'publicado',metadata:{external_deposit:{required:mocks.required,alias:mocks.alias,manual_confirmation_enabled:true}}};
   if(table==='event_contact_external_confirmations' && mocks.confirmed) data=[{request_id:'request',amount:20,currency:'USD',recipient:'Valentín Carsillo',remaining_snapshot:80,verified_at:'2026-11-30T15:00:00Z',reference:'REF',verification_note:'Recibido por titular'}];
   const chain:Record<string,unknown>={};
   for(const name of ['select','eq','order','maybeSingle']) chain[name]=()=>chain;
@@ -17,8 +18,18 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:mocks.rpc,from:(tab
 }}}));
 beforeAll(()=>vi.stubGlobal('ResizeObserver',class{observe(){}unobserve(){}disconnect(){}}));
 afterAll(()=>vi.unstubAllGlobals());
-beforeEach(()=>{mocks.rpc.mockReset();mocks.alias=null;mocks.confirmed=false;mocks.rpc.mockImplementation(async()=>{mocks.confirmed=true;return{data:{ok:true},error:null};});});
+beforeEach(()=>{mocks.rpc.mockReset();mocks.alias=null;mocks.confirmed=false;mocks.required=true;row.comment='';mocks.rpc.mockImplementation(async()=>{mocks.confirmed=true;return{data:{ok:true},error:null};});});
 describe('manual external confirmation',()=>{
+ it('shows unknown peloton and preserves comment with no deposit action',async()=>{
+   mocks.required=false;row.comment='[REYBAUD_PELOTON_V1:no_se]\nNecesito orientación';
+   render(<ContactEventRequests eventId={COLONIA_CONTACT_EVENT_ID} title="Rodada"/>);
+   const contact=await screen.findByRole('link',{name:'Contactar por WhatsApp'});
+   await waitFor(()=>expect(screen.queryByRole('button',{name:'Verificar seña externa'})).toBeNull());
+   expect(screen.getByText('Necesito orientación')).toBeInTheDocument();
+   expect(screen.getByText(/Pelotón: No sé mi pelotón/)).toBeInTheDocument();
+   expect(decodeURIComponent(contact.getAttribute('href') ?? '')).toContain(`/eventos/${COLONIA_CONTACT_EVENT_ID}`);
+   expect(mocks.rpc).not.toHaveBeenCalled();
+ });
  it('blocks confirmation without a supplied alias, no money calls',async()=>{
    render(<ContactEventRequests eventId="event" title="Rodada"/>);
    const verify=await screen.findByRole('button',{name:'Verificar seña externa'});

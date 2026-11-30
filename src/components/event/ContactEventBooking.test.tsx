@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import ContactEventBooking from './ContactEventBooking';
+import { COLONIA_CONTACT_EVENT_ID, readContactPeloton } from '@/lib/contactEvent';
 const mocks=vi.hoisted(()=>({rpc:vi.fn(), getUser:vi.fn(), from:vi.fn(), user:null as null | {id:string}, offer:{event_id:'event',title:'Rodada',date:'2026-12-13',location:'Colonia',image_url:null,description:'Reconocimiento',includes:['Brunch'],distance_km:130,elevation_m:660,package_id:'package',package_name:'Jornada completa',price:43,currency:'USD',can_submit:true,draft:false,deposit:{required:true,amount:20,currency:'USD',recipient:'Valentín Carsillo',alias_ready:true},packages:[
 {id:'route',name:'Solo rodada',price:43,currency:'USD',includes:['Sin brunch ni ducha'],brunch:false,shower:false},
 {id:'brunch',name:'Rodada + brunch',price:65,currency:'USD',includes:['Brunch','Sin ducha'],brunch:true,shower:false},
@@ -14,6 +15,7 @@ afterAll(()=>vi.unstubAllGlobals());
 beforeEach(()=>{
   mocks.rpc.mockReset(); mocks.getUser.mockReset(); mocks.from.mockReset(); mocks.user=null;
   mocks.offer.can_submit=true; mocks.offer.draft=false;
+  mocks.offer.deposit.required=true;
   mocks.getUser.mockImplementation(async()=>({data:{user:mocks.user}}));
   mocks.rpc.mockImplementation(async(name:string)=>({data:name==='get_contact_event_offer'?{...mocks.offer}:name==='current_alumno_id'?'canonical':{ok:true},error:null}));
 });
@@ -24,6 +26,23 @@ async function fill(){
   await waitFor(()=>expect(screen.getByRole('button',{name:/Solicitar mi lugar · seña/})).toBeEnabled());
 }
 describe('contact-only request behavior',()=>{
+  it.each([true,false])('Colonia requires peloton with deposit=%s and accepts no_se',async(required)=>{
+    mocks.offer.deposit.required=required;
+    render(<ContactEventBooking eventId={COLONIA_CONTACT_EVENT_ID} onBack={vi.fn()}/>);
+    await screen.findByLabelText('Nombre');
+    for(const [label,value] of [['Nombre','Ana'],['Apellido','Prueba'],['Email','ana@example.test'],['WhatsApp (con código de país)','+59899123456'],['Comentario (opcional)','Quiero orientación']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.submit(screen.getByLabelText('Nombre').closest('form') as HTMLFormElement);
+    expect(mocks.rpc.mock.calls.filter(([name])=>name==='submit_contact_event_request')).toHaveLength(0);
+    fireEvent.keyDown(screen.getByLabelText('¿En qué pelotón pedaleás?'),{key:'ArrowDown'});
+    fireEvent.click(await screen.findByRole('option',{name:'No sé mi pelotón'}));
+    fireEvent.submit(screen.getByLabelText('Nombre').closest('form') as HTMLFormElement);
+    await screen.findByRole('status');
+    const call=mocks.rpc.mock.calls.find(([name])=>name==='submit_contact_event_request');
+    expect(readContactPeloton(call?.[1].p_comment ?? '')).toEqual({label:'No sé mi pelotón',comment:'Quiero orientación'});
+    expect(mocks.rpc.mock.calls.filter(([name])=>name==='submit_contact_event_request')).toHaveLength(1);
+    if(!required) expect(screen.getByRole('status').textContent).not.toMatch(/seña|USD 20|Valentín/);
+  });
   it('submits only the contact RPC and creates no payment call',async()=>{
     await form(); await fill(); fireEvent.click(screen.getByRole('button',{name:/Solicitar mi lugar · seña/}));
     await screen.findByRole('status');

@@ -1,4 +1,5 @@
 ## Rodada Colonia · Solicitud sin checkout (30/11/2026)
+- [x] Pelotón obligatorio en formulario y lectura admin, comentario libre preservado; textos según seña requerida y enlace individual al evento, sin activar ni publicar.
 - [x] Mismo borrador actualizado a modalidades43/65/100,20%OFF,proveedores/fotos oficiales y seña externaUSD20 a Valentín Carsillo; aliasNULL,recepción cerrada.
 - [x] Migración0145: confirmación manual auditada off-ledger, selector/precios servidor;56 controlesSQL descartables+41Vitest, navegador admin/público/móvil y confirmación interceptada aprobados; sin publicar.
 - [x] Modo opt-in reutilizable, recepción privada y gestión individual auditada; migraciones0143/0144 bloquean reservas financieras y planes por paquete.
