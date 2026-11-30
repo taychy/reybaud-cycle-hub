@@ -1,26 +1,22 @@
-# Lanzamiento aislado San Luis enero 2027
+# Cierre mensualidades diciembre 2026 — auditoría y Go/No-Go
 
-## Diagnóstico (leído hoy, sin escribir)
-- Base: Full 18–24/01/2027 y Mini 21–24/01/2027, 0 reservas. Precios activos Full 1.950.000 / 2.480.000 / 1.950.000 / 1.420.000 y Mini 1.070.000 / 1.340.000 / 1.070.000 / 830.000.
-- La oferta pública ya responde abierta: `get_trip_assisted_offer` devuelve ok, precio 1.950.000, condiciones 30/35/35 y retención de 48 h. Visitantes pueden llamar `submit_trip_assisted_booking`.
-- Sin bloqueo técnico para reservar desde `/san-luis-2027`: la página no depende de `show_public` ni de `pricing_mode`. Esos dos campos solo ocultan el camp del listado general y de sus precios. Dejarlos así es una decisión comercial, no un bloqueo.
-- Producción tiene `801f6d9e` (la última confirmada). Ya trae formulario, condiciones, hold y panel de venta asistida. Le faltan la ficha/Mis Reservas (0141), el panel de habitaciones compartidas y la recuperación de acceso (`0d205576`, `4d7c3da1`). Su base (0141/0142) ya está aplicada.
-- Bloqueo operativo real: 0 habitaciones. Una seña puede acreditarse, pero no se puede asignar alojamiento hasta preparar los códigos internos (admin, tras publicar).
-- Pagos: la seña es solo manual, acreditada por un admin, y el cobro automático está apagado, como se aprobó.
+## Evidencia ya verificada (solo lectura, 30/11 ~18:00 UTC)
+1. Publicación: producción sirve `20261130.1730` (build 17:30:37 UTC) = HEAD `ec653aad`. Los commits e4b64be3, a61f7e18, ab55009a, b844974c, 37fb989b, 52eca772 y 47eb1906 son ancestros de ese HEAD, así que los arreglos ya están publicados. El código servido contiene `expected_amount`, "Mis planes y pagos" y la lógica de tarifas programadas.
+2. Tarifas: hay 10 tarifas programadas con vigencia 01/12, para nuevos: Grupal 1x 73.500, Grupal 2x 80.000, Pase Libre 94.000, Pista 1x 123.500, Pista 2x 140.500, Distancia 73.500, Reducido 50% 36.750, Clase 90 75.750, Personalizada 50.500 y Asesoría Team 82.500.
+3. Funciones de pago: create-mp-preference, process-card-payment y create-mp-preapproval están desplegadas. Ante un cuerpo vacío responden 400 «Solicitud inválida», que es la validación nueva. No puedo confirmar que la versión desplegada sea la de `expected_amount`, porque no veo la versión desplegada.
+4. Suscripciones de diciembre (11): todas tienen precio_base = precio_final y coinciden con la tarifa nueva. Son 1 Grupal 1x a 73.500, 2 Grupal 2x a 80.000 (una pendiente) y 7 Pase Libre a 94.000 (4 pendientes). La de Lourdes (61483a6f) está activa a 68.775 y el pago MP 191105697729 figura approved por 68.775, protegida. No hay becas ni descuentos en estas 11.
+5. Continuidad: la tabla y las RPC no existen. El aviso queda inactivo y debe seguir así.
 
-## Plan (6 pasos)
-1. Etiqueta de seguridad: anotar el SHA `31decc20` como punto de retorno de main.
-2. Revertir temporalmente en main solo lo ajeno: `a61f7e18`, `ab55009a`, `b844974c`, `37fb989b`, `52eca772`, `47eb1906` (mensualidades), `af02dd85`, `e4feefc2` (egresos), `f8f6cb93`, `31decc20` (continuidad). Mantener `ccc7d80d` (build) y los commits San Luis (`0d205576`, `4d7c3da1`, `32a793e2`). Resolver los conflictos en `types.ts` o en archivos compartidos conservando la versión San Luis.
-3. Comprobar: el diff `801f6d9e..HEAD` debe contener solo archivos de viajes/San Luis, más `vite.config.ts`. Después, tests San Luis, typecheck y build.
-4. Verificar en la vista previa con un admin: Alojamiento muestra el panel compartido (39 plazas, 0 habitaciones). `/san-luis-2027` muestra las 8 tarifas y fechas exactas, que coinciden con la oferta del servidor. Sin crear reservas.
-5. Publicar con autorización explícita y verificar la versión y el bundle de producción.
-6. Restaurar main inmediatamente revirtiendo los reverts. HEAD vuelve al contenido de `31decc20`, sin publicar, y el diff contra `31decc20` queda vacío.
+## Pasos pendientes (solo lectura, al aprobar)
+1. Prueba de las funciones con un pedido cuyo importe no coincide (`expected_amount` distinto) para una suscripción de prueba sin alumno real. Se espera un rechazo 409/400 sin crear preferencia. Si se acepta, es No-Go.
+2. Smoke Playwright con la cuenta de prueba de doble rol, interceptando y bloqueando toda escritura y todo pago:
+   - `/planes`: la tarjeta Grupal muestra 73.500 en diciembre, sin planes internos ni de prueba.
+   - `/alumno/pagos`: aviso de noviembre impago y CTA de diciembre.
+   - Staff: el cambio de plan cotiza el período elegido.
+   - Anónimo: redirige al ingreso.
+3. Revisar los 4–5 pendientes de diciembre: que cada uno tenga una sola suscripción y ningún pago duplicado.
 
-## Limitaciones de Lovable
-- Publicar siempre sube el estado actual completo del proyecto. No se puede elegir un commit, una rama ni archivos sueltos.
-- La base y las funciones de servidor son compartidas por la vista previa y producción, y se aplican al instante. Por eso el aislamiento es solo del frontend. La SQL de continuidad sigue sin aplicar y no se toca.
-- Entre los pasos 2 y 6, la vista previa no muestra mensualidades ni egresos. El trabajo no se pierde: queda en el historial y vuelve en el paso 6.
-
-## Opcional (decisión de la dueña)
-- Mostrar el camp en el listado de eventos (`show_public`) y sus precios (`pricing_mode`).
-- Preparar los códigos de habitaciones tras publicar.
+## Go/No-Go
+- GO si: las funciones rechazan un importe que no coincide, el smoke test muestra las cifras de diciembre, Lourdes sigue intacta y no aparece ningún aviso de continuidad.
+- NO-GO si: alguna función acepta un importe que no coincide, aparece un plan interno o de prueba a alumnos nuevos, o noviembre se recotiza.
+- Fuera de alcance: San Luis, egresos y la migración de continuidad (sigue pendiente por los falsos candidatos). No se republica.
