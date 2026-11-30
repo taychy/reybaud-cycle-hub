@@ -26,6 +26,36 @@ async function fill(){
   await waitFor(()=>expect(screen.getByRole('button',{name:/Solicitar mi lugar · seña/})).toBeEnabled());
 }
 describe('contact-only request behavior',()=>{
+  it.each([['route','Solo rodada',43],['brunch','Rodada + brunch',65],['shower','Rodada + brunch + ducha',100]])('Colonia preserves server package %s and the contact-only receipt',async(id,name,price)=>{
+    mocks.offer.deposit.required=false;
+    render(<ContactEventBooking eventId={COLONIA_CONTACT_EVENT_ID} onBack={vi.fn()}/>);
+    await screen.findByLabelText('Nombre');
+    if(id!=='route'){
+      fireEvent.keyDown(screen.getByLabelText('Modalidad'),{key:'ArrowDown'});
+      fireEvent.click(await screen.findByRole('option',{name:new RegExp('^'+String(name).split('+').join('\\+')+' ·')}));
+    }
+    for(const [label,value] of [['Nombre','Ana'],['Apellido','Prueba'],['Email','ana@example.test'],['WhatsApp (con código de país)','+59899123456']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    fireEvent.keyDown(screen.getByLabelText('¿En qué pelotón pedaleás?'),{key:'ArrowDown'});
+    fireEvent.click(await screen.findByRole('option',{name:'G4 · 20 a 25 km/h'}));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button',{name:'Enviar solicitud'}));
+    await screen.findByRole('status');
+    expect(mocks.offer.packages.find(p=>p.id===id)?.price).toBe(price);
+    expect(mocks.rpc).toHaveBeenCalledWith('submit_contact_event_request',expect.objectContaining({p_package_id:id,p_comment:'[REYBAUD_PELOTON_V1:g4]\n'}));
+    expect(mocks.rpc.mock.calls.filter(([n])=>n==='submit_contact_event_request')).toHaveLength(1);
+    expect(screen.getByRole('status').textContent).not.toMatch(/seña|USD 20|Valentín/);
+  });
+  it('Colonia draft stays closed even with package, peloton and consent',async()=>{
+    mocks.offer.deposit.required=false; mocks.offer.can_submit=false; mocks.offer.draft=true;
+    render(<ContactEventBooking eventId={COLONIA_CONTACT_EVENT_ID} onBack={vi.fn()}/>);
+    await screen.findByLabelText('Nombre');
+    fireEvent.keyDown(screen.getByLabelText('¿En qué pelotón pedaleás?'),{key:'ArrowDown'});
+    fireEvent.click(await screen.findByRole('option',{name:'No sé mi pelotón'}));
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('button',{name:'Enviar solicitud'})).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('Nombre').closest('form') as HTMLFormElement);
+    expect(mocks.rpc.mock.calls.filter(([n])=>n==='submit_contact_event_request')).toHaveLength(0);
+  });
   it.each([true,false])('Colonia requires peloton with deposit=%s and accepts no_se',async(required)=>{
     mocks.offer.deposit.required=required;
     render(<ContactEventBooking eventId={COLONIA_CONTACT_EVENT_ID} onBack={vi.fn()}/>);

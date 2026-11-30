@@ -1,4 +1,5 @@
 ## Rodada Colonia · Solicitud sin checkout (30/11/2026)
+- [x] Landing privada exclusiva Colonia: copy aprobado, tres precios servidor, servicios/beneficio/logística/galería y formulario intacto;27 pruebas y navegador390/1280 con fotos cargadas y envío cerrado, sin escrituras.
 - [x] Pelotón obligatorio en formulario y lectura admin, comentario libre preservado; textos según seña requerida y enlace individual al evento, sin activar ni publicar.
 - [x] Mismo borrador actualizado a modalidades43/65/100,20%OFF,proveedores/fotos oficiales y seña externaUSD20 a Valentín Carsillo; aliasNULL,recepción cerrada.
 - [x] Migración0145: confirmación manual auditada off-ledger, selector/precios servidor;56 controlesSQL descartables+41Vitest, navegador admin/público/móvil y confirmación interceptada aprobados; sin publicar.
