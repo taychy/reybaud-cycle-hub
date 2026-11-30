@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CONTACT_EVENT_RECEIPT } from "@/lib/contactEvent";
 import { formatPrice } from "@/lib/currency";
 
@@ -13,6 +14,10 @@ export interface ContactOffer {
   event_id: string; title: string; date: string; location: string; image_url: string | null;
   description: string; includes: string[]; distance_km: number; elevation_m: number;
   package_id: string; package_name: string; price: number; currency: string; can_submit: boolean; draft: boolean;
+  packages?: { id: string; name: string; price: number; currency: string; includes: string[]; brunch: boolean; shower: boolean }[];
+  deposit?: { required: boolean; amount: number; currency: string; recipient: string; alias_ready: boolean };
+  image_credit?: string; image_fallback?: string;
+  hotel_gallery?: { url: string; fallback?: string; caption: string }[];
 }
 interface Identity { nombre: string; apellido: string | null; email: string; telefono: string | null }
 
@@ -33,6 +38,7 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
   const [sending, setSending] = useState(false);
   const [received, setReceived] = useState(false);
   const [error, setError] = useState("");
+  const [packageId, setPackageId] = useState("");
   useEffect(() => {
     let active = true;
     let sequence = 0;
@@ -59,7 +65,8 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
     setLoading(true); setOffer(null); setReceived(false); setConsent(false); setComment(""); setError("");
     supabase.rpc("get_contact_event_offer" as never, { p_event_id: eventId } as never).then(({ data, error: failure }) => {
       if (!active) return;
-      setOffer(data as unknown as ContactOffer | null); setLoading(false);
+      const next = data as unknown as ContactOffer | null;
+      setOffer(next); setPackageId(next?.packages?.[0]?.id ?? next?.package_id ?? ""); setLoading(false);
       if (failure) setError("No pudimos cargar la salida. Intentá nuevamente.");
     });
     return () => { active = false; };
@@ -72,11 +79,11 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!offer?.can_submit || sending || readOnly || received || identityLoading) return;
+    if (!offer?.can_submit || !consent || !packageId || sending || readOnly || received || identityLoading) return;
     setSending(true); setError("");
     try {
       const { data, error: failure } = await supabase.rpc("submit_contact_event_request" as never, {
-        p_event_id: eventId, p_package_id: offer.package_id, p_first_name: first, p_last_name: last,
+        p_event_id: eventId, p_package_id: packageId, p_first_name: first, p_last_name: last,
         p_email: email, p_phone: phone, p_comment: comment, p_consent: consent, p_website: website,
       } as never);
       if (failure || !(data as { ok?: boolean } | null)?.ok) throw new Error(failure?.message ?? "No se pudo guardar la solicitud.");
@@ -86,36 +93,51 @@ export default function ContactEventBooking({ eventId, onBack, readOnly = false 
   };
   if (loading) return <div className="min-h-screen grid place-items-center"><Loader2 className="animate-spin text-primary" aria-label="Cargando salida" /></div>;
   if (!offer) return <div className="min-h-screen grid place-content-center gap-4 px-6 text-center"><p>{error || "Esta salida no está disponible públicamente."}</p><Button variant="outline" onClick={onBack}>Volver</Button></div>;
+  const packages = offer.packages ?? [{ id: offer.package_id, name: offer.package_name, price: offer.price, currency: offer.currency, includes: [], brunch: false, shower: false }];
+  const selectedPackage = packages.find(p => p.id === packageId) ?? packages[0];
+  const externalDeposit = offer.deposit?.required === true;
   const [year, month, day] = offer.date.split("-").map(Number);
   const date = new Date(year, month - 1, day).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return <main className="min-h-screen bg-background text-foreground pb-16">
     <header className="relative min-h-80 overflow-hidden flex items-end">
-      {offer.image_url && <img src={offer.image_url} alt={offer.location} className="absolute inset-0 h-full w-full object-cover" />}
-      <div className="absolute inset-0 bg-background/70" />
+      {offer.image_url && <ContactOfficialImage src={offer.image_url} fallback={offer.image_fallback} alt="Ciclismo Tour Uruguay · imagen ilustrativa eSport" className="absolute inset-0 h-full w-full object-cover" />}
+      <div className="absolute inset-0 bg-background/60" />
       <Button aria-label="Volver" variant="outline" size="icon" onClick={onBack} className="absolute top-4 left-4 z-10"><ArrowLeft className="h-4 w-4" /></Button>
       <div className="relative mx-auto max-w-4xl w-full px-6 pt-20 pb-8 space-y-3">
         {offer.draft && <p className="text-primary font-medium">Borrador · vista privada · solicitudes deshabilitadas</p>}
         <h1 className="text-3xl md:text-4xl font-bold leading-tight">{offer.title}</h1>
         <p className="text-lg">{date}</p><p className="flex items-center gap-2"><MapPin className="h-4 w-4" />{offer.location}</p>
-        {offer.image_url && <p className="text-xs text-muted-foreground">Foto del destino · no representa el recorrido de la rodada</p>}
+        {offer.image_url && <p className="text-xs">{offer.image_credit || "Imagen ilustrativa de Tour Uruguay · eSport; no corresponde necesariamente a la edición de Colonia"}</p>}
       </div>
     </header>
     <div className="max-w-4xl mx-auto px-6 py-8 space-y-8">
       <section className="space-y-4"><div className="flex flex-wrap gap-5 text-sm"><span>Ida y vuelta en el día · 1 día · 0 noches</span><span className="flex gap-2"><Route className="w-4 h-4" />{offer.distance_km} km</span><span className="flex gap-2"><Mountain className="w-4 h-4" />{offer.elevation_m} m de desnivel</span></div><p>{offer.description}</p><p className="text-muted-foreground">Horario, punto de encuentro y logística de pasajes/traslado: pendientes de confirmación.</p></section>
       <section className="space-y-4 border-t border-border pt-6"><h2 className="text-xl font-semibold">Incluidos</h2><ul className="space-y-3">{offer.includes.map(item => <li key={item} className="flex gap-3"><CheckCircle className="h-5 w-5 text-primary shrink-0" /><span>{item}</span></li>)}</ul></section>
-      <section id="reserva" className="border-t border-border pt-6 space-y-4"><h2 className="text-xl font-semibold">{offer.package_name}</h2><p className="text-3xl font-semibold">{formatPrice(offer.price, offer.currency)} <span className="text-sm font-normal text-muted-foreground">por ciclista · tarifa única</span></p>
-        {received ? <div role="status" className="space-y-3"><h3 className="font-semibold">Pendiente de contacto/confirmación</h3><p>{CONTACT_EVENT_RECEIPT}</p></div> : <form onSubmit={submit} className="space-y-4 max-w-xl">
-          <p className="text-sm">Administración te contactará por WhatsApp. Esta solicitud no es un pago ni una confirmación final.</p>
+      <section className="border-t border-border pt-6 space-y-4"><h2 className="text-xl font-semibold">Modalidades</h2><div className="grid gap-4 md:grid-cols-3">{packages.map(p => <article key={p.id} className="border border-border rounded-lg p-4 space-y-3"><h3 className="font-semibold">{p.name}</h3><p className="text-2xl font-semibold">{formatPrice(p.price,p.currency)}</p><p className="text-sm text-muted-foreground">Por ciclista</p><ul className="text-sm space-y-2">{p.includes.map(i => <li key={i}>{i}</li>)}</ul></article>)}</div></section>
+      {!!offer.hotel_gallery?.length && <section className="space-y-4"><h2 className="text-xl font-semibold">Hotel Costa Colonia</h2><p className="text-sm">Solo la modalidad con ducha incluye uso compartido de habitación para ducha/cambio de ropa. Brunch donde corresponde. No incluye estadía, spa, piscina ni otros amenities.</p><div className="grid sm:grid-cols-2 gap-4">{offer.hotel_gallery.map(img => <figure key={img.url}><ContactOfficialImage src={img.url} fallback={img.fallback} alt={img.caption} className="aspect-[4/3] w-full object-cover rounded-lg" /><figcaption className="text-xs text-muted-foreground mt-2">{img.caption} · fotografía oficial ilustrativa; no garantiza una habitación específica.</figcaption></figure>)}</div></section>}
+      <section id="reserva" className="border-t border-border pt-6 space-y-4"><h2 className="text-xl font-semibold">Solicitar mi lugar</h2>
+        <Label htmlFor="contact-package">Modalidad</Label><Select value={packageId} disabled={received || sending} onValueChange={value => { setPackageId(value); setConsent(false); }}><SelectTrigger id="contact-package"><SelectValue /></SelectTrigger><SelectContent>{packages.map(p => <SelectItem key={p.id} value={p.id}>{p.name} · {formatPrice(p.price,p.currency)}</SelectItem>)}</SelectContent></Select>
+        <p className="text-3xl font-semibold">{formatPrice(selectedPackage.price,selectedPackage.currency)} <span className="text-sm font-normal text-muted-foreground">total por ciclista</span></p>
+        {externalDeposit && <div className="space-y-2 text-sm"><p>Seña {formatPrice(offer.deposit?.amount ?? 0,offer.deposit?.currency ?? "USD")} para confirmar · destinatario: {offer.deposit?.recipient}.</p><p>Saldo de la modalidad tras verificar la seña: {formatPrice(selectedPackage.price - (offer.deposit?.amount ?? 0),selectedPackage.currency)}. Sin deuda automática ni cobros en esta página.</p><p className="text-muted-foreground">Datos de transferencia a informar por WhatsApp. No transfieras hasta recibirlos de administración.</p></div>}
+        {received ? <div role="status" className="space-y-3"><h3 className="font-semibold">Pendiente contacto/seña</h3><p>{CONTACT_EVENT_RECEIPT}</p></div> : <form onSubmit={submit} className="space-y-4 max-w-xl">
+          <p className="text-sm">Administración te contactará por WhatsApp. Solicitud ≠ reserva confirmada: solo se confirma después de la verificación manual de la seña recibida por el destinatario externo.</p>
           <div className="grid sm:grid-cols-2 gap-4"><div><Label htmlFor="contact-first">Nombre</Label><Input id="contact-first" required minLength={2} maxLength={80} value={first} readOnly={!!identity} onChange={e => setFirst(e.target.value)} /></div><div><Label htmlFor="contact-last">Apellido</Label><Input id="contact-last" required minLength={2} maxLength={80} value={last} readOnly={!!identity} onChange={e => setLast(e.target.value)} /></div></div>
           <div><Label htmlFor="contact-email">Email</Label><Input id="contact-email" type="email" required maxLength={150} value={email} readOnly={!!identity} onChange={e => setEmail(e.target.value)} /></div>
           <div><Label htmlFor="contact-phone">WhatsApp (con código de país)</Label><Input id="contact-phone" type="tel" required maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} /></div>
           <div><Label htmlFor="contact-comment">Comentario (opcional)</Label><Textarea id="contact-comment" maxLength={600} value={comment} onChange={e => setComment(e.target.value)} /></div>
           <input aria-hidden="true" tabIndex={-1} className="hidden" autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
-          <div className="flex gap-3 items-start"><Checkbox id="contact-consent" checked={consent} onCheckedChange={v => setConsent(v === true)} /><Label htmlFor="contact-consent" className="leading-relaxed">Autorizo a administración Reybaud a contactarme por WhatsApp y entiendo que enviar esta solicitud no significa haber pagado ni garantiza confirmación final.</Label></div>
+          <div className="flex gap-3 items-start"><Checkbox id="contact-consent" checked={consent} onCheckedChange={v => setConsent(v === true)} /><Label htmlFor="contact-consent" className="leading-relaxed">Autorizo el contacto por WhatsApp, acepto la modalidad elegida y entiendo que mi solicitud no confirma el lugar: requiere verificar manualmente la seña externa, sin cobro en esta página.</Label></div>
           {error && <p role="alert" className="text-destructive">{error}</p>}
-          <Button type="submit" disabled={!offer.can_submit || !consent || sending || readOnly || identityLoading}>{sending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}Reservar mi lugar</Button>
+          <Button type="submit" className="h-auto py-3 whitespace-normal text-left" disabled={!offer.can_submit || !consent || sending || readOnly || identityLoading}>{sending && <Loader2 className="h-4 w-4 animate-spin mr-2 shrink-0" />}{externalDeposit ? "Solicitar mi lugar · seña USD20 para confirmar, datos de transferencia a informar por WhatsApp" : "Solicitar mi lugar"}</Button>
         </form>}
       </section>
     </div>
   </main>;
+}
+
+function ContactOfficialImage({src,fallback,alt,className}: {src:string;fallback?:string;alt:string;className:string}) {
+  const [url,setUrl] = useState(src);
+  const [failed,setFailed] = useState(false);
+  return failed ? <div className={`${className} bg-muted flex items-center justify-center p-4 text-muted-foreground text-sm`}>Fotografía no disponible · {alt}</div>
+    : <img src={url} alt={alt} className={className} onError={() => { if(fallback && url!==fallback) setUrl(fallback); else setFailed(true); }} />;
 }

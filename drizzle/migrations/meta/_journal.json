@@ -1016,6 +1016,13 @@
       "when": 1796051890835,
       "tag": "0144_contact_event_guard_package_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796052469351,
+      "tag": "0145_contact_event_external_deposit",
+      "breakpoints": true
     }
   ]
 }

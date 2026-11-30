@@ -4789,6 +4789,72 @@ export type Database = {
           },
         ]
       }
+      event_contact_external_confirmations: {
+        Row: {
+          alias_snapshot: string
+          amount: number
+          currency: string
+          event_id: string
+          id: string
+          package_name_snapshot: string
+          recipient: string
+          reference: string | null
+          remaining_snapshot: number
+          request_id: string
+          total_snapshot: number
+          verification_note: string
+          verified_at: string
+          verified_by: string
+        }
+        Insert: {
+          alias_snapshot: string
+          amount: number
+          currency: string
+          event_id: string
+          id?: string
+          package_name_snapshot: string
+          recipient: string
+          reference?: string | null
+          remaining_snapshot: number
+          request_id: string
+          total_snapshot: number
+          verification_note: string
+          verified_at?: string
+          verified_by: string
+        }
+        Update: {
+          alias_snapshot?: string
+          amount?: number
+          currency?: string
+          event_id?: string
+          id?: string
+          package_name_snapshot?: string
+          recipient?: string
+          reference?: string | null
+          remaining_snapshot?: number
+          request_id?: string
+          total_snapshot?: number
+          verification_note?: string
+          verified_at?: string
+          verified_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_contact_external_confirmations_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_contact_external_confirmations_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "event_enrollment_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       event_contact_private_costs: {
         Row: {
           event_id: string
@@ -5201,6 +5267,7 @@ export type Database = {
           comment: string
           consent_version: string
           contact_consent: boolean
+          contact_terms: Json | null
           created_at: string
           currency: string
           email: string
@@ -5231,6 +5298,7 @@ export type Database = {
           comment?: string
           consent_version: string
           contact_consent: boolean
+          contact_terms?: Json | null
           created_at?: string
           currency?: string
           email: string
@@ -5261,6 +5329,7 @@ export type Database = {
           comment?: string
           consent_version?: string
           contact_consent?: boolean
+          contact_terms?: Json | null
           created_at?: string
           currency?: string
           email?: string
@@ -20829,6 +20898,17 @@ export type Database = {
           p_request_id: string
           p_source_id: string
           p_variant: Json
+        }
+        Returns: Json
+      }
+      admin_confirm_contact_external_deposit: {
+        Args: {
+          p_currency: string
+          p_note: string
+          p_received_amount: number
+          p_recipient: string
+          p_reference?: string
+          p_request_id: string
         }
         Returns: Json
       }

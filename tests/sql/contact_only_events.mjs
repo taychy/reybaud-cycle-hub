@@ -14,7 +14,7 @@ create type public.app_role as enum('admin','alumno');
 create function public.has_role(u uuid,r app_role) returns boolean language sql as $$select u='${admin}'::uuid and r='admin'$$;
 create function public.is_super_admin(u uuid) returns boolean language sql as $$select false$$;
 create table events(id uuid primary key,title text,date date,location text,image_url text,description text,incluye text[],metadata jsonb,is_active boolean,show_public boolean,estado_publicacion text);
-create table event_packages(id uuid primary key,event_id uuid references events(id),nombre text,precio numeric,currency text,activo boolean,sin_alojamiento boolean);
+create table event_packages(id uuid primary key,event_id uuid references events(id),nombre text,precio numeric,currency text,activo boolean,sin_alojamiento boolean,sort_order integer default 0);
 create table alumnos(id uuid primary key,user_id uuid,nombre text,apellido text,email text);
 create table event_reservations(id uuid default gen_random_uuid(),event_id uuid references events(id));
 create table event_rooms(event_id uuid); create table event_addons(event_id uuid); create table event_package_payment_plans(package_id uuid);
@@ -26,10 +26,14 @@ grant usage on schema public,auth to anon,authenticated; grant select on event_e
 create policy admin_read on event_enrollment_requests for select to authenticated using(has_role(auth.uid(),'admin') or is_super_admin(auth.uid()));`);
 await db.exec(readFileSync('sql/contact_only_events.sql','utf8'));
 await db.exec(readFileSync('drizzle/migrations/0144_contact_event_guard_package_scope.sql','utf8'));
+await db.exec(readFileSync('sql/contact_event_external_deposit.sql','utf8'));
 await db.exec(`insert into events values('${event}','Rodada','2026-12-13','Colonia del Sacramento, Uruguay',null,'Reconocimiento',array['Brunch'],
 '{"booking_mode":"contact_only","contact_booking":{"enabled":false},"distance_km":130,"elevation_m":660}',false,false,'borrador');
 insert into events values('${legacy}','Legacy','2027-01-18','San Luis',null,'Sin cambios','{}','{}',true,true,'publicado');
-insert into event_packages values('${pkg}','${event}','Rodada Colonia · jornada completa',100,'USD',true,true);
+insert into event_packages values('${pkg}','${event}','Rodada + brunch + ducha',100,'USD',true,true,2),
+('00000000-0000-0000-0000-000000000008','${event}','Solo rodada',43,'USD',true,true,0),
+('00000000-0000-0000-0000-000000000009','${event}','Rodada + brunch',65,'USD',true,true,1);
+update events set metadata=metadata||jsonb_build_object('external_deposit',jsonb_build_object('required',true,'amount',20,'currency','USD','recipient','Valentín Carsillo','alias',null,'manual_confirmation_enabled',false),'race_discount_percent',20,'contact_booking',jsonb_build_object('enabled',false,'package_options',jsonb_build_object('${pkg}',jsonb_build_object('brunch',true,'shower',true),'00000000-0000-0000-0000-000000000008',jsonb_build_object('brunch',false,'shower',false),'00000000-0000-0000-0000-000000000009',jsonb_build_object('brunch',true,'shower',false)))) where id='${event}';
 insert into alumnos values('${alumno}','${owner}','Nombre verificado','Apellido verificado','owner@example.test');
 insert into event_contact_private_costs values('${event}','[{"label":"Brunch","amount":22,"currency":"USD","basis":"por persona"},{"label":"Ducha","amount":35,"currency":"USD","basis":"por bloque de 5"}]','Otros costos sin confirmar');`);
 const request=(email='guest@example.test',phone='+59899123456',packageId=pkg)=>`select submit_contact_event_request('${event}','${packageId}','Ana','Invitada','${email}','${phone}','',true,'') as result`;
@@ -40,11 +44,19 @@ await rejects(`select * from event_contact_private_costs`,'anonymous cannot read
 await rejects(`select * from event_enrollment_requests`,'anonymous cannot read requests');
 await db.exec(`reset role; set test.uid='${admin}'; set role authenticated`);
 const draft=(await query(`select get_contact_event_offer('${event}') as o`))[0].o;
-ok(draft.price===100 && draft.currency==='USD','price USD 100 server-side');
+ok(draft.packages.length===3,'exactly three options');
+ok(draft.packages[0].price===43 && !draft.packages[0].brunch && !draft.packages[0].shower,'USD43 route only');
+ok(draft.packages[1].price===65 && draft.packages[1].brunch && !draft.packages[1].shower,'USD65 brunch no shower');
+ok(draft.packages[2].price===100 && draft.packages[2].brunch && draft.packages[2].shower,'USD100 brunch plus hygiene');
+ok(draft.deposit.amount===20 && draft.deposit.recipient==='Valentín Carsillo' && !draft.deposit.alias_ready,'USD20 external recipient, no invented alias');
 ok(draft.date==='2026-12-13' && draft.distance_km===130 && draft.elevation_m===660,'literal date, 130km/660m');
 ok(draft.draft && !draft.can_submit,'admin preview cannot submit a draft');
 ok(!JSON.stringify(draft).includes('known_costs'),'public offer omits internal costs');
 ok((await query(`select * from event_contact_private_costs`)).length===1,'admin can read costs');
+await db.exec('reset role');
+await rejects(`update events set is_active=true where id='${event}'`,'cannot activate without alias');
+await rejects(`update events set metadata=jsonb_set(metadata,'{external_deposit,manual_confirmation_enabled}','true') where id='${event}'`,'cannot enable confirmation without alias');
+await db.exec(`update events set metadata=jsonb_set(metadata,'{external_deposit,alias}','"ONLY-LOCAL-FIXTURE"') where id='${event}'`);
 await db.exec(`reset role; set test.uid=''; update events set is_active=true,show_public=true,estado_publicacion='publicado',metadata=jsonb_set(metadata,'{contact_booking,enabled}','true') where id='${event}'; set role anon`);
 ok((await query(request()))[0].result.ok,'guest request succeeds without a payment');
 ok(Object.keys((await query(request()))[0].result).join(',')==='ok','duplicate reveals no existing identity or state');
@@ -56,6 +68,13 @@ ok((await query('select * from event_enrollment_requests')).length===1,'same nor
 const r=(await query('select * from event_enrollment_requests'))[0];
 ok(Number(r.estimated_total)===100 && r.currency==='USD' && r.status==='recibida','snapshot is informational USD100, pending contact');
 ok((await query('select * from event_reservations')).length===0,'no native reservation created');
+await query(request('route@example.test','+59899123111','00000000-0000-0000-0000-000000000008'));
+await query(request('brunch@example.test','+59899123222','00000000-0000-0000-0000-000000000009'));
+const route=(await query("select * from event_enrollment_requests where email='route@example.test'"))[0];
+const brunch=(await query("select * from event_enrollment_requests where email='brunch@example.test'"))[0];
+ok(Number(route.estimated_total)===43 && Number(brunch.estimated_total)===65,'selected-package server snapshots43/65');
+ok(route.contact_terms.deposit_amount===20 && route.contact_terms.recipient==='Valentín Carsillo','external terms snapshot, no monthly debt');
+ok((await query(`select metadata->>'race_discount_percent' as d from events where id='${event}'`))[0].d==='20','benefit20 percent, never25');
 for(const table of ['event_reservations','event_rooms','event_addons']) {
   await rejects(`insert into ${table}(event_id) values('${event}')`,'direct '+table+' blocked');
 }
@@ -77,8 +96,32 @@ await query(`select admin_review_contact_event_request('${r.id}','en_revision','
 await rejects(`select admin_review_contact_event_request('${r.id}','confirmada','Confirmar')`,'review cannot mark payment/final confirmation');
 await db.exec('reset role');
 ok((await query(`select * from event_enrollment_request_history where request_id='${r.id}'`)).length===2,'receipt and admin review audited');
+const confirm=(id=r.id,amount=20,currency='USD',recipient='Valentín Carsillo',reference='REF-LOCAL-1')=>`select admin_confirm_contact_external_deposit('${id}',${amount},'${currency}','${recipient}','Recibido y verificado manualmente','${reference}') as result`;
+await db.exec(`set test.uid='${admin}'; set role authenticated`);
+await rejects(confirm(),'manual confirmation gate closed');
+await db.exec(`reset role; update events set metadata=jsonb_set(metadata,'{external_deposit,manual_confirmation_enabled}','true') where id='${event}'; set role authenticated`);
+await rejects(confirm(r.id,19),'not USD20 rejected');
+await rejects(confirm(r.id,20,'ARS'),'wrong currency rejected');
+await rejects(confirm(r.id,20,'USD','Reybaud'),'wrong recipient rejected');
+await rejects(`insert into event_contact_external_confirmations(request_id) values('${r.id}')`,'no direct browser writes to external confirmations');
+ok((await query(confirm()))[0].result.ok,'external manual confirmation successful');
+ok((await query(confirm()))[0].result.already_verified,'repeat confirmation is idempotent');
+await rejects(confirm(route.id),'same external reference cannot fund another request');
+await query(confirm(route.id,20,'USD','Valentín Carsillo','REF-LOCAL-2'));
+await query(confirm(brunch.id,20,'USD','Valentín Carsillo','REF-LOCAL-3'));
+await db.exec('reset role');
+const confirmations=await query('select * from event_contact_external_confirmations order by total_snapshot');
+ok(confirmations.map(c=>Number(c.remaining_snapshot)).join(',')==='23,45,80','contractual remainders23/45/80 are off-ledger');
+ok(confirmations.every(c=>Number(c.amount)===20 && c.recipient==='Valentín Carsillo'),'all confirmations exactly external20USD');
+ok((await query('select * from event_reservations')).length===0,'confirmation still creates no native reservation/payment source');
+await rejects(`update event_contact_external_confirmations set amount=0`,'confirmation history immutable');
+await rejects(`update event_enrollment_requests set status='rechazada' where id='${r.id}'`,'no automatic cancellation after confirmation');
+await db.exec(`set test.uid='${owner}'; set role authenticated`);
+ok((await query('select * from event_contact_external_confirmations')).length===0,'external receipt privacy');
+await rejects(confirm(),'student cannot confirm receipt');
+await db.exec('reset role');
 await query(`insert into event_reservations(event_id) values('${legacy}')`);
 ok((await query(`select * from event_reservations where event_id='${legacy}'`)).length===1,'legacy event unaffected');
-await db.exec(`insert into event_packages values('00000000-0000-0000-0000-000000000007','${legacy}','Legacy package',1950000,'ARS',true,false); insert into event_package_payment_plans values('00000000-0000-0000-0000-000000000007')`);
+await db.exec(`insert into event_packages values('00000000-0000-0000-0000-000000000007','${legacy}','Legacy package',1950000,'ARS',true,false,0); insert into event_package_payment_plans values('00000000-0000-0000-0000-000000000007')`);
 ok((await query('select * from event_package_payment_plans')).length===1,'legacy package-based payment plans unaffected');
 await db.close(); console.log(`${count} SQL checks passed; disposable database closed.`);

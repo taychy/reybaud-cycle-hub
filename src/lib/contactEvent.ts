@@ -1,4 +1,4 @@
-export const CONTACT_EVENT_RECEIPT = "Recibimos tu solicitud. Administración se comunicará por WhatsApp para coordinar el pago. Enviar la reserva no significa que hayas pagado ni garantiza confirmación final";
+export const CONTACT_EVENT_RECEIPT = "Recibimos tu solicitud. Administración se comunicará por WhatsApp. Para confirmar tu lugar se requiere una seña externa de USD 20 a Valentín Carsillo; los datos de transferencia se informarán por WhatsApp cuando estén disponibles. Esta solicitud no significa que hayas pagado ni que tu lugar esté confirmado.";
 
 export function isContactEvent(metadata: unknown): boolean {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
@@ -6,7 +6,7 @@ export function isContactEvent(metadata: unknown): boolean {
 }
 
 export const contactStatusLabel: Record<string, string> = {
-  recibida: "Pendiente de contacto/confirmación",
+  recibida: "Pendiente contacto/seña",
   en_revision: "En coordinación con administración",
   rechazada: "Solicitud cerrada",
 };

@@ -1,6 +1,8 @@
 ## Rodada Colonia · Solicitud sin checkout (30/11/2026)
+- [x] Mismo borrador actualizado a modalidades43/65/100,20%OFF,proveedores/fotos oficiales y seña externaUSD20 a Valentín Carsillo; aliasNULL,recepción cerrada.
+- [x] Migración0145: confirmación manual auditada off-ledger, selector/precios servidor;56 controlesSQL descartables+41Vitest, navegador admin/público/móvil y confirmación interceptada aprobados; sin publicar.
 - [x] Modo opt-in reutilizable, recepción privada y gestión individual auditada; migraciones0143/0144 bloquean reservas financieras y planes por paquete.
-- [x] Evento0775a681 y paquete único USD100 guardados en borrador inactivo/oculto, recepción apagada; costos22/persona y35/bloque5 privados, sin cupo/logística inventados.
+- [x] Evento0775a681 y tres paquetesUSD43/65/100 en borrador inactivo/oculto, recepción apagada; costos22/persona y35/bloque5 privados intactos, sin cupo/logística inventados.
 - [x] 32 controles SQL descartables,36 pruebas UI/lib/regresiones y build automático OK; admin propio, móvil390/desktop1280, anónimo y envío interceptado verificados sin solicitudes/pagos reales.
 - [ ] Apertura y publicación aislada: requiere validación final/autorización; no publicar main completo porque contiene mensualidades, egresos y continuidad pendientes.
 
