@@ -15,8 +15,16 @@ export const isRsvpEventEntryPath = (pathname: string) =>
   /^\/eventos\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/confirmar\/?$/i.test(pathname);
 export const isPublicJornadaPath = (pathname: string) => /^\/scott-28-noviembre\/?$/.test(pathname);
 
+// Landings públicas de eventos: siempre se abren con la versión vigente.
+// No incluye pagos, admin, lista de espera ni subrutas de reserva.
+export const isEventLandingPath = (pathname: string) =>
+  /^\/eventos\/?$/.test(pathname) ||
+  /^\/eventos\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i.test(pathname) ||
+  /^\/san-luis-2027\/?$/.test(pathname) ||
+  /^\/jornada\/[A-Za-z0-9_-]+\/?$/.test(pathname);
+
 export const requiresSurveyUpdateCheck = (pathname: string, search: string) =>
-  (isRsvpLinkPath(pathname) || isRsvpEventEntryPath(pathname) || isPublicJornadaPath(pathname)) ||
+  isEventLandingPath(pathname) || (isRsvpLinkPath(pathname) || isRsvpEventEntryPath(pathname) || isPublicJornadaPath(pathname)) ||
   pathname === "/viaje/encuesta-gastronomica" ||
   (pathname === "/viaje/mi-reserva" && (wantsFoodSurvey(search) || wantsExtraMealSurvey(search)));
 
@@ -27,7 +35,8 @@ export const getAppLaunchDestination = (targetURL: string, origin: string): stri
     if (target.origin !== origin) return null;
     const allowed = target.pathname === "/formacion-inicial" || target.pathname.startsWith("/preinscripcion/") ||
       target.pathname === "/viaje/encuesta-gastronomica" || target.pathname === "/viaje/mi-reserva" ||
-      isRsvpLinkPath(target.pathname) || isRsvpEventEntryPath(target.pathname) || isPublicJornadaPath(target.pathname);
+      isRsvpLinkPath(target.pathname) || isRsvpEventEntryPath(target.pathname) || isPublicJornadaPath(target.pathname) ||
+      isEventLandingPath(target.pathname);
     return allowed ? target.pathname + target.search + target.hash : null;
   } catch { return null; }
 };
@@ -199,6 +208,13 @@ export const decideUpdateAction = (
   const done = attempt?.target === serverId ? attempt.count : 0;
   return done >= maxAttempts ? "blocking" : "auto-reload";
 };
+
+/**
+ * A background check (focus/interval) must never wipe a form the visitor
+ * already started on an event landing: defer to a voluntary update instead.
+ */
+export const shouldDeferUpdate = (pathname: string, formDirty: boolean, isEntryCheck: boolean) =>
+  !isEntryCheck && formDirty && isEventLandingPath(pathname);
 
 /** NotFound recovery for public RSVP links: one cache-bypassing reload per path. */
 export const RSVP_NOTFOUND_KEY = "app:rsvp-404-recovery";

@@ -142,3 +142,26 @@ describe("RSVP 404 recovery", () => {
     expect(shouldRecoverRsvpNotFound("/foo", null)).toBe(false);
   });
 });
+
+describe("landings de eventos", async () => {
+  const { isEventLandingPath, shouldDeferUpdate } = await import("./appUpdate");
+  const origin = "https://reybaud-app.com";
+  const id = "0775a681-6c79-4b63-901a-f87a25591081";
+  it("reconoce solo landings públicas de eventos", () => {
+    for (const p of ["/eventos", `/eventos/${id}`, "/san-luis-2027", "/jornada/colonia"]) expect(isEventLandingPath(p)).toBe(true);
+    for (const p of [`/eventos/${id}/lista-espera`, "/eventos/record-de-la-hora", "/admin/eventos", "/pago-resultado", "/checkout", "/jornada/a/b"]) expect(isEventLandingPath(p)).toBe(false);
+    expect(requiresSurveyUpdateCheck(`/eventos/${id}`, "")).toBe(true);
+    expect(requiresSurveyUpdateCheck("/admin/pagos", "")).toBe(false);
+  });
+  it("la PWA instalada abre el evento exacto conservando query y hash", () => {
+    expect(getAppLaunchDestination(`${origin}/eventos/${id}?utm=wa#reserva`, origin)).toBe(`/eventos/${id}?utm=wa#reserva`);
+    expect(getAppLaunchDestination(`${origin}/san-luis-2027?x=1`, origin)).toBe("/san-luis-2027?x=1");
+    expect(getAppLaunchDestination(`https://evil.com/eventos/${id}`, origin)).toBeNull();
+  });
+  it("difiere la recarga solo con formulario empezado y fuera de la entrada", () => {
+    expect(shouldDeferUpdate(`/eventos/${id}`, true, false)).toBe(true);
+    expect(shouldDeferUpdate(`/eventos/${id}`, true, true)).toBe(false);
+    expect(shouldDeferUpdate(`/eventos/${id}`, false, false)).toBe(false);
+    expect(shouldDeferUpdate("/viaje/encuesta-gastronomica", true, false)).toBe(false);
+  });
+});

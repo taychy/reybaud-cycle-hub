@@ -63,6 +63,11 @@ export default defineConfig(({ mode }) => ({
           /^\/scott-28-noviembre\/?$/,
           /^\/eventos\/[^/]+\/confirmar\/?$/,
           /^\/eventos\/[^/]+\/fotos\/?$/,
+          // Landings de eventos: index.html siempre fresco desde la red.
+          /^\/eventos\/?$/,
+          /^\/eventos\/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\/?$/,
+          /^\/san-luis-2027\/?$/,
+          /^\/jornada\/[^/]+\/?$/,
         ],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // NO usar clientsClaim/skipWaiting con registerType: "prompt".

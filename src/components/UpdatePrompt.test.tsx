@@ -57,4 +57,33 @@ describe("comprobación global antes de abrir encuesta", () => {
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(3));
     expect(mocks.reload).not.toHaveBeenCalled();
   });
+  it("landing de evento muestra texto genérico y recarga una vez si el bundle es viejo", async () => {
+    let resolve: ((v: string) => void) | undefined;
+    mocks.fetch.mockImplementation(() => new Promise<string>((r) => { resolve = r; }));
+    mocks.read.mockReturnValue(null); mocks.reload.mockResolvedValue(undefined);
+    start("/eventos/0775a681-6c79-4b63-901a-f87a25591081");
+    expect(screen.getByText("Comprobando la última versión del evento…")).toBeDefined();
+    expect(screen.queryByText("form-ready")).toBeNull();
+    await act(async () => { resolve?.("server"); });
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+  });
+  it("misma versión en San Luis abre sin recargar y un ancla no vuelve a bloquear", async () => {
+    mocks.fetch.mockResolvedValue("client");
+    start("/san-luis-2027");
+    await screen.findByText("form-ready");
+    await act(async () => { history.replaceState(null, "", "/san-luis-2027#reserva"); window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByText("form-ready")).toBeDefined();
+    expect(mocks.reload).not.toHaveBeenCalled();
+  });
+  it("con formulario empezado, un chequeo al volver al foco no recarga y ofrece actualizar", async () => {
+    mocks.fetch.mockResolvedValueOnce("client").mockResolvedValue("server"); mocks.read.mockReturnValue(null);
+    history.replaceState(null, "", "/jornada/colonia");
+    render(<MemoryRouter initialEntries={["/jornada/colonia"]}><UpdatePrompt><form><input aria-label="Nombre" /></form></UpdatePrompt></MemoryRouter>);
+    const input = await screen.findByLabelText("Nombre");
+    fireEvent.input(input, { target: { value: "Ana" } });
+    await act(async () => { window.dispatchEvent(new Event("vite:preloadError")); });
+    await screen.findByRole("status", { name: "Versión nueva disponible" });
+    expect((screen.getByLabelText("Nombre") as HTMLInputElement).value).toBe("Ana");
+    expect(mocks.reload).not.toHaveBeenCalled();
+  });
 });

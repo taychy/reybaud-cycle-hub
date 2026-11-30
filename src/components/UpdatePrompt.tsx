@@ -14,6 +14,8 @@ import {
   unregisterServiceWorkers,
   requiresSurveyUpdateCheck,
   SURVEY_LAUNCH_EVENT,
+  isEventLandingPath,
+  shouldDeferUpdate,
 } from "@/lib/appUpdate";
 
 /**
@@ -31,17 +33,36 @@ const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const FOREGROUND_DEBOUNCE_MS = 30 * 1000;
 const SW_UPDATE_INTERVAL_MS = 30 * 60 * 1000;
 
-type Mode = "idle" | "updating" | "blocking";
+type Mode = "idle" | "updating" | "blocking" | "deferred";
+
+// Hash changes (anchors such as #reserva) must not re-gate or unmount the page.
+const currentGateKey = () => window.location.pathname + window.location.search;
 
 const UpdatePrompt = ({ children }: { children?: ReactNode }) => {
   const location = useLocation();
-  const destination = location.pathname + location.search + location.hash;
+  const destination = location.pathname + location.search;
+  const eventLanding = isEventLandingPath(location.pathname);
   const surveyCheck = requiresSurveyUpdateCheck(location.pathname, location.search);
   const [checkedDestination, setCheckedDestination] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("idle");
   const busyRef = useRef(false);
   const lastCheckRef = useRef(0);
   const pendingRef = useRef<Promise<string | null> | null>(null);
+  const formDirtyRef = useRef(false);
+
+  // Detect a form in progress so background checks never wipe typed data.
+  useEffect(() => {
+    formDirtyRef.current = false;
+    const onInput = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.closest?.("form, [data-event-form]")) formDirtyRef.current = true;
+    };
+    document.addEventListener("input", onInput, true);
+    document.addEventListener("change", onInput, true);
+    return () => {
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("change", onInput, true);
+    };
+  }, [destination]);
 
   const runUpdate = useCallback(async (target: string) => {
     if (busyRef.current) return;
@@ -62,18 +83,18 @@ const UpdatePrompt = ({ children }: { children?: ReactNode }) => {
   }, []);
 
   const check = useCallback(
-    async (force = false) => {
+    async (force = false, entry = false) => {
       if (busyRef.current) return;
       const now = Date.now();
       if (!force && now - lastCheckRef.current < FOREGROUND_DEBOUNCE_MS) return;
       lastCheckRef.current = now;
 
-      const checkedUrl = window.location.pathname + window.location.search + window.location.hash;
+      const checkedUrl = currentGateKey();
       if (!pendingRef.current) pendingRef.current = fetchDeployedBuildId();
       const pending = pendingRef.current;
       const serverId = await pending;
       if (pendingRef.current === pending) pendingRef.current = null;
-      if (checkedUrl !== window.location.pathname + window.location.search + window.location.hash) return;
+      if (checkedUrl !== currentGateKey()) return;
       if (!serverId) { setCheckedDestination(checkedUrl); return; }
       const action = decideUpdateAction(CLIENT_BUILD_ID, serverId, readAttempt());
       if (action === "none") {
@@ -86,20 +107,24 @@ const UpdatePrompt = ({ children }: { children?: ReactNode }) => {
         setMode("blocking");
         return;
       }
+      if (shouldDeferUpdate(window.location.pathname, formDirtyRef.current, entry)) {
+        setMode("deferred");
+        return;
+      }
       runUpdate(serverId);
     },
     [runUpdate],
   );
 
   useEffect(() => {
-    if (surveyCheck) check(true);
+    if (surveyCheck) check(true, true);
   }, [destination, location.key, surveyCheck, check]);
 
   useEffect(() => {
     const onLaunch = () => {
       if (!requiresSurveyUpdateCheck(window.location.pathname, window.location.search)) return;
       setCheckedDestination(null);
-      check(true);
+      check(true, true);
     };
     window.addEventListener(SURVEY_LAUNCH_EVENT, onLaunch);
     return () => window.removeEventListener(SURVEY_LAUNCH_EVENT, onLaunch);
@@ -166,6 +191,7 @@ const UpdatePrompt = ({ children }: { children?: ReactNode }) => {
 
   const checkingSurvey = surveyCheck && checkedDestination !== destination;
   if (mode === "idle" && !checkingSurvey) return <>{children}</>;
+  const checkingLabel = eventLanding ? "Comprobando la última versión del evento…" : "Enseguida abrimos tu encuesta.";
 
   const manualUpdate = () => {
     busyRef.current = true;
@@ -175,6 +201,18 @@ const UpdatePrompt = ({ children }: { children?: ReactNode }) => {
       setMode("blocking");
     });
   };
+
+  if (mode === "deferred") {
+    return (
+      <>
+        {children}
+        <div role="status" aria-label="Versión nueva disponible" className="fixed bottom-4 left-1/2 z-[200] flex w-[92%] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm shadow-xl" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+          <p className="flex-1 text-foreground">Hay una versión nueva. Actualizá cuando termines; si actualizás ahora se pierden los datos cargados.</p>
+          <Button size="sm" data-update-action onClick={manualUpdate} className="gap-1"><RefreshCw className="h-4 w-4" /> Actualizar</Button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <div
@@ -192,7 +230,7 @@ const UpdatePrompt = ({ children }: { children?: ReactNode }) => {
           <>
             <Loader2 className="w-10 h-10 text-primary animate-spin" />
             <p className="text-base font-semibold text-foreground">{mode === "idle" ? "Comprobando actualización" : "Actualizando aplicación"}</p>
-            <p className="text-sm text-muted-foreground">{mode === "idle" ? "Enseguida abrimos tu encuesta." : "Estamos cargando la última versión. No cierres esta ventana."}</p>
+            <p className="text-sm text-muted-foreground">{mode === "idle" ? checkingLabel : "Estamos cargando la última versión. No cierres esta ventana."}</p>
           </>
         ) : (
           <>
