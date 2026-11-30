@@ -38,12 +38,25 @@ describe('contact-only request behavior',()=>{
     fireEvent.keyDown(screen.getByLabelText('¿En qué pelotón pedaleás?'),{key:'ArrowDown'});
     fireEvent.click(await screen.findByRole('option',{name:'G4 · 20 a 25 km/h'}));
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button',{name:'Enviar solicitud'}));
+    fireEvent.click(screen.getByRole('button',{name:'Enviar consulta'}));
     await screen.findByRole('status');
     expect(mocks.offer.packages.find(p=>p.id===id)?.price).toBe(price);
     expect(mocks.rpc).toHaveBeenCalledWith('submit_contact_event_request',expect.objectContaining({p_package_id:id,p_comment:'[REYBAUD_PELOTON_V1:g4]\n'}));
     expect(mocks.rpc.mock.calls.filter(([n])=>n==='submit_contact_event_request')).toHaveLength(1);
     expect(screen.getByRole('status').textContent).not.toMatch(/seña|USD 20|Valentín/);
+    expect(screen.getByRole('status').textContent).toMatch(/no queda reservado hasta nuestra confirmación/);
+  });
+  it('Colonia landing asks to consult availability without reserving a place',async()=>{
+    mocks.offer.deposit.required=false;
+    render(<ContactEventBooking eventId={COLONIA_CONTACT_EVENT_ID} onBack={vi.fn()}/>);
+    await screen.findByLabelText('Nombre');
+    expect(screen.getByRole('heading',{name:'Consultá disponibilidad'})).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Enviar consulta'})).toBeInTheDocument();
+    expect(screen.getAllByText('Consultar disponibilidad')).toHaveLength(3);
+    expect(screen.getByText(/Ver opciones y consultar disponibilidad/)).toBeInTheDocument();
+    expect(screen.getByText(/La disponibilidad se consulta\. Te confirmamos por WhatsApp si hay cupo, especialmente para las opciones con brunch\. Enviar el formulario no reserva un lugar\./)).toBeInTheDocument();
+    expect(screen.getByText(/^No pagás ahora\. Recibimos tus datos y te contactamos por WhatsApp para confirmar disponibilidad y coordinar el pago\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Solicitar mi lugar|Solicitá tu lugar|Enviar solicitud/)).toBeNull();
   });
   it('Colonia draft stays closed even with package, peloton and consent',async()=>{
     mocks.offer.deposit.required=false; mocks.offer.can_submit=false; mocks.offer.draft=true;
@@ -52,7 +65,7 @@ describe('contact-only request behavior',()=>{
     fireEvent.keyDown(screen.getByLabelText('¿En qué pelotón pedaleás?'),{key:'ArrowDown'});
     fireEvent.click(await screen.findByRole('option',{name:'No sé mi pelotón'}));
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(screen.getByRole('button',{name:'Enviar solicitud'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Enviar consulta'})).toBeDisabled();
     fireEvent.submit(screen.getByLabelText('Nombre').closest('form') as HTMLFormElement);
     expect(mocks.rpc.mock.calls.filter(([n])=>n==='submit_contact_event_request')).toHaveLength(0);
   });

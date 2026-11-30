@@ -21,7 +21,7 @@ export default function ColoniaLandingIntro({ image, imageCredit, draft, package
         <p className="mt-5 text-lg font-medium text-accent">130 km · 660 m · Ida y vuelta en el día</p>
         <p className="mt-5 max-w-2xl text-base md:text-lg leading-relaxed">Una jornada para conocer de primera mano el circuito del Gran Fondo Colonia 2027, pedalear en grupo y disfrutar de una experiencia con coordinación y asistencia durante el recorrido.</p>
         <p className="mt-4 text-sm text-foreground/80">Organizan Scott y Tour Uruguay, con la participación de Ciclismo Reybaud.</p>
-        <Button asChild className="mt-7 h-auto py-3 whitespace-normal"><a href="#opciones">Ver opciones y solicitar mi lugar <ArrowDown className="ml-2 h-4 w-4 shrink-0" /></a></Button>
+        <Button asChild className="mt-7 h-auto py-3 whitespace-normal"><a href="#opciones">Ver opciones y consultar disponibilidad <ArrowDown className="ml-2 h-4 w-4 shrink-0" /></a></Button>
         <p className="mt-5 max-w-2xl text-xs text-foreground/60">{imageCredit || "Imagen ilustrativa de Tour Uruguay · eSport; no corresponde necesariamente a la edición de Colonia"}</p>
       </div>
     </header>
@@ -47,10 +47,10 @@ export default function ColoniaLandingIntro({ image, imageCredit, draft, package
             <p className="text-4xl font-heading mt-5">{formatPrice(p.price, p.currency)}</p><p className="text-xs text-muted-foreground mt-1">Por ciclista · valor estimado</p>
             <p className="text-sm leading-relaxed mt-6 flex-1">{p.shower ? "Rodada, brunch y habitación compartida para ducharte y cambiarte." : p.brunch ? "Rodada y brunch en Hotel Costa Colonia. Sin ducha." : "Rodada y servicios en ruta. Sin brunch ni ducha."}</p>
             <p className="flex items-center gap-2 text-xs text-accent mt-5"><Check className="h-4 w-4 shrink-0" />{p.shower ? "Ducha/cambio · sin pernocte" : p.brunch ? "Brunch post rodada" : "Todos los servicios en ruta"}</p>
-            <Button asChild variant={p.shower ? "default" : "outline"} className="mt-6"><a href="#reserva">Solicitar mi lugar <ArrowDown className="ml-2 h-4 w-4" /></a></Button>
+            <Button asChild variant={p.shower ? "default" : "outline"} className="mt-6"><a href="#reserva">Consultar disponibilidad <ArrowDown className="ml-2 h-4 w-4" /></a></Button>
           </article>)}
         </div>
-        <p className="mt-5 text-sm text-foreground/75 border-l-2 border-accent pl-4 leading-relaxed">Cupos limitados para el brunch. La disponibilidad se confirma por WhatsApp. Valores estimados por persona; transporte por separado y sin pernocte.</p>
+        <p className="mt-5 text-sm text-foreground/75 border-l-2 border-accent pl-4 leading-relaxed">La disponibilidad se consulta. Te confirmamos por WhatsApp si hay cupo, especialmente para las opciones con brunch. Enviar el formulario no reserva un lugar. Valores estimados por persona; transporte por separado y sin pernocte.</p>
       </section>
       <section className="border-y border-border py-10 md:py-12 grid md:grid-cols-[1fr_2fr] gap-6 items-center" aria-labelledby="colonia-benefit">
         <div><p className="text-xs text-accent uppercase">Beneficio para participantes</p><p className="text-6xl md:text-7xl font-heading text-primary mt-3">20% OFF</p></div>
