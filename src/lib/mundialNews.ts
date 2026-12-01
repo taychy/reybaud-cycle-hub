@@ -65,7 +65,7 @@ export const MUNDIAL_SEED_NEWS: MundialNewsItem[] = [
     id: "seed-registro-2027", category: "reybaud", published_on: "2026-12-01",
     title: "Estado al 1/12/2026: invitaciones e inscripción",
     summary: "A esta fecha, las invitaciones oficiales no se emiten antes del nuevo año, la inscripción requiere licencia 2027 y la plataforma todavía no está abierta. Puede cambiar: revisá la fuente oficial.",
-    source_name: "UCI Gran Fondo World Series", source_url: UCI_SOURCES.gfwsRegulations,
+    source_name: "UCI Gran Fondo World Series", source_url: UCI_SOURCES.qualified,
   },
   {
     id: "seed-circuitos-2027", category: "mundial_2027", published_on: "2026-10-01",
