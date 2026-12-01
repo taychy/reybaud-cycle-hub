@@ -45,4 +45,3 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
-- Student mailings: send-broadcast/segment-eligibility.ts requires estados for students, filters manual alumno_ids by them and rechecks estado/opt-out before each Brevo call (skip = suppressed). Why: inactive students never receive active-only campaigns.

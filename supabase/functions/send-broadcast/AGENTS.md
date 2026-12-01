@@ -1,0 +1,1 @@
+- Student mailings: send-broadcast/segment-eligibility.ts requires estados for students, filters manual alumno_ids by them and rechecks estado/opt-out before each Brevo call (skip = suppressed). Why: inactive students never receive active-only campaigns.
