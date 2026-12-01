@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Send, Eye, Settings, Mail, History, Users, AlertTriangle, Loader2, Search, Contact as ContactIcon } from "lucide-react";
+import BroadcastContentPreview from "@/components/admin/BroadcastContentPreview";
 import MarketingContactsManager from "@/components/admin/MarketingContactsManager";
 
 const ESTADOS = ["activo", "inactivo", "vacaciones"];
@@ -124,6 +125,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
   const [sending, setSending] = useState(false);
   const [showConfirmSend, setShowConfirmSend] = useState(false);
   const [showSenderDialog, setShowSenderDialog] = useState(false);
+  const [contentPreviewOpen, setContentPreviewOpen] = useState(false);
   const [showDetail, setShowDetail] = useState<Broadcast | null>(null);
   const [detailRecipients, setDetailRecipients] = useState<any[]>([]);
   const [promoProducts, setPromoProducts] = useState<Array<{ id: string; name: string; price: number; old_price: number | null; currency: string | null; image_url: string | null; promo_activa?: boolean | null; es_externo?: boolean | null }>>([]);
@@ -595,7 +597,12 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
                 placeholder="Reservá tu lugar con seña antes del viernes" />
             </div>
             <div className="space-y-1.5">
-              <Label>Contenido *</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>Contenido *</Label>
+                <Button type="button" variant="outline" size="sm" onClick={() => setContentPreviewOpen(true)} disabled={!composer.content_html}>
+                  <Eye className="h-4 w-4 mr-1" /> Vista previa
+                </Button>
+              </div>
               <Textarea
                 value={composer.content_html}
                 onChange={e => setComposer({ ...composer, content_html: e.target.value })}
@@ -1033,6 +1040,14 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
           ))}
         </TabsContent>
       </Tabs>
+
+      <BroadcastContentPreview
+        open={contentPreviewOpen}
+        onOpenChange={setContentPreviewOpen}
+        subject={composer.subject}
+        preheader={composer.preheader}
+        content={composer.content_html}
+      />
 
       {/* Sender dialog */}
       <Dialog open={showSenderDialog} onOpenChange={setShowSenderDialog}>
