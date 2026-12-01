@@ -679,7 +679,7 @@ const StudentDashboard = () => {
                 {/* Actions */}
                 <div className="space-y-2">
                   <Button
-                    variant={realizado ? "secondary" : "success"}
+                    variant={realizado ? "success" : "gold"}
                     className="w-full"
                     disabled={realizado || markingDone || readOnly || !accessPerms?.canMarkTraining}
                     onClick={async () => {
