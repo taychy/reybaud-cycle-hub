@@ -10,6 +10,7 @@ import { LogOut, Calendar, ExternalLink, Download, X, CheckCircle2, Home, Trophy
 import TiendaSection from "@/components/TiendaSection";
 import { MedicalCertificateStudent } from "@/components/student/MedicalCertificateStudent";
 import { EmergencyMedicalSelfSection } from "@/components/student/EmergencyMedicalSelfSection";
+import ClassSchedulesDialog from "@/components/student/ClassSchedulesDialog";
 import { BillingDataSelfSection } from "@/components/student/BillingDataSelfSection";
 import BottomNav from "@/components/BottomNav";
 import { EventosContent } from "@/pages/Eventos";
@@ -78,6 +79,7 @@ const StudentDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [realizado, setRealizado] = useState(false);
   const [markingDone, setMarkingDone] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
   const [pendingPayments, setPendingPayments] = useState<PendingPaymentInfo[]>([]);
   const [activeTab, setActiveTab] = useState<"hoy" | "eventos" | "tienda" | "progreso" | "mas">(initialTab);
   const [accessPerms, setAccessPerms] = useState<AccessPermissions | null>(null);
@@ -677,7 +679,7 @@ const StudentDashboard = () => {
                 {/* Actions */}
                 <div className="space-y-2">
                   <Button
-                    variant={realizado ? "secondary" : "gold"}
+                    variant={realizado ? "secondary" : "success"}
                     className="w-full"
                     disabled={realizado || markingDone || readOnly || !accessPerms?.canMarkTraining}
                     onClick={async () => {
@@ -711,6 +713,14 @@ const StudentDashboard = () => {
                     ) : (
                       t("dashboard.markDone")
                     )}
+                  </Button>
+                  <Button
+                    variant="cyan"
+                    className="w-full"
+                    onClick={() => setSchedulesOpen(true)}
+                  >
+                    <Calendar className="w-4 h-4" />
+                    Horarios de clases
                   </Button>
                   {entrenamiento.link_archivo && (
                     <a
@@ -766,6 +776,14 @@ const StudentDashboard = () => {
                     {t("dashboard.noTraining")}
                   </p>
                 </div>
+                <Button
+                  variant="cyan"
+                  className="w-full"
+                  onClick={() => setSchedulesOpen(true)}
+                >
+                  <Calendar className="w-4 h-4" />
+                  Horarios de clases
+                </Button>
               </>
             )}
           </div>
@@ -799,6 +817,9 @@ const StudentDashboard = () => {
 
       {/* Bottom navigation */}
       <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
+
+      {/* Horarios de diciembre 2026, por sede */}
+      <ClassSchedulesDialog open={schedulesOpen} onOpenChange={setSchedulesOpen} />
     </div>
   );
 };
