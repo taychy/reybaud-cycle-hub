@@ -1,3 +1,4 @@
+import { isCatalogSellable } from "@/lib/programCatalogVisibility";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -71,12 +72,12 @@ const Asesoria = () => {
   useEffect(() => {
     supabase
       .from("planes")
-      .select("id, nombre, descripcion_corta, descripcion, precio, moneda, frecuencia, tipo_consumo, categoria")
+      .select("id, nombre, descripcion_corta, descripcion, precio, moneda, frecuencia, tipo_consumo, categoria, tipo, activo, visibilidad, es_programa_cerrado, fecha_inicio_inscripcion, fecha_fin_inscripcion, fecha_cierre_inscripcion")
       .eq("activo", true)
       .eq("visibilidad", "visible")
       .order("precio", { ascending: false })
       .then(({ data }) => {
-        const all = ((data as Plan[]) || []).filter((p) => !isInternalCatalogPlan(p));
+        const all = ((data as Plan[]) || []).filter((p) => !isInternalCatalogPlan(p) && isCatalogSellable(p as any));
         // Separate asesoría plans from group plans
         const asesoria = all.filter((p) =>
           p.nombre.toLowerCase().includes("asesoría") || p.nombre.toLowerCase().includes("asesoria")

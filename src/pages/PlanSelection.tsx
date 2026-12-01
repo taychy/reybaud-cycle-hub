@@ -1,3 +1,4 @@
+import { isCatalogSellable } from "@/lib/programCatalogVisibility";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
@@ -226,6 +227,9 @@ const PlanSelection = () => {
           if (isHidden) return ownPlanIds.has(p.id);
           if (p.categoria === "pausa") return true;
           if (isInternalCatalogPlan(p)) return ownPlanIds.has(p.id);
+          // Programas de formación: contratación nueva solo en ventana de inscripción;
+          // quien ya lo contrató conserva acceso para gestionar pendientes.
+          if (!isCatalogSellable(p as any)) return ownPlanIds.has(p.id);
           return true;
         });
         const programIds = planesData.filter(p => p.tipo === "programa" && p.max_inscripciones).map(p => p.id);
