@@ -72,7 +72,7 @@ const Asesoria = () => {
   useEffect(() => {
     supabase
       .from("planes")
-      .select("id, nombre, descripcion_corta, descripcion, precio, moneda, frecuencia, tipo_consumo, categoria, tipo, activo, visibilidad, es_programa_cerrado, fecha_inicio_inscripcion, fecha_fin_inscripcion, fecha_cierre_inscripcion")
+      .select("id, nombre, descripcion_corta, descripcion, precio, moneda, frecuencia, tipo_consumo, categoria, tipo, activo, visibilidad, es_programa_cerrado, landing_public, fecha_inicio_inscripcion, fecha_fin_inscripcion, fecha_cierre_inscripcion")
       .eq("activo", true)
       .eq("visibilidad", "visible")
       .order("precio", { ascending: false })

@@ -14,8 +14,14 @@ describe("isCatalogSellable", () => {
   it("programa aún no abierto: oculto", () => {
     expect(isCatalogSellable({ ...prog, fecha_inicio_inscripcion: "2026-12-10", fecha_fin_inscripcion: "2026-12-30" }, day)).toBe(false);
   });
-  it("cerrado por flag: oculto", () => {
-    expect(isCatalogSellable({ ...prog, es_programa_cerrado: true, fecha_fin_inscripcion: "2026-12-30" }, day)).toBe(false);
+  it("cohorte con es_programa_cerrado=true e inscripción abierta: visible", () => {
+    expect(isCatalogSellable({ ...prog, es_programa_cerrado: true, landing_public: true, fecha_inicio_inscripcion: "2026-11-20", fecha_fin_inscripcion: "2026-12-30" }, day)).toBe(true);
+  });
+  it("cohorte cerrada vencida (cierre legacy): oculta", () => {
+    expect(isCatalogSellable({ ...prog, es_programa_cerrado: true, fecha_cierre_inscripcion: "2026-11-30" }, day)).toBe(false);
+  });
+  it("landing_public=false: oculto aun con inscripción abierta", () => {
+    expect(isCatalogSellable({ ...prog, landing_public: false, fecha_fin_inscripcion: "2026-12-30" }, day)).toBe(false);
   });
   it("visibilidad oculta: oculto", () => {
     expect(isCatalogSellable({ ...prog, visibilidad: "oculto", fecha_fin_inscripcion: "2026-12-30" }, day)).toBe(false);
