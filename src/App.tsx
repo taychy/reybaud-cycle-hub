@@ -159,6 +159,7 @@ const BontRedirect = () => {
 const queryClient = new QueryClient();
 // Never expose the inactive catalog snapshot or draft intake in a production build.
 const SanLuis2027Page = lazy(() => import("./pages/SanLuis2027"));
+const MundialUciPage = lazy(() => import("./pages/MundialUci"));
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -226,6 +227,7 @@ const App = () => (
           <Route path="/coach/chequeo-alumnos" element={<ProtectedRoute allowedRoles={["coach"]} loginPath="/admin/login"><CoachChequeoAlumnos /></ProtectedRoute>} />
           <Route path="/admin/chequeo-alumnos" element={<ProtectedRoute allowedRoles={["admin"]} loginPath="/admin/login"><CoachChequeoAlumnos adminMode /></ProtectedRoute>} />
           <Route path="/eventos" element={<Eventos />} />
+          <Route path="/mundial-uci" element={<Suspense fallback={<div role="status" className="p-8">Cargando…</div>}><MundialUciPage /></Suspense>} />
           <Route path="/san-luis-2027" element={<Suspense fallback={<div role="status" className="p-8">Cargando San Luis…</div>}><SanLuis2027Page /></Suspense>} />
           {/* Landing pública email-only del Record (uso vía QR). Auto-detecta el evento record_hora activo. */}
           <Route path="/eventos/record-de-la-hora" element={<RecordDelAhora />} />

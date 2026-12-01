@@ -517,6 +517,7 @@ export const EventosContent = () => {
         <p className="text-xs text-muted-foreground mt-0.5">Encontrá tu próxima experiencia</p>
       </div>
       <Button variant="outline" className="w-full min-h-12 whitespace-normal" onClick={() => navigate("/san-luis-2027")}>San Luis · Enero 2027 · Reservar mi lugar <ChevronRight className="h-4 w-4 shrink-0" /></Button>
+      <button type="button" onClick={() => navigate("/mundial-uci")} className="w-full text-left text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"><Trophy className="h-3.5 w-3.5 text-primary" />Mundial UCI Gran Fondo 2027 · Novedades <ChevronRight className="h-3 w-3" /></button>
 
       <div className="flex justify-between px-1 overflow-x-auto overflow-y-visible no-scrollbar py-1">
         {categories.map((c) => (

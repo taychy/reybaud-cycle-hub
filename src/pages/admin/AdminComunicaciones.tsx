@@ -1,15 +1,17 @@
 import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Megaphone, Mail, CalendarDays, History } from "lucide-react";
+import { MessageCircle, Megaphone, Mail, CalendarDays, History, Trophy } from "lucide-react";
 import WhatsAppConciliador from "./WhatsAppConciliador";
 import AdminBroadcasts from "./AdminBroadcasts";
 import MailingTemplatePreview from "@/components/admin/MailingTemplatePreview";
 import AdminEmailTemplates from "./AdminEmailTemplates";
 import ComunicacionesCalendario from "@/components/admin/ComunicacionesCalendario";
 import ComunicacionesHistorial from "@/components/admin/ComunicacionesHistorial";
+import MundialNewsAdmin from "@/components/admin/MundialNewsAdmin";
+import { useAdminRole } from "@/hooks/useAdminRole";
 
-const VALID = ["calendario", "historial", "plantillas", "plantillas-mailing", "email-masivo", "whatsapp"] as const;
+const VALID = ["calendario", "historial", "plantillas", "plantillas-mailing", "email-masivo", "whatsapp", "mundial"] as const;
 type Tab = (typeof VALID)[number];
 
 /**
@@ -19,6 +21,7 @@ type Tab = (typeof VALID)[number];
  */
 const AdminComunicaciones = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { isAdmin } = useAdminRole();
   const raw = searchParams.get("tab") as Tab | null;
   const tab: Tab = raw && VALID.includes(raw) ? raw : "calendario";
 
@@ -64,6 +67,7 @@ const AdminComunicaciones = () => {
           <TabsTrigger value="historial" className="gap-1.5"><History className="w-4 h-4" />Historial</TabsTrigger>
           <TabsTrigger value="plantillas" className="gap-1.5"><Mail className="w-4 h-4" />Plantillas automáticas</TabsTrigger>
           <TabsTrigger value="plantillas-mailing" className="gap-1.5"><Mail className="w-4 h-4" />Plantillas de mailing</TabsTrigger>
+          {isAdmin && <TabsTrigger value="mundial" className="gap-1.5"><Trophy className="w-4 h-4" />Mundial UCI</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="calendario" className="mt-0">
@@ -80,6 +84,9 @@ const AdminComunicaciones = () => {
         </TabsContent>
         <TabsContent value="email-masivo" className="mt-0">
           <AdminBroadcasts embedded />
+        </TabsContent>
+        <TabsContent value="mundial" className="mt-0">
+          {isAdmin ? <MundialNewsAdmin /> : <p className="text-sm text-muted-foreground">Solo administradores.</p>}
         </TabsContent>
         <TabsContent value="whatsapp" className="mt-0">
           <WhatsAppConciliador embedded />
