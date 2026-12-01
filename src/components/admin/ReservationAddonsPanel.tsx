@@ -11,6 +11,7 @@ import { Loader2, Plus, Trash2, ShoppingBag, BedDouble } from "lucide-react";
 import { formatPrice } from "@/lib/currency";
 import { isNocheExtra, unidadesPorTiming, nocheTimingShortLabel, NOCHE_TIMING_OPTIONS, type NocheTiming } from "@/lib/nocheExtra";
 import ExtraNightEditDialog from "@/components/admin/ExtraNightEditDialog";
+import TripCampPrepAdminSummary from "@/components/admin/TripCampPrepAdminSummary";
 
 
 // Jornada 5-9/11: los tres extras permanecen inactivos para venta pública.
@@ -218,6 +219,7 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
 
   return (
     <div className="space-y-3">
+      <TripCampPrepAdminSummary reservationId={reservationId} />
       <div className="flex items-center gap-2">
         <ShoppingBag className="w-4 h-4 text-violet-400" />
         <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex-1">Extras contratados</h4>

@@ -1,0 +1,77 @@
+// Prueba descartable (PGlite en memoria) de sql/pending/trip_camp_prep.sql. Solo fixtures; sin datos reales.
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "fs";
+const db = new PGlite();
+const q = async (s) => (await db.exec(s)).at(-1)?.rows ?? [];
+const U1='00000000-0000-0000-0000-0000000000a1',U2='00000000-0000-0000-0000-0000000000a2',ADM='00000000-0000-0000-0000-0000000000ad';
+const A1='00000000-0000-0000-0000-00000000000a',A2='00000000-0000-0000-0000-00000000000b';
+const FULL='40000000-0000-0000-0000-000000000001',MINI='40000000-0000-0000-0000-000000000002';
+const PF='50000000-0000-0000-0000-000000000001',PPC='50000000-0000-0000-0000-000000000002',PM='50000000-0000-0000-0000-000000000003';
+const R1='60000000-0000-0000-0000-000000000001',R2='60000000-0000-0000-0000-000000000002',RC='60000000-0000-0000-0000-000000000003',RM='60000000-0000-0000-0000-000000000004',RN='60000000-0000-0000-0000-000000000005';
+const XP='70000000-0000-0000-0000-000000000001',XQ='70000000-0000-0000-0000-000000000002',XM='70000000-0000-0000-0000-000000000003',XS='70000000-0000-0000-0000-000000000004';
+await db.exec(`create role anon; create role authenticated; create role service_role;
+create schema auth; create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('t.uid',true),'')::uuid $$;
+grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
+create type app_role as enum('admin','alumno'); create table user_roles(user_id uuid, role app_role);
+create function has_role(u uuid, r app_role) returns bool language sql security definer as $$ select exists(select 1 from user_roles where user_id=u and role=r) $$;
+create function is_super_admin(u uuid) returns bool language sql as $$ select false $$;
+create table alumnos(id uuid primary key, user_id uuid);
+create function current_alumno_id() returns uuid language sql security definer as $$ select id from alumnos where user_id=auth.uid() $$;
+create table events(id uuid primary key, metadata jsonb default '{}');
+create table event_packages(id uuid primary key, event_id uuid, incluye_gastronomia boolean default false);
+create table event_reservations(id uuid primary key, event_id uuid, package_id uuid, alumno_id uuid, created_by text, cancelled_at timestamptz, reservation_status text default 'pendiente_pago', amount_total numeric default 100);
+create table trip_assisted_reservations(reservation_id uuid primary key);
+create table event_addons(id uuid primary key, event_id uuid, nombre text, descripcion text, categoria text default 'general', tipo text default 'opcional', precio numeric default 0, currency text default 'ARS', aplica_a_paquetes uuid[] default '{}', max_por_participante int default 1, stock_total int, activo boolean default false, sort_order int default 0);
+create table reservation_addons(id uuid primary key default gen_random_uuid(), reservation_id uuid, addon_id uuid, cantidad int, precio_unitario numeric);
+create table reservation_checklist_data(id uuid primary key default gen_random_uuid(), reservation_id uuid, alumno_id uuid, step_key text, data jsonb, completed boolean default false, unique(reservation_id,step_key));
+grant usage on schema public to authenticated, anon; grant select, insert, update, delete on reservation_checklist_data, reservation_addons, event_addons to authenticated;`);
+await db.exec(readFileSync("sql/pending/trip_camp_prep.sql","utf8"));
+await db.exec(readFileSync("sql/pending/trip_camp_prep.sql","utf8")); // idempotente
+await db.exec(`insert into alumnos values ('${A1}','${U1}'),('${A2}','${U2}'); insert into user_roles values ('${ADM}','admin');
+insert into events values ('${FULL}','{"camp_prep":{"extra_night_interest":"2027-01-17"}}'),('${MINI}','{}');
+insert into event_packages values ('${PF}','${FULL}',false),('${PPC}','${FULL}',true),('${PM}','${MINI}',false);
+insert into event_reservations(id,event_id,package_id,alumno_id,created_by,cancelled_at,reservation_status) values
+('${R1}','${FULL}','${PF}','${A1}','public_assisted',null,'pendiente_pago'),('${R2}','${FULL}','${PPC}','${A2}','public_assisted',null,'pendiente_pago'),
+('${RC}','${FULL}','${PF}','${A1}','public_assisted',now(),'cancelada'),('${RM}','${MINI}','${PM}','${A1}','public_assisted',null,'pendiente_pago'),
+('${RN}','${FULL}','${PF}',null,'public_assisted',null,'pendiente_pago');
+insert into trip_assisted_reservations values ('${R1}'),('${R2}'),('${RC}'),('${RM}'),('${RN}');
+insert into event_addons(id,event_id,nombre,categoria,precio,activo,stock_total) values
+('${XP}','${FULL}','Transfer bici','transporte',0,false,null),('${XM}','${FULL}','Cena extra','gastronomia',35000,false,null),('${XS}','${FULL}','Masaje','servicio',20000,false,1);
+update event_addons set activo=true where id in ('${XM}','${XS}');`);
+const ok=(c,m)=>{ if(!c){console.error("FAIL",m);process.exit(1);} console.log("ok",m); };
+const fails=async(s,re)=>{ try{ await q(s); return false; }catch(e){ if(re&&!re.test(e.message)) console.error("  error:",e.message); return re? re.test(e.message): true; } };
+const as=async(uid)=>db.exec(`reset role; set t.uid='${uid}'; set role authenticated;`);
+let denied=false; try{ await q(`update event_addons set activo=true where id='${XP}'`);}catch{denied=true;} ok(denied,"activar extra sin precio rechazado");
+await as(U1);
+let g=(await q(`select get_my_trip_camp_prep('${R1}') j`))[0].j;
+ok(g.editable && g.extra_night_date==='2027-01-17',"Full: titular edita y ve interés noche 17");
+ok(g.extras.find(x=>x.id===XP).state==='a_cotizar' && g.extras.find(x=>x.id===XP).precio===null,"extra sin precio = A cotizar, sin importe");
+await q(`select save_my_trip_camp_prep('${R1}','{"jersey":"M","peloton":"G3","emergencia_telefono":"11","noche_extra_interes":true}')`);
+ok(await fails(`select save_my_trip_camp_prep('${R1}','{"peloton":"G9"}')`,/Pelotón/),"pelotón inválido rechazado");
+ok(await fails(`select save_my_trip_camp_prep('${R1}','{"amount_total":1}')`,/no permitido/),"campos fuera de lista rechazados");
+ok(await fails(`select save_my_trip_camp_prep('${RM}','{"noche_extra_interes":true}')`,/Noche extra/),"Mini: sin noche extra");
+ok(await fails(`select get_my_trip_camp_prep('${R2}')`,/autorizado/),"aislamiento: no lee la reserva de otra persona");
+ok(await fails(`select save_my_trip_camp_prep('${R2}','{}')`,/autorizado/),"aislamiento: no escribe la reserva de otra persona");
+ok(await fails(`select save_my_trip_camp_prep('${RN}','{}')`,/autorizado/),"invitado sin cuenta vinculada: sin escritura");
+ok(await fails(`select save_my_trip_camp_prep('${RC}','{}')`,/cancelada/),"reserva cancelada: sin cambios");
+ok(await fails(`select set_my_trip_camp_extra('${R1}','${XM}',1,1)`,/precio cambió/),"precio manipulado rechazado");
+await q(`select set_my_trip_camp_extra('${R1}','${XM}',1,35000)`);
+await q(`select set_my_trip_camp_extra('${R1}','${XP}',1,null)`);
+g=(await q(`select get_my_trip_camp_prep('${R1}') j`))[0].j;
+ok(g.requests[XM].kind==='priced' && Number(g.requests[XM].precio)===35000 && g.requests[XP].kind==='interest',"snapshot de precio + interés sin cargo");
+ok(await fails(`select set_my_trip_camp_extra('${R1}','${XM}',2,35000)`,/máximo/),"cantidad sobre máximo rechazada");
+await q(`select set_my_trip_camp_extra('${R1}','${XS}',1,20000)`);
+ok(await fails(`select set_my_trip_camp_extra('${RM}','${XM}',1,35000)`,/no disponible/),"extra de otro evento rechazado (Full/Mini)");
+ok(await fails(`insert into reservation_checklist_data(reservation_id,alumno_id,step_key,data) values ('${R1}','${A1}','camp_prep','{}') on conflict (reservation_id,step_key) do update set data='{"x":1}'`,/circuito/),"escritura directa del checklist bloqueada");
+ok(await fails(`insert into reservation_addons(reservation_id,addon_id,cantidad,precio_unitario) values ('${R1}','${XM}',1,0)`,/administración/),"insert directo de extra con precio del cliente bloqueado");
+ok((await q(`select count(*)::int c from reservation_addons`))[0].c===0,"sin escrituras en reservation_addons");
+await as(U2);
+ok(await fails(`select set_my_trip_camp_extra('${R2}','${XM}',1,35000)`,/incluido/),"paquete con PC: comida ya incluida");
+ok(await fails(`select set_my_trip_camp_extra('${R2}','${XS}',1,20000)`,/cupo/),"stock compartido agotado");
+await db.exec(`set role anon;`); ok(await fails(`select get_my_trip_camp_prep('${R1}')`),"anónimo bloqueado");
+await as(ADM);
+g=(await q(`select get_my_trip_camp_prep('${R1}') j`))[0].j; ok(g.prep.peloton==='G3' && g.editable===false,"admin lee sin editar como titular");
+ok(await fails(`select save_my_trip_camp_prep('${R1}','{}')`,/autorizado/),"admin no escribe en nombre del titular por RPC");
+await db.exec(`reset role;`);
+ok((await q(`select sum(amount_total)::int t from event_reservations`))[0].t===500,"montos de reservas intactos");
+console.log("ALL OK");

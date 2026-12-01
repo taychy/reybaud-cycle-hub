@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import TripAssistedReceipt from '@/components/event/TripAssistedReceipt';
+import TripCampPrep from './TripCampPrep';
 import { assistedReceiptSchema, assistedRpc, type AssistedReceipt } from '@/lib/tripAssistedSale';
 
 /** Uses the existing assisted receipt; the server returns only this owner's reservation. */
@@ -20,5 +21,5 @@ export default function StudentTripAssistedReceipt({ reservationId }: { reservat
   }, [reservationId, revision]);
   if (error) return <div className="space-y-3"><p role="alert" className="text-destructive">{error}</p><Button variant="outline" onClick={refresh}>Reintentar</Button></div>;
   if (!receipt) return <p role="status">Consultando tu reserva…</p>;
-  return <TripAssistedReceipt receipt={receipt} onRefresh={refresh} />;
+  return <div className="space-y-5"><TripAssistedReceipt receipt={receipt} onRefresh={refresh} /><TripCampPrep reservationId={reservationId} /></div>;
 }

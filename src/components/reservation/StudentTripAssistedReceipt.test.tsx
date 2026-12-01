@@ -2,7 +2,8 @@ import { render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StudentTripAssistedReceipt from './StudentTripAssistedReceipt';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), receipt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), receipt: vi.fn(), prep: vi.fn() }));
+vi.mock('./TripCampPrep', () => ({ default: (props: unknown) => { mocks.prep(props); return null; } }));
 vi.mock('@/lib/tripAssistedSale', async original => ({ ...await original<typeof import('@/lib/tripAssistedSale')>(), assistedRpc: mocks.rpc }));
 vi.mock('@/components/event/TripAssistedReceipt', () => ({ default: (props: unknown) => { mocks.receipt(props); return null; } }));
 const response = {
@@ -19,6 +20,7 @@ describe('lectura privada reutilizada de reserva asistida', () => {
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('get_my_trip_assisted_reservation', { p_reservation_id: response.reservations[0].id });
     expect(mocks.receipt.mock.calls[0][0].receipt.reservations[0].balance).toBe(1950000);
     expect(mocks.receipt.mock.calls[0][0].receipt.transfer).toBeNull();
+    expect(mocks.prep).toHaveBeenLastCalledWith({ reservationId: response.reservations[0].id });
   });
   it('no muestra una respuesta de la reserva anterior después de cambiar de identidad/reserva', async () => {
     let finish: (value: unknown) => void = () => {};

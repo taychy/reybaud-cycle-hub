@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Plus, Trash2, Package } from "lucide-react";
 import { formatPrice } from "@/lib/currency";
+import { addonActivationError } from "@/lib/eventAddonDraft";
 
 interface Addon {
   id: string;
@@ -58,6 +59,7 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(emptyDraft(eventCurrency));
+  const [editing, setEditing] = useState<{ id: string; nombre: string; descripcion: string; precio: string; max: string; stock: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -105,12 +107,29 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
       max_por_participante: draft.max_por_participante ? parseInt(draft.max_por_participante) : 1,
       stock_total: draft.stock_total ? parseInt(draft.stock_total) : null,
       sort_order: items.length,
-      activo: true,
+      // Always created inactive: activation is a separate, confirmed step with a positive sale price.
+      activo: false,
     });
     setSaving(false);
     if (error) { toast.error("Error: " + error.message); return; }
-    toast.success("Extra agregado");
+    toast.success("Extra creado como inactivo");
     setDraft(emptyDraft(eventCurrency));
+    load();
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const precio = parseFloat(editing.precio || "0");
+    if (!editing.nombre.trim() || isNaN(precio) || precio < 0) { toast.error("Revisá nombre y precio"); return; }
+    const current = items.find((x) => x.id === editing.id);
+    if (current?.activo && current.tipo === "opcional" && precio <= 0) { toast.error("Un extra activo necesita precio de venta mayor a cero. Desactivalo primero."); return; }
+    const patch = {
+      nombre: editing.nombre.trim(), descripcion: editing.descripcion.trim() || null, precio,
+      max_por_participante: editing.max ? parseInt(editing.max) : 1, stock_total: editing.stock ? parseInt(editing.stock) : null,
+    };
+    const { error } = await supabase.from("event_addons" as any).update(patch).eq("id", editing.id);
+    if (error) { toast.error("Error: " + error.message); return; }
+    setEditing(null);
     load();
   };
 
@@ -138,6 +157,11 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
   };
 
   const toggleActive = async (a: Addon) => {
+    if (!a.activo) {
+      const reason = addonActivationError(a);
+      if (reason) { toast.error(reason); return; }
+      if (!confirm(`¿Activar "${a.nombre}" a ${formatPrice(a.precio, a.currency as any)} por unidad? Quedará visible con ese precio de venta.`)) return;
+    }
     const { error } = await supabase.from("event_addons" as any)
       .update({ activo: !a.activo }).eq("id", a.id);
     if (error) { toast.error("Error: " + error.message); return; }
@@ -160,7 +184,7 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
       </div>
       <p className="text-xs text-muted-foreground">
         Adicionales contratables por participante (habitación individual, alquiler de bicicleta, etc.).
-        El total de la reserva se recalcula automáticamente.
+        Se crean inactivos; activalos solo con un precio de venta aprobado. Sin precio, el participante lo ve "A cotizar" y puede marcar interés sin cargo.
       </p>
 
       {loading ? (
@@ -176,7 +200,8 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
                   <span className="text-sm font-medium">{a.nombre}</span>
                   <Badge variant="outline" className="text-[10px] h-5">{a.tipo}</Badge>
                   <Badge variant="outline" className="text-[10px] h-5 capitalize">{a.categoria || "general"}</Badge>
-                  <span className="text-xs text-muted-foreground">{formatPrice(a.precio, a.currency as any)}</span>
+                  <span className="text-xs text-muted-foreground">{a.precio > 0 ? formatPrice(a.precio, a.currency as any) : "Precio pendiente"}</span>
+                  {!a.activo && <Badge variant="outline" className="text-[10px] h-5">Inactivo</Badge>}
                   {a.stock_total != null && <span className="text-[10px] text-muted-foreground">stock: {a.stock_total}</span>}
                   {a.max_por_participante && a.max_por_participante > 1 && (
                     <span className="text-[10px] text-muted-foreground">máx/persona: {a.max_por_participante}</span>
@@ -187,6 +212,18 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
                     <summary className="cursor-pointer">Descripción y condiciones</summary>
                     <p className="mt-2 whitespace-pre-line break-words">{a.descripcion}</p>
                   </details>
+                )}
+                {editing?.id === a.id ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Input aria-label="Nombre" className="col-span-2 h-8" value={editing.nombre} onChange={(e) => setEditing({ ...editing, nombre: e.target.value })} />
+                    <Textarea aria-label="Descripción" className="col-span-2" rows={2} value={editing.descripcion} onChange={(e) => setEditing({ ...editing, descripcion: e.target.value })} />
+                    <Input aria-label="Precio de venta al participante" type="number" className="h-8" value={editing.precio} onChange={(e) => setEditing({ ...editing, precio: e.target.value })} placeholder="Precio de venta" />
+                    <Input aria-label="Máximo por persona" type="number" className="h-8" value={editing.max} onChange={(e) => setEditing({ ...editing, max: e.target.value })} />
+                    <Input aria-label="Stock total" type="number" className="h-8" value={editing.stock} onChange={(e) => setEditing({ ...editing, stock: e.target.value })} placeholder="Sin límite" />
+                    <div className="flex gap-1"><Button size="sm" onClick={saveEdit}>Guardar</Button><Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancelar</Button></div>
+                  </div>
+                ) : (
+                  <Button size="sm" variant="ghost" className="h-6 px-1 text-[11px]" onClick={() => setEditing({ id: a.id, nombre: a.nombre, descripcion: a.descripcion ?? "", precio: a.precio ? String(a.precio) : "", max: String(a.max_por_participante ?? 1), stock: a.stock_total != null ? String(a.stock_total) : "" })}>Editar</Button>
                 )}
                 <div className="mt-2 space-y-1.5">
                   <div className="flex items-center gap-2">
@@ -245,8 +282,9 @@ export const EventAddonsEditor = ({ eventId, eventCurrency }: Props) => {
             <Textarea rows={2} value={draft.descripcion} onChange={(e) => setDraft({ ...draft, descripcion: e.target.value })} />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Precio</Label>
-            <Input type="number" value={draft.precio} onChange={(e) => setDraft({ ...draft, precio: e.target.value })} />
+            <Label className="text-xs">Precio de venta al participante</Label>
+            <Input type="number" value={draft.precio} onChange={(e) => setDraft({ ...draft, precio: e.target.value })} placeholder="Vacío = pendiente" />
+            <p className="text-[10px] text-muted-foreground">No cargues acá el costo del proveedor.</p>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Moneda</Label>
