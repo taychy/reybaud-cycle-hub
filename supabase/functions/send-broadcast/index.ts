@@ -8,6 +8,7 @@ const decorateRsvpRecipients = async (a: any, rows: any[], f: any, t = false) =>
   decorateDatePollRecipients(a, await decorateRsvpOnly(a, rows, f, t), f, t);
 const markRsvpSent = async (a: any, r: any, f: any, t = false) => { await markRsvpOnly(a, r, f, t); await markDatePollSent(a, r, f, t); };
 
+import { keepAllowedEstados, missingEstadoError, recheckStudentRecipient } from "./segment-eligibility.ts";
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/brevo";
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY");
@@ -244,7 +245,7 @@ async function loadRecipients(supabase: any, filters: SegmentFilters) {
       .select("id, nombre, apellido, email, estado, sede_id, grupo")
       .in("id", filters.alumno_ids!);
     if (error) throw error;
-    rows.push(...(data || []).map((a: any) => ({
+    rows.push(...keepAllowedEstados(data || [], filters).map((a: any) => ({
       ...a,
       contact_type: "alumno",
       display_name: `${a.nombre ?? ""} ${a.apellido ?? ""}`.trim(),
@@ -472,6 +473,13 @@ Deno.serve(async (req) => {
       replyTo = replyTo || cfg?.reply_to || undefined;
     }
 
+    const estadoErr = body.mode === "test" ? null : missingEstadoError(filters);
+    if (estadoErr) {
+      return new Response(JSON.stringify({ error: estadoErr }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const excludedSet = new Set((body.excluded_emails || []).map((e) => e.toLowerCase()));
 
     if (body.mode === "preview_count") {
@@ -588,6 +596,12 @@ Deno.serve(async (req) => {
         for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
           const batch = recipients.slice(i, i + BATCH_SIZE);
           await Promise.all(batch.map(async (r: any) => {
+            const skip = await recheckStudentRecipient(admin, filters, r.contact_type === "alumno" ? r.id : null, r.email);
+            if (skip) {
+              await admin.from("broadcast_recipients").update({ status: "suppressed", error_message: skip })
+                .eq("broadcast_id", bc.id).eq("email", r.email);
+              return;
+            }
             const unsubUrl = await issueUnsubscribeUrl(admin, r.email);
             if (!unsubUrl) {
               failed++;
@@ -712,6 +726,11 @@ Deno.serve(async (req) => {
         for (let i = 0; i < rows.length; i += BATCH_SIZE) {
           const batch = rows.slice(i, i + BATCH_SIZE);
           await Promise.all(batch.map(async (r: any) => {
+            const skip = await recheckStudentRecipient(admin, (bc.segment_filters as any) || {}, r.alumno_id, r.email);
+            if (skip) {
+              await admin.from("broadcast_recipients").update({ status: "suppressed", error_message: skip }).eq("id", r.id);
+              return;
+            }
             const recipient = { email: r.email, display_name: r.name, nombre: r.name };
             const retryUnsubUrl = await issueUnsubscribeUrl(admin, r.email);
             if (!retryUnsubUrl) {

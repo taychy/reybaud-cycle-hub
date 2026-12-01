@@ -265,7 +265,10 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
   }, []);
 
 
+  const missingEstado = composer.audience.includes("students") && composer.estados.length === 0;
+
   const previewSegment = async () => {
+    if (missingEstado) return;
     setPreviewCount(null);
     setPreviewSample([]);
     setFullRecipients([]);
@@ -950,11 +953,16 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
             </div>
 
             <div className="flex items-center gap-3 pt-2 flex-wrap">
-              <Button variant="secondary" onClick={previewSegment} disabled={loadingPreview}>
+              <Button variant="secondary" onClick={previewSegment} disabled={loadingPreview || missingEstado}>
                 {loadingPreview ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Eye className="w-4 h-4 mr-1" />}
                 Calcular destinatarios
               </Button>
-              {previewCount !== null && (
+              {missingEstado && (
+                <p role="alert" className="text-sm text-amber-500 flex items-center gap-1">
+                  <AlertTriangle className="w-4 h-4" /> Elegí al menos un estado
+                </p>
+              )}
+              {previewCount !== null && !missingEstado && (
                 <>
                   <div className="text-sm">
                     Se enviará a <b>{previewCount}</b> destinatario{previewCount === 1 ? "" : "s"}.
@@ -988,7 +996,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
                 <Button
                   variant="gold"
                   onClick={() => setShowConfirmSend(true)}
-                  disabled={sending || previewCount === null || previewCount === 0 || !composer.subject || !composer.content_html}
+                  disabled={sending || missingEstado || previewCount === null || previewCount === 0 || !composer.subject || !composer.content_html}
                 >
                   <Send className="w-4 h-4 mr-1" />Enviar ahora
                 </Button>
