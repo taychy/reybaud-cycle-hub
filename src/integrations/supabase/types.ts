@@ -10605,6 +10605,64 @@ export type Database = {
           },
         ]
       }
+      mundial_news: {
+        Row: {
+          body: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          featured: boolean
+          id: string
+          image_credit: string | null
+          image_url: string | null
+          published_on: string
+          source_name: string | null
+          source_url: string | null
+          status: string
+          summary: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          featured?: boolean
+          id?: string
+          image_credit?: string | null
+          image_url?: string | null
+          published_on: string
+          source_name?: string | null
+          source_url?: string | null
+          status?: string
+          summary: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          featured?: boolean
+          id?: string
+          image_credit?: string | null
+          image_url?: string | null
+          published_on?: string
+          source_name?: string | null
+          source_url?: string | null
+          status?: string
+          summary?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notas_credito: {
         Row: {
           alumno_id: string | null
