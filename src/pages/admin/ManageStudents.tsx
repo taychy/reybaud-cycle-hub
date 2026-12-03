@@ -58,6 +58,7 @@ import { hasSubscriptionConflict } from "@/lib/subscriptionConflicts";
 import { RegisterPaymentModal } from "@/components/admin/RegisterPaymentModal";
 import { checkDocumento, formatDocumento, normalizeTipoDocumento, TIPO_DOCUMENTO_LABEL, type TipoDocumento } from "@/lib/documentoAlumno";
 import { ManageSubscriptionModal } from "@/components/admin/ManageSubscriptionModal";
+import StudentPortalAccessReviews from "@/components/admin/StudentPortalAccessReviews";
 
 type Alumno = Tables<"alumnos">;
 type Plan = Tables<"planes">;
@@ -137,7 +138,7 @@ const ManageStudents = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const studentsTab = tabParam === "cambios-plan" || tabParam === "importar" ? tabParam : "lista";
+  const studentsTab = tabParam === "cambios-plan" || tabParam === "importar" || tabParam === "revision-acceso" ? tabParam : "lista";
   const [cambiosPlanPendientes, setCambiosPlanPendientes] = useState(0);
   const handleStudentsTabChange = (value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -1259,9 +1260,10 @@ const ManageStudents = () => {
       </div>
 
       <Tabs value={studentsTab} onValueChange={handleStudentsTabChange} className="w-full">
-        <TabsList className="bg-secondary">
+        <TabsList className="bg-secondary flex-wrap h-auto">
           <TabsTrigger value="lista" className="gap-1.5"><Users className="w-4 h-4" />Lista</TabsTrigger>
           <TabsTrigger value="importar" className="gap-1.5"><Upload className="w-4 h-4" />Importar</TabsTrigger>
+          <TabsTrigger value="revision-acceso" className="gap-1.5"><Ban className="w-4 h-4" />Revisión de acceso</TabsTrigger>
           <TabsTrigger value="cambios-plan" className="gap-1.5">
             <ArrowRightLeft className="w-4 h-4" />Cambios de plan
             {cambiosPlanPendientes > 0 && (
@@ -1272,6 +1274,7 @@ const ManageStudents = () => {
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent value="revision-acceso" className="mt-4"><StudentPortalAccessReviews /></TabsContent>
         <TabsContent value="lista" className="space-y-5 mt-4">
           {/* Search + Add */}
           <div className="flex items-center gap-3 flex-wrap">

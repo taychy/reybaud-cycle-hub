@@ -1,3 +1,10 @@
+## Revisión individual de acceso · 55 casos (03/12/2026)
+- [x] Auditar mecanismos, identidad canónica y roles: 55 perfiles existentes, uno staff; sin usar estado bloqueado ni tocar obligaciones.
+- [x] Migración0146 aplicada: 55 marcas y auditorías,54 políticas USING/27WITH CHECK, control previo Data API y RPC de entrenamiento; aliases canónicos y roles legítimos conservados.
+- [x] Pantalla privada y Admin→Alumnos→Revisión de acceso: revisión de suscripción/cuenta corriente, motivo y doble confirmación, snapshot y liberación individual auditada.
+- [x] 50 verificacionesSQL descartables y10Vitest; build OK; admin real carga55 y revisión sin liberar, propio no bloqueado y Colonia/San Luis públicos. Huellas251alumnos/1511suscripciones/209ajustes/27imputaciones idénticas.
+- [ ] Publicar solo los cambios autorizados y verificar bloqueo con sesión real de alumno: web no publicada; no se pudo autorizar sesión ajena. Pantalla bloqueada y liberación probadas con simulación/fixtures, nunca liberados casos reales. No afirmar cierre productivo integral; Edge Functions/storage no están cubiertos por el control Data API.
+
 ## Rodada Colonia · Solicitud sin checkout (30/11/2026)
 - [x] Landing privada exclusiva Colonia: copy aprobado, tres precios servidor, servicios/beneficio/logística/galería y formulario intacto;27 pruebas y navegador390/1280 con fotos cargadas y envío cerrado, sin escrituras.
 - [x] Pelotón obligatorio en formulario y lectura admin, comentario libre preservado; textos según seña requerida y enlace individual al evento, sin activar ni publicar.

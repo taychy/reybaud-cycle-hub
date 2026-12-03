@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { ShieldX, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import StudentPortalSuspended from "@/components/StudentPortalSuspended";
 
 type AllowedRole = "admin" | "coach" | "alumno" | "deposito";
 
@@ -23,17 +24,30 @@ const ProtectedRoute = ({
   loginPath = "/",
 }: ProtectedRouteProps) => {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<"loading" | "allowed" | "denied" | "unauthenticated">("loading");
+  const location = useLocation();
+  const [status, setStatus] = useState<"loading" | "allowed" | "denied" | "unauthenticated" | "suspended">("loading");
   const [userRoles, setUserRoles] = useState<string[]>([]);
+  const [validatedPath, setValidatedPath] = useState<string | null>(null);
   const rolesKey = useMemo(() => allowedRoles.slice().sort().join("|"), [allowedRoles]);
 
   useEffect(() => {
     let cancelled = false;
     let checkedUserId: string | null = null;
+    let requestNumber = 0;
 
-    const checkRoles = async (userId: string) => {
-      if (checkedUserId === userId) return;
+    const checkRoles = async (userId: string, force = false) => {
+      if (checkedUserId === userId && !force) return;
+      if (checkedUserId !== userId) setStatus("loading");
       checkedUserId = userId;
+      const request = ++requestNumber;
+      if (allowedRoles.includes("alumno")) {
+        const { data: blocked, error } = await supabase.rpc("student_portal_is_blocked");
+        if (cancelled || request !== requestNumber) return;
+        if (error || blocked === true) {
+          setStatus(blocked === true ? "suspended" : "denied");
+          return;
+        }
+      }
       const foundRoles: string[] = [];
       for (const role of (["admin", "coach", "deposito"] as const)) {
         const { data } = await supabase.rpc("has_role", {
@@ -43,17 +57,14 @@ const ProtectedRoute = ({
         if (data) foundRoles.push(role);
       }
 
-      const { data: alumnoData } = await supabase
-        .from("alumnos")
-        .select("id")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (alumnoData) foundRoles.push("alumno");
+      const { data: alumnoId } = await supabase.rpc("current_alumno_id");
+      if (alumnoId) foundRoles.push("alumno");
 
-      if (cancelled) return;
+      if (cancelled || request !== requestNumber) return;
       setUserRoles(foundRoles);
 
       const hasAccess = allowedRoles.some((r) => foundRoles.includes(r));
+      setValidatedPath(location.pathname);
       setStatus(hasAccess ? "allowed" : "denied");
     };
 
@@ -61,11 +72,12 @@ const ProtectedRoute = ({
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (cancelled) return;
       if (!session) {
+        requestNumber++;
         checkedUserId = null;
         setStatus("unauthenticated");
       } else {
         window.setTimeout(() => {
-          if (!cancelled) void checkRoles(session.user.id);
+          if (!cancelled) void checkRoles(session.user.id, true);
         }, 0);
       }
     });
@@ -80,11 +92,23 @@ const ProtectedRoute = ({
       }
     });
 
+    const refreshAccess = () => {
+      if (document.visibilityState === "hidden") return;
+      void supabase.auth.getSession().then(({ data: { session } }) => {
+        if (!cancelled && session) void checkRoles(session.user.id, true);
+      });
+    };
+    const interval = window.setInterval(refreshAccess, 30_000);
+    window.addEventListener("focus", refreshAccess);
+    document.addEventListener("visibilitychange", refreshAccess);
     return () => {
       cancelled = true;
       subscription.unsubscribe();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshAccess);
+      document.removeEventListener("visibilitychange", refreshAccess);
     };
-  }, [rolesKey, loginPath]);
+  }, [rolesKey, loginPath, location.pathname]);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -98,13 +122,15 @@ const ProtectedRoute = ({
   }, [status, loginPath, navigate]);
 
 
-  if (status === "loading" || status === "unauthenticated") {
+  if (status === "loading" || status === "unauthenticated" || (status === "allowed" && validatedPath !== location.pathname)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="animate-pulse text-muted-foreground text-sm">Cargando...</div>
       </div>
     );
   }
+
+  if (status === "suspended") return <StudentPortalSuspended />;
 
   if (status === "denied") {
     // Determine best portal for the user

@@ -836,6 +836,107 @@ export type Database = {
           },
         ]
       }
+      alumno_portal_access_audit: {
+        Row: {
+          action: string
+          actor: string | null
+          alumno_id: string
+          authority: string
+          id: string
+          note: string
+          occurred_at: string
+          review_snapshot: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          alumno_id: string
+          authority: string
+          id?: string
+          note: string
+          occurred_at?: string
+          review_snapshot?: Json | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          alumno_id?: string
+          authority?: string
+          id?: string
+          note?: string
+          occurred_at?: string
+          review_snapshot?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alumno_portal_access_audit_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "alumno_portal_access_reviews"
+            referencedColumns: ["alumno_id"]
+          },
+        ]
+      }
+      alumno_portal_access_reviews: {
+        Row: {
+          alumno_id: string
+          authority: string
+          blocked: boolean
+          created_at: string
+          reason: string
+          release_note: string | null
+          released_at: string | null
+          released_by: string | null
+          revision: string
+        }
+        ComputedFields: never
+        Insert: {
+          alumno_id: string
+          authority: string
+          blocked?: boolean
+          created_at?: string
+          reason: string
+          release_note?: string | null
+          released_at?: string | null
+          released_by?: string | null
+          revision?: string
+        }
+        Update: {
+          alumno_id?: string
+          authority?: string
+          blocked?: boolean
+          created_at?: string
+          reason?: string
+          release_note?: string | null
+          released_at?: string | null
+          released_by?: string | null
+          revision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alumno_portal_access_reviews_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: true
+            referencedRelation: "alumnos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alumno_portal_access_reviews_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: true
+            referencedRelation: "vw_backfill_identidad_sugerida"
+            referencedColumns: ["alumno_sugerido_id"]
+          },
+          {
+            foreignKeyName: "alumno_portal_access_reviews_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: true
+            referencedRelation: "vw_backfill_saldos_comparacion"
+            referencedColumns: ["alumno_id"]
+          },
+        ]
+      }
       alumno_sedes: {
         Row: {
           alumno_id: string
@@ -21036,6 +21137,10 @@ export type Database = {
         Returns: string
       }
       _liq_mes_ok: { Args: { p_mes: string }; Returns: boolean }
+      _portal_access_review_snapshot: {
+        Args: { p_alumno_id: string }
+        Returns: Json
+      }
       _programa_admin_ok: { Args: Record<PropertyKey, never>; Returns: boolean }
       _refund_estado: {
         Args: { p_actual: string; p_devuelto: number; p_sugerido: number }
@@ -21501,6 +21606,10 @@ export type Database = {
           token: string
         }[]
       }
+      admin_get_portal_access_review: {
+        Args: { p_alumno_id: string }
+        Returns: Json
+      }
       admin_get_trip_assisted_booking: {
         Args: { p_booking_id: string }
         Returns: Json
@@ -21521,6 +21630,10 @@ export type Database = {
           p_reservation_id: string
         }
         Returns: undefined
+      }
+      admin_list_portal_access_reviews: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       admin_prepare_shared_trip_rooms: {
         Args: { p_event_id: string }
@@ -21576,6 +21689,18 @@ export type Database = {
       admin_reissue_trip_participant_access: {
         Args: { p_hash: string; p_note: string; p_reservation_id: string }
         Returns: undefined
+      }
+      admin_release_portal_access: {
+        Args: {
+          p_alumno_id: string
+          p_confirm: boolean
+          p_ledger_reviewed: boolean
+          p_note: string
+          p_revision: string
+          p_snapshot_hash: string
+          p_subscription_reviewed: boolean
+        }
+        Returns: boolean
       }
       admin_renew_reservation_terms_link: {
         Args: { p_reservation_id: string }
@@ -22090,6 +22215,10 @@ export type Database = {
       check_programa_enrollment: {
         Args: { _alumno_id: string; _plan_id: string }
         Returns: Json
+      }
+      check_student_portal_request: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       claim_broadcast_recipient: {
         Args: { p_broadcast: string; p_email: string }
@@ -24655,6 +24784,14 @@ export type Database = {
       store_order_estados_comprometidos: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      student_portal_data_allowed: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      student_portal_is_blocked: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       submit_contact_event_request: {
         Args: {
