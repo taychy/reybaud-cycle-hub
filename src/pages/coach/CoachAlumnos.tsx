@@ -10,12 +10,16 @@ import type { Tables } from "@/integrations/supabase/types";
 
 type Alumno = Tables<"alumnos">;
 
+const groupKey = (group: string | null) => (group ?? "").trim().toLocaleLowerCase("es");
+const groupOrder = ["g1", "g2", "g3", "g4", "principiante", "aspirantes", "personalizado"];
+
 const CoachAlumnos = () => {
   const navigate = useNavigate();
   const [alumnos, setAlumnos] = useState<Alumno[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [coachGrupos, setCoachGrupos] = useState<string[]>([]);
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -45,9 +49,21 @@ const CoachAlumnos = () => {
     init();
   }, [navigate]);
 
-  const filtered = alumnos.filter(a =>
-    `${a.nombre} ${a.apellido || ""}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const groups = Array.from(new Map(coachGrupos.map(g => [groupKey(g), g.trim()])).entries())
+    .sort(([a], [b]) => {
+      const rank = (key: string) => {
+        const index = groupOrder.indexOf(key);
+        return index < 0 ? groupOrder.length : index;
+      };
+      return rank(a) - rank(b) || a.localeCompare(b, "es");
+    });
+  const query = search.trim().toLocaleLowerCase("es");
+  const filtered = alumnos.filter(a => {
+    const matchesGroup = selectedGroup === null || groupKey(a.grupo) === selectedGroup;
+    const matchesSearch = `${a.nombre} ${a.apellido || ""} ${a.email || ""}`
+      .toLocaleLowerCase("es").includes(query);
+    return matchesGroup && matchesSearch;
+  });
 
   return (
     <div className="min-h-screen bg-background p-4 max-w-lg mx-auto">
@@ -59,9 +75,21 @@ const CoachAlumnos = () => {
       </div>
 
       {coachGrupos.length > 0 && (
-        <div className="flex gap-2 mb-4 flex-wrap">
-          {coachGrupos.map(g => (
-            <Badge key={g} variant="secondary">{g}</Badge>
+        <div className="flex gap-2 mb-4 flex-wrap" role="group" aria-label="Filtrar por grupo">
+          <Button
+            size="sm"
+            variant={selectedGroup === null ? "default" : "secondary"}
+            aria-pressed={selectedGroup === null}
+            onClick={() => setSelectedGroup(null)}
+          >Todos</Button>
+          {groups.map(([key, label]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={selectedGroup === key ? "default" : "secondary"}
+              aria-pressed={selectedGroup === key}
+              onClick={() => setSelectedGroup(current => current === key ? null : key)}
+            >{label}</Button>
           ))}
         </div>
       )}
@@ -70,11 +98,18 @@ const CoachAlumnos = () => {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input
           placeholder="Buscar alumno..."
+          aria-label="Buscar alumno por nombre o email"
           value={search}
           onChange={e => setSearch(e.target.value)}
           className="pl-9"
         />
       </div>
+
+      {!loading && (
+        <p className="text-sm text-muted-foreground mb-2" role="status">
+          {filtered.length} alumno{filtered.length !== 1 ? "s" : ""}
+        </p>
+      )}
 
       {loading ? (
         <p className="text-center text-muted-foreground py-8">Cargando...</p>
@@ -85,15 +120,14 @@ const CoachAlumnos = () => {
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground mb-2">{filtered.length} alumno{filtered.length !== 1 ? "s" : ""}</p>
           {filtered.map(a => (
             <Card key={a.id}>
               <CardContent className="p-3 flex items-center justify-between">
-                <div>
+                <div className="min-w-0 flex-1 pr-3">
                   <p className="font-medium text-foreground">{a.nombre} {a.apellido || ""}</p>
-                  <p className="text-sm text-muted-foreground">{a.email}</p>
+                  <p className="text-sm text-muted-foreground break-words">{a.email}</p>
                 </div>
-                <Badge variant="outline">{a.grupo}</Badge>
+                <Badge variant="outline" className="shrink-0">{a.grupo}</Badge>
               </CardContent>
             </Card>
           ))}
