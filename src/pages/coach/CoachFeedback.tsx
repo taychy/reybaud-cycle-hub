@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { coachGroupOptions, filterCoachStudents } from "@/lib/coachStudentFilters";
 import { ArrowLeft, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import logo from "@/assets/logo.png";
@@ -27,6 +29,9 @@ const CoachFeedback = () => {
   const [alumnos, setAlumnos] = useState<Alumno[]>([]);
   const [coachesList, setCoachesList] = useState<{ id: string; nombre: string }[]>([]);
   const [selectedAlumno, setSelectedAlumno] = useState("");
+  const [coachGrupos, setCoachGrupos] = useState<string[]>([]);
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [coachSecundario, setCoachSecundario] = useState("");
   const [tipo, setTipo] = useState("general");
   const [comentario, setComentario] = useState("");
@@ -44,7 +49,8 @@ const CoachFeedback = () => {
       if (!coach) { navigate("/coach"); return; }
 
       setCoachId(coach.id);
-      const coachGrupos = (coach as any).grupos || [];
+      const coachGrupos = coach.grupos || [];
+      setCoachGrupos(coachGrupos);
 
       if (coachGrupos.length > 0) {
         const { data: studentData } = await supabase
@@ -69,8 +75,21 @@ const CoachFeedback = () => {
     init();
   }, [navigate]);
 
+  const groups = coachGroupOptions(coachGrupos);
+  const filtered = filterCoachStudents(alumnos, selectedGroup, search);
+  const visibleSelectedAlumno = filtered.some(a => a.id === selectedAlumno) ? selectedAlumno : "";
+
+  const updateFilters = (group: string | null, query: string) => {
+    setSelectedGroup(group);
+    setSearch(query);
+    // Never let a hidden option or the browser's first result become the recipient.
+    if (!filterCoachStudents(alumnos, group, query).some(a => a.id === selectedAlumno)) {
+      setSelectedAlumno("");
+    }
+  };
+
   const handleSubmit = async () => {
-    if (!selectedAlumno || !comentario.trim()) {
+    if (!visibleSelectedAlumno || !comentario.trim()) {
       toast({ title: "Completá los campos", description: "Seleccioná un alumno y escribí un comentario.", variant: "destructive" });
       return;
     }
@@ -132,19 +151,37 @@ const CoachFeedback = () => {
       <main className="max-w-lg mx-auto px-4 py-6 space-y-5">
         {/* Alumno selector */}
         <div className="space-y-2">
-          <label className="text-xs font-heading font-semibold uppercase tracking-wider text-muted-foreground">
+          <label htmlFor="feedback-alumno" className="text-xs font-heading font-semibold uppercase tracking-wider text-muted-foreground">
             Alumno
           </label>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar alumnos por grupo">
+            <Button size="sm" variant={selectedGroup === null ? "default" : "secondary"}
+              aria-pressed={selectedGroup === null} disabled={sending}
+              onClick={() => updateFilters(null, search)}>Todos</Button>
+            {groups.map(([key, label]) => (
+              <Button key={key} size="sm" variant={selectedGroup === key ? "default" : "secondary"}
+                aria-pressed={selectedGroup === key} disabled={sending}
+                onClick={() => updateFilters(selectedGroup === key ? null : key, search)}>{label}</Button>
+            ))}
+          </div>
+          <Input aria-label="Buscar alumno por nombre o email" placeholder="Buscar alumno..."
+            value={search} disabled={sending} onChange={e => updateFilters(selectedGroup, e.target.value)} />
+          <p className="text-sm text-muted-foreground" role="status">
+            {filtered.length} alumno{filtered.length !== 1 ? "s" : ""}
+          </p>
           <select
-            value={selectedAlumno}
+            id="feedback-alumno"
+            value={visibleSelectedAlumno}
             onChange={(e) => setSelectedAlumno(e.target.value)}
+            disabled={sending || filtered.length === 0}
             className="w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground"
           >
             <option value="">-- Seleccionar alumno --</option>
-            {alumnos.map(a => (
-              <option key={a.id} value={a.id}>{a.nombre} ({a.grupo})</option>
+            {filtered.map(a => (
+              <option key={a.id} value={a.id}>{a.nombre} {a.apellido || ""} ({a.grupo}) · {a.email}</option>
             ))}
           </select>
+          {filtered.length === 0 && <p className="text-sm text-muted-foreground">No se encontraron alumnos</p>}
         </div>
 
         {/* Coach secundario */}

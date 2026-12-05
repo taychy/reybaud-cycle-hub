@@ -1,3 +1,7 @@
+## Profesor · Filtros de alumnos y selector Feedback (05/12/2026)
+- [x] Mis Alumnos: filtros reales por grupo y búsqueda, contador y Todos; permisos/datos intactos.
+- [x] Feedback: filtrado compartido, destinatario oculto limpiado sin elección automática;20 pruebas y navegador390/1280 con180 alumnos reales/envío interceptado, build OK; sin publicación/escrituras/mails reales.
+
 ## Revisión individual de acceso · 55 casos (03/12/2026)
 - [x] Auditar mecanismos, identidad canónica y roles: 55 perfiles existentes, uno staff; sin usar estado bloqueado ni tocar obligaciones.
 - [x] Migración0146 aplicada: 55 marcas y auditorías,54 políticas USING/27WITH CHECK, control previo Data API y RPC de entrenamiento; aliases canónicos y roles legítimos conservados.

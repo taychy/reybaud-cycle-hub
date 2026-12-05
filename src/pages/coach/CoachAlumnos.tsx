@@ -7,11 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Users, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { Tables } from "@/integrations/supabase/types";
+import { coachGroupOptions, filterCoachStudents } from "@/lib/coachStudentFilters";
 
 type Alumno = Tables<"alumnos">;
-
-const groupKey = (group: string | null) => (group ?? "").trim().toLocaleLowerCase("es");
-const groupOrder = ["g1", "g2", "g3", "g4", "principiante", "aspirantes", "personalizado"];
 
 const CoachAlumnos = () => {
   const navigate = useNavigate();
@@ -49,21 +47,8 @@ const CoachAlumnos = () => {
     init();
   }, [navigate]);
 
-  const groups = Array.from(new Map(coachGrupos.map(g => [groupKey(g), g.trim()])).entries())
-    .sort(([a], [b]) => {
-      const rank = (key: string) => {
-        const index = groupOrder.indexOf(key);
-        return index < 0 ? groupOrder.length : index;
-      };
-      return rank(a) - rank(b) || a.localeCompare(b, "es");
-    });
-  const query = search.trim().toLocaleLowerCase("es");
-  const filtered = alumnos.filter(a => {
-    const matchesGroup = selectedGroup === null || groupKey(a.grupo) === selectedGroup;
-    const matchesSearch = `${a.nombre} ${a.apellido || ""} ${a.email || ""}`
-      .toLocaleLowerCase("es").includes(query);
-    return matchesGroup && matchesSearch;
-  });
+  const groups = coachGroupOptions(coachGrupos);
+  const filtered = filterCoachStudents(alumnos, selectedGroup, search);
 
   return (
     <div className="min-h-screen bg-background p-4 max-w-lg mx-auto">
