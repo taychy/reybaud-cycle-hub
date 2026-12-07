@@ -29,6 +29,7 @@ import TripConsumerRequestsPanel from "@/components/admin/TripConsumerRequestsPa
 import SanLuis2027ContractDraftPanel from "@/components/admin/SanLuis2027ContractDraftPanel";
 import SanLuisEnrollmentRequestsPanel from "@/components/admin/SanLuisEnrollmentRequestsPanel";
 import TripAssistedSalesPanel from "@/components/admin/TripAssistedSalesPanel";
+import TripCampExtrasAdminPanel from "@/components/admin/TripCampExtrasAdminPanel";
 
 interface EventRow {
   id: string;
@@ -271,6 +272,7 @@ export default function AdminEventWaitlist() {
           <TabsTrigger value="anotados">{isMaratona ? 'Solicitudes de reserva' : 'Anotados'} ({entries.length})</TabsTrigger>
           {isMaratona&&<TabsTrigger value="apertura">Apertura segura</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="ventas">Reservas · acreditar seña</TabsTrigger>}
+          {isSanLuis&&<TabsTrigger value="extras">Extras del camp</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="solicitudes">Solicitudes de inscripción</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="contrato">Condiciones de inscripción y reserva</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="derechos">Bajas y arrepentimiento</TabsTrigger>}
@@ -278,6 +280,7 @@ export default function AdminEventWaitlist() {
         </TabsList>
 
         {isSanLuis&&id&&<TabsContent value="ventas"><TripAssistedSalesPanel eventId={id} /></TabsContent>}
+        {isSanLuis&&id&&<TabsContent value="extras"><TripCampExtrasAdminPanel eventId={id} /></TabsContent>}
         {isSanLuis&&<TabsContent value="solicitudes"><SanLuisEnrollmentRequestsPanel /></TabsContent>}
         {isSanLuis&&id&&<TabsContent value="derechos"><TripConsumerRequestsPanel eventId={id} /></TabsContent>}
         {isSanLuis&&id&&<TabsContent value="contrato"><SanLuis2027ContractDraftPanel eventId={id} /></TabsContent>}

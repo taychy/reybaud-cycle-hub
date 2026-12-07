@@ -18263,6 +18263,216 @@ export type Database = {
           },
         ]
       }
+      trip_camp_extra_request_log: {
+        Row: {
+          action: string
+          actor: string | null
+          created_at: string
+          id: number
+          note: string | null
+          request_id: string
+          snapshot: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          created_at?: string
+          id?: never
+          note?: string | null
+          request_id: string
+          snapshot: NonNullable<Json>
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          created_at?: string
+          id?: never
+          note?: string | null
+          request_id?: string
+          snapshot?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_camp_extra_request_log_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "trip_camp_extra_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_camp_extra_requests: {
+        Row: {
+          addon_id: string
+          addon_nombre: string
+          alumno_id: string | null
+          cantidad: number
+          charged_at: string | null
+          charged_by: string | null
+          created_at: string
+          currency: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          event_id: string
+          id: string
+          meal_slot: string | null
+          requested_by: string
+          reservation_addon_id: string | null
+          reservation_id: string
+          service_date: string | null
+          status: string
+          unit_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          addon_id: string
+          addon_nombre: string
+          alumno_id?: string | null
+          cantidad: number
+          charged_at?: string | null
+          charged_by?: string | null
+          created_at?: string
+          currency: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          event_id: string
+          id?: string
+          meal_slot?: string | null
+          requested_by: string
+          reservation_addon_id?: string | null
+          reservation_id: string
+          service_date?: string | null
+          status?: string
+          unit_price: number
+        }
+        Update: {
+          addon_id?: string
+          addon_nombre?: string
+          alumno_id?: string | null
+          cantidad?: number
+          charged_at?: string | null
+          charged_by?: string | null
+          created_at?: string
+          currency?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          event_id?: string
+          id?: string
+          meal_slot?: string | null
+          requested_by?: string
+          reservation_addon_id?: string | null
+          reservation_id?: string
+          service_date?: string | null
+          status?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_camp_extra_requests_addon_id_fkey"
+            columns: ["addon_id"]
+            isOneToOne: false
+            referencedRelation: "event_addons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_camp_extra_requests_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_camp_extra_requests_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "event_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_camp_extra_requests_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "v_reservation_account"
+            referencedColumns: ["reservation_id"]
+          },
+        ]
+      }
+      trip_camp_extra_rules: {
+        Row: {
+          addon_id: string
+          fixed_date: string | null
+          kind: string
+          meal_slot: string | null
+          nota: string | null
+          per_date: boolean
+          stock_key: string | null
+          stock_total: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          addon_id: string
+          fixed_date?: string | null
+          kind: string
+          meal_slot?: string | null
+          nota?: string | null
+          per_date?: boolean
+          stock_key?: string | null
+          stock_total?: number | null
+        }
+        Update: {
+          addon_id?: string
+          fixed_date?: string | null
+          kind?: string
+          meal_slot?: string | null
+          nota?: string | null
+          per_date?: boolean
+          stock_key?: string | null
+          stock_total?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_camp_extra_rules_addon_id_fkey"
+            columns: ["addon_id"]
+            isOneToOne: true
+            referencedRelation: "event_addons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trip_camp_prep_events: {
+        Row: {
+          created_at: string
+          event_id: string
+          extra_night_date: string | null
+          financial_confirmation_enabled: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_id: string
+          extra_night_date?: string | null
+          financial_confirmation_enabled?: boolean
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          extra_night_date?: string | null
+          financial_confirmation_enabled?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_camp_prep_events_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: true
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trip_capacity_events: {
         Row: {
           check_in: string
@@ -21328,6 +21538,97 @@ export type Database = {
         Args: { p_email: string; p_index: number }
         Returns: string
       }
+      _trip_camp_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _trip_camp_extra_remaining: {
+        Args: { p_addon_id: string }
+        Returns: number
+      }
+      _trip_camp_extra_state: {
+        Args: {
+          a: Omit<
+            Database["public"]["Tables"]["event_addons"]["Row"],
+            Database["public"]["Tables"]["event_addons"]["ComputedFields"]
+          >
+          r: Omit<
+            Database["public"]["Tables"]["event_reservations"]["Row"],
+            Database["public"]["Tables"]["event_reservations"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      _trip_camp_internal: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      _trip_camp_prep_res: {
+        Args: { p_reservation_id: string; p_write: boolean }
+        Returns: {
+          accepted_terms: boolean
+          access_token: string
+          admin_notes: string | null
+          alumno_id: string | null
+          amount_paid: number
+          amount_total: number | null
+          balance_due: number | null
+          cancellation_reason: string | null
+          cancellation_requested_at: string | null
+          cancelled_at: string | null
+          checkin_at: string | null
+          confirmation_payment_email_attempts: number
+          confirmation_payment_email_failed_at: string | null
+          confirmation_payment_email_last_error: string | null
+          confirmation_payment_email_queued_at: string | null
+          confirmation_payment_email_sent_at: string | null
+          confirmed_at: string | null
+          created_at: string
+          created_by: string
+          currency_snapshot: string | null
+          estado: string
+          event_id: string
+          event_participant_id: string | null
+          external_email: string | null
+          external_first_name: string | null
+          external_last_name: string | null
+          external_participant_id: string | null
+          external_team_name: string | null
+          genero_habitacion: string | null
+          id: string
+          metodo_pago: string
+          moneda: string
+          monto: number | null
+          next_due_date: string | null
+          notas: string | null
+          origin: string | null
+          package_id: string | null
+          package_nombre_snapshot: string | null
+          participant_notes: string | null
+          payment_plan_id: string | null
+          payment_plan_name_snapshot: string | null
+          payment_plan_snapshot: Json | null
+          payment_status: string
+          prefiere_asignacion: boolean
+          price_snapshot: number | null
+          reservation_status: string
+          rooming_acompanante_nombre: string | null
+          rooming_asignacion_consentimiento: Json | null
+          rooming_asignacion_estado: string | null
+          rooming_asignacion_updated_at: string | null
+          terminos_aceptados_at: string | null
+          terminos_pendientes: boolean
+          terminos_snapshot: Json | null
+          terminos_token: string | null
+          terminos_token_expires_at: string | null
+          terminos_version_aceptada: string | null
+          tipo_vinculo: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "event_reservations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       _trip_day_access: {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: boolean
@@ -21440,6 +21741,10 @@ export type Database = {
           p_mes: string
           p_observaciones?: string
         }
+        Returns: Json
+      }
+      admin_charge_trip_camp_extra: {
+        Args: { p_request_id: string }
         Returns: Json
       }
       admin_compensate_store_cambio: {
@@ -21558,6 +21863,15 @@ export type Database = {
           source_reservation_id: string
         }[]
       }
+      admin_decide_trip_camp_extra: {
+        Args: {
+          p_action: string
+          p_note?: string
+          p_request_id: string
+          p_service_date?: string
+        }
+        Returns: Json
+      }
       admin_edit_event_rsvp_lunch_guests: {
         Args: { p_invite_id: string; p_non_cyclists: Json; p_reason: string }
         Returns: Json
@@ -21633,6 +21947,10 @@ export type Database = {
       }
       admin_list_portal_access_reviews: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      admin_list_trip_camp_extras: {
+        Args: { p_event_id: string }
         Returns: Json
       }
       admin_prepare_shared_trip_rooms: {
@@ -23169,6 +23487,10 @@ export type Database = {
         Args: { p_reservation_id: string }
         Returns: Json
       }
+      get_my_trip_camp_prep: {
+        Args: { p_reservation_id: string }
+        Returns: Json
+      }
       get_my_trip_food_survey: { Args: { p_event: string }; Returns: Json }
       get_package_active_price: {
         Args: { p_now?: string; p_package_id: string }
@@ -24375,6 +24697,16 @@ export type Database = {
         }
         Returns: string
       }
+      request_my_trip_camp_extra: {
+        Args: {
+          p_addon_id: string
+          p_cantidad: number
+          p_expected_price: number
+          p_reservation_id: string
+          p_service_date?: string
+        }
+        Returns: Json
+      }
       reschedule_installment: {
         Args: {
           p_installment_id: string
@@ -24646,6 +24978,10 @@ export type Database = {
       }
       save_extra_meal_survey: {
         Args: { p_requested: Json; p_reservation_id: string; p_token: string }
+        Returns: Json
+      }
+      save_my_trip_camp_prep: {
+        Args: { p_data: Json; p_reservation_id: string }
         Returns: Json
       }
       save_trip_additional_day: {
@@ -25128,6 +25464,10 @@ export type Database = {
       }
       void_reservation_transfer_direct_payment: {
         Args: { p_direct_payment_id: string; p_reason: string }
+        Returns: Json
+      }
+      withdraw_my_trip_camp_extra: {
+        Args: { p_request_id: string; p_reservation_id: string }
         Returns: Json
       }
     }

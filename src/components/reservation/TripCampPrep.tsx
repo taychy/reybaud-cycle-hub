@@ -6,11 +6,12 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { formatPrice } from '@/lib/currency';
 import {
-  JERSEY_SIZES, PELOTONES, buildCampPrepPayload, extraPriceLabel, getCampPrep, isCampPrepUnavailable,
-  saveCampPrep, setCampExtra, type CampExtra, type CampPrepFields,
+  JERSEY_SIZES, PELOTONES, REQUEST_STATUS_LABEL, buildCampPrepPayload, canRequestExtra, extraPriceLabel, formatCampDate, getCampPrep,
+  isCampPrepUnavailable, mealDatesAvailable, requestCampExtra, saveCampPrep, withdrawCampExtra, type CampExtra, type CampPrep, type CampPrepFields,
 } from '@/lib/tripCampPrep';
 
 const fmt = (n: number, c: string) => formatPrice(n, c as never);
+const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text-sm';
 
 /** Individual camp preparation for the signed-in holder of ONE assisted reservation. */
 export default function TripCampPrep({ reservationId }: { reservationId: string }) {
@@ -20,15 +21,19 @@ export default function TripCampPrep({ reservationId }: { reservationId: string 
   const [fields, setFields] = useState<CampPrepFields>({});
   const [message, setMessage] = useState('');
   useEffect(() => { if (query.data) setFields(query.data.prep as CampPrepFields); }, [query.data]);
+  const done = (text: string) => (data: CampPrep) => { qc.setQueryData(key, data); setMessage(text); };
+  const failed = (fallback: string) => (e: Error) => { setMessage(e.message || fallback); void query.refetch(); };
   const save = useMutation({
     mutationFn: () => saveCampPrep(reservationId, buildCampPrepPayload(fields, !!query.data?.extra_night_date)),
-    onSuccess: data => { qc.setQueryData(key, data); setMessage('Guardado.'); },
-    onError: (e: Error) => setMessage(e.message || 'No pudimos guardar.'),
+    onSuccess: done('Ficha guardada.'), onError: (e: Error) => setMessage(e.message || 'No pudimos guardar.'),
   });
-  const extra = useMutation({
-    mutationFn: ({ item, qty }: { item: CampExtra; qty: number }) => setCampExtra(reservationId, item, qty),
-    onSuccess: data => { qc.setQueryData(key, data); setMessage('Pedido actualizado.'); },
-    onError: (e: Error) => { setMessage(e.message || 'No pudimos actualizar el extra.'); void query.refetch(); },
+  const ask = useMutation({
+    mutationFn: (v: { item: CampExtra; qty: number; date: string | null }) => requestCampExtra(reservationId, v.item, v.qty, v.date),
+    onSuccess: done('Pedido enviado. No suma a tu saldo: administración confirma disponibilidad.'), onError: failed('No pudimos enviar el pedido.'),
+  });
+  const withdraw = useMutation({
+    mutationFn: (requestId: string) => withdrawCampExtra(reservationId, requestId),
+    onSuccess: done('Pedido retirado.'), onError: failed('No pudimos retirar el pedido.'),
   });
 
   if (query.isLoading) return <p role="status" className="text-sm">Cargando “Preparar mi camp”…</p>;
@@ -38,6 +43,7 @@ export default function TripCampPrep({ reservationId }: { reservationId: string 
   </section>;
   const data = query.data!;
   const ro = !data.editable;
+  const busy = ask.isPending || withdraw.isPending;
   const set = (k: keyof CampPrepFields, v: string | boolean) => setFields(prev => ({ ...prev, [k]: v }));
   const text = (k: keyof CampPrepFields, label: string, type = 'text') => <div className="space-y-1">
     <Label htmlFor={`cp-${k}`}>{label}</Label>
@@ -45,7 +51,7 @@ export default function TripCampPrep({ reservationId }: { reservationId: string 
   </div>;
   const select = (k: 'jersey' | 'peloton', label: string, options: readonly { value: string; label: string }[]) => <div className="space-y-1">
     <Label htmlFor={`cp-${k}`}>{label}</Label>
-    <select id={`cp-${k}`} disabled={ro} className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm" value={fields[k] ?? ''} onChange={e => set(k, e.target.value)}>
+    <select id={`cp-${k}`} disabled={ro} className={`w-full ${selectClass}`} value={fields[k] ?? ''} onChange={e => set(k, e.target.value)}>
       <option value="">Elegí…</option>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   </div>;
@@ -62,25 +68,52 @@ export default function TripCampPrep({ reservationId }: { reservationId: string 
       {text('habitacion_preferencia', 'Preferencias de habitación')}
     </div>
     <label className="flex items-start gap-2 text-sm"><Checkbox disabled={ro} checked={!!fields.bici_transporte_interes} onCheckedChange={v => set('bici_transporte_interes', v === true)} />
-      <span>Me interesa el transporte de bicicleta <span className="text-muted-foreground">(solo interés; precio a confirmar)</span></span></label>
+      <span>Me interesa el transporte de bicicleta <span className="text-muted-foreground">(solo interés, sin cobro)</span></span></label>
     {data.extra_night_date && <label className="flex items-start gap-2 text-sm"><Checkbox disabled={ro} checked={!!fields.noche_extra_interes} onCheckedChange={v => set('noche_extra_interes', v === true)} />
-      <span>Me interesa la noche extra del {data.extra_night_date.split('-').reverse().join('/')} <span className="text-muted-foreground">(consulta, sin cobro)</span></span></label>}
+      <span>Me interesa la noche previa del {formatCampDate(data.extra_night_date)} <span className="text-muted-foreground">(consulta sujeta a confirmación, sin desayuno, sin cobro)</span></span></label>}
     {!ro && <Button onClick={() => save.mutate()} disabled={save.isPending}>Guardar mi ficha</Button>}
+
     <div className="space-y-2">
       <h4 className="font-semibold">Extras</h4>
-      {data.extras.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay extras para tu paquete.</p> :
-        <ul className="space-y-2">{data.extras.map(item => {
-          const req = data.requests[item.id];
-          const canAsk = !ro && (item.state === 'disponible' || item.state === 'a_cotizar') && item.contratado === 0;
-          return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border border-border/60 rounded-md p-2 text-sm">
-            <div className="min-w-0"><p className="font-medium">{item.nombre}</p>{item.descripcion && <p className="text-xs text-muted-foreground">{item.descripcion}</p>}
-              <p className="text-xs">{extraPriceLabel(item, fmt)}{item.contratado > 0 ? ' · ya en tu reserva' : req ? (req.kind === 'priced' ? ' · pedido enviado, administración lo confirma' : ' · interés registrado, sin cargo') : ''}</p></div>
-            {canAsk && <Button size="sm" variant={req ? 'outline' : 'default'} disabled={extra.isPending} onClick={() => extra.mutate({ item, qty: req ? 0 : 1 })}>
-              {req ? 'Quitar' : item.state === 'a_cotizar' ? 'Me interesa' : 'Pedir'}</Button>}
-          </li>;
-        })}</ul>}
-      <p className="text-xs text-muted-foreground">Los pedidos no suman a tu saldo: administración confirma disponibilidad y precio antes de agregarlos.</p>
+      {data.extras.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay extras habilitados para tu paquete.</p> :
+        <ul className="space-y-2">{data.extras.map(item => <ExtraRow key={item.id} item={item} data={data} busy={busy}
+          onAsk={(qty, date) => ask.mutate({ item, qty, date })} />)}</ul>}
     </div>
+
+    {data.requests.length > 0 && <div className="space-y-2">
+      <h4 className="font-semibold">Mis pedidos</h4>
+      <ul className="space-y-2" aria-label="Mis pedidos">{data.requests.map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border border-border/60 rounded-md p-2 text-sm">
+        <div className="min-w-0">
+          <p className="font-medium break-words">{r.nombre}{r.service_date ? ` · ${formatCampDate(r.service_date)}` : r.meal_slot ? ' · fecha a confirmar' : ''}{r.cantidad > 1 ? ` ×${r.cantidad}` : ''}</p>
+          <p className="text-xs">{fmt(r.unit_price * r.cantidad, r.currency)} · {REQUEST_STATUS_LABEL[r.status]}{r.status === 'rechazada' && r.decision_note ? `: ${r.decision_note}` : ''}</p>
+        </div>
+        {!ro && r.status === 'solicitada' && <Button size="sm" variant="outline" disabled={busy} onClick={() => withdraw.mutate(r.id)}>Quitar</Button>}
+      </li>)}</ul>
+    </div>}
+    <p className="text-xs text-muted-foreground">Pedir un extra no suma a tu saldo ni cambia tus cuotas: administración confirma disponibilidad y precio antes de agregarlo, y te avisa cómo sigue.</p>
     {message && <p role="status" className="text-sm">{message}</p>}
   </section>;
+}
+
+function ExtraRow({ item, data, busy, onAsk }: { item: CampExtra; data: CampPrep; busy: boolean; onAsk: (qty: number, date: string | null) => void }) {
+  const dates = item.per_date ? mealDatesAvailable(item, data) : [];
+  const [date, setDate] = useState('');
+  const [qty, setQty] = useState(1);
+  const chosen = dates.includes(date) ? date : '';
+  const can = canRequestExtra(item, data);
+  return <li className="border border-border/60 rounded-md p-2 text-sm space-y-2">
+    <div className="min-w-0"><p className="font-medium break-words">{item.nombre}</p>
+      {item.descripcion && <p className="text-xs text-muted-foreground break-words">{item.descripcion}</p>}
+      {item.nota && <p className="text-xs text-muted-foreground break-words">{item.nota}</p>}
+      <p className="text-xs">{extraPriceLabel(item, fmt)}{item.fixed_date ? ` · ${formatCampDate(item.fixed_date)}` : ''}</p></div>
+    {can && <div className="flex flex-wrap items-center gap-2">
+      {item.per_date && <select aria-label={`Fecha para ${item.nombre}`} className={selectClass} value={chosen} onChange={e => setDate(e.target.value)}>
+        <option value="">Elegí la fecha…</option>{dates.map(d => <option key={d} value={d}>{formatCampDate(d)}</option>)}
+      </select>}
+      {!item.per_date && item.max > 1 && <select aria-label={`Cantidad de ${item.nombre}`} className={selectClass} value={qty} onChange={e => setQty(Number(e.target.value))}>
+        {Array.from({ length: item.max }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+      </select>}
+      <Button size="sm" aria-label={`Pedir ${item.nombre}`} disabled={busy || (item.per_date && !chosen)} onClick={() => { onAsk(item.per_date ? 1 : qty, item.per_date ? chosen : null); setDate(''); }}>Pedir</Button>
+    </div>}
+  </li>;
 }
