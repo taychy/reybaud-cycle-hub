@@ -576,3 +576,8 @@
 - [x] Probar límites, concurrencia y accesos; auditar estados y verificar móvil/página pública. SQL aislado y 65 tests; sin datos reales de prueba.
 - [x] Conectar preparación de retención a reserva nativa con condiciones y cuotas existentes; permanece deshabilitada hasta aprobar términos finales.
 - [ ] Completar cobro validado y cuenta corriente end-to-end: pendiente de condiciones finales, instrucciones de pago revisadas y verificación financiera integrada, sin publicación autorizada.
+
+## San Luis · reapertura de dos reservas Full vencidas (07/12)
+- [x] Migración 0148 aplicada: autorización individual de un solo uso; reabiertas solo df0844d7 (Tamara Mazur) y e1ff3a63 (Pablo Terrile) en pendiente de seña, vigencia hasta 09/12 17:59 ART, sin validación, pagos ni cambios de cuotas. Prueba aislada `tests/sql/run_trip_assisted_reopen_local.sh` OK.
+- [ ] Administración: validar identidad/alojamiento y acreditar seña antes del 09/12 17:59 ART; si vence sin pago, una venta nueva vuelve a cancelarlas y la reapertura no se repite sola.
+- [ ] Pendiente de decisión: los recordatorios automáticos de cuotas no distinguen reservas canceladas ni sin validar (Pablo recibiría el de la cuota del 15/12 el 08/12 08:00 ART).

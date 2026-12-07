@@ -1037,6 +1037,13 @@
       "when": 1796672826391,
       "tag": "0147_trip_camp_prep_extra_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796677145965,
+      "tag": "0148_trip_assisted_reopen_expired",
+      "breakpoints": true
     }
   ]
 }

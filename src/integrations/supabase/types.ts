@@ -18216,6 +18216,51 @@ export type Database = {
           },
         ]
       }
+      trip_assisted_reopen_authorizations: {
+        Row: {
+          audit: Json | null
+          authority: string
+          authorized_at: string
+          booking_id: string
+          new_expires_at: string | null
+          previous_cancelled_at: string | null
+          previous_expires_at: string | null
+          reason: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          audit?: Json | null
+          authority: string
+          authorized_at?: string
+          booking_id: string
+          new_expires_at?: string | null
+          previous_cancelled_at?: string | null
+          previous_expires_at?: string | null
+          reason: string
+          used_at?: string | null
+        }
+        Update: {
+          audit?: Json | null
+          authority?: string
+          authorized_at?: string
+          booking_id?: string
+          new_expires_at?: string | null
+          previous_cancelled_at?: string | null
+          previous_expires_at?: string | null
+          reason?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_assisted_reopen_authorizations_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "trip_assisted_bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trip_assisted_reservations: {
         Row: {
           attendee_index: number
@@ -21454,6 +21499,25 @@ export type Database = {
         Returns: boolean
       }
       _trip_assisted_receipt: { Args: { p_booking_id: string }; Returns: Json }
+      _trip_assisted_reopen_allowed: {
+        Args: {
+          n: Omit<
+            Database["public"]["Tables"]["event_reservations"]["Row"],
+            Database["public"]["Tables"]["event_reservations"]["ComputedFields"]
+          >
+          o: Omit<
+            Database["public"]["Tables"]["event_reservations"]["Row"],
+            Database["public"]["Tables"]["event_reservations"]["ComputedFields"]
+          >
+          p_booking_id: string
+          p_paid: number
+        }
+        Returns: boolean
+      }
+      _trip_assisted_reopen_expired: {
+        Args: { p_booking_id: string }
+        Returns: Json
+      }
       _trip_assisted_reservation_row: {
         Args: {
           n: Omit<
