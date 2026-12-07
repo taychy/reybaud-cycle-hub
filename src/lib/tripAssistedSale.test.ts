@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, shouldOpenAssistedCheckout, type AssistedReceipt } from './tripAssistedSale';
+import { assistedAdminState, assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, shouldOpenAssistedCheckout, type AssistedReceipt } from './tripAssistedSale';
 import { sanLuisPackages } from './sanLuisPreRegistration';
 describe('Venta asistida real', () => {
   it('una reserva propia verificada permanece en Mis Reservas, no vuelve a nueva inscripción', () => expect(shouldOpenAssistedCheckout('00000000-0000-4000-8000-000000000002')).toBe(false));
@@ -15,4 +15,14 @@ describe('Venta asistida real', () => {
   });
   it('pasarela automática habilitada es rechazada', () => expect(assistedOfferSchema.safeParse({ok:true,price:1950000,package:'Doble',currency:'ARS',validity_hours:48,automatic_payment_enabled:true,terms:{version:'1',title:'Condiciones',text:'x'.repeat(200)}}).success).toBe(false));
   it('UUID sin secreto nunca habilita consulta de reserva', () => expect(readAssistedAccess('?reserva=408a8eb8-fb62-4a50-ad6d-040bd5716797','#inscripcion')).toBeNull());
+});
+describe('Elegibilidad administrativa asistida', () => {
+  const now = Date.parse('2026-12-07T19:00:00Z');
+  const pending = {expires_at:'2026-12-09T14:53:00Z',validated:false,reservations:[{status:'pendiente_pago',paid:0,confirmed_at:null}]} as AssistedReceipt;
+  it('vigente Mini espera validación sin ingreso', () => expect(assistedAdminState(pending,now)).toBe('pendiente_validacion'));
+  it('validación sin seña no confirma', () => expect(assistedAdminState({...pending,validated:true},now)).toBe('pendiente_seña'));
+  it('vencida no ofrece acreditación aunque tenga validación', () => expect(assistedAdminState({...pending,validated:true,expires_at:'2026-12-07T18:00:00Z'},now)).toBe('vencida'));
+  it('cancelada prevalece sobre vigencia y pago', () => expect(assistedAdminState({...pending,reservations:[{...pending.reservations[0],status:'cancelada'}]},now)).toBe('cancelada'));
+  it('confirmada permite cuotas posteriores a la vigencia inicial', () => expect(assistedAdminState({...pending,validated:true,expires_at:'2026-12-06T00:00:00Z',reservations:[{...pending.reservations[0],status:'confirmada',paid:402000,confirmed_at:'2026-12-07T18:00:00Z'}]},now)).toBe('confirmada'));
+  it('fecha no determinada cierra las acciones', () => expect(assistedAdminState({...pending,expires_at:''},now)).toBe('vencida'));
 });

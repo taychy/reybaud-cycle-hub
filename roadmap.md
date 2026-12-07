@@ -1,3 +1,9 @@
+## San Luis enero · Paso 1 acreditación manual (07/12/2026)
+- [x] PostgreSQL17 aislado: reproducido total acreditado/pendiente/due NULL; triggers y recálculo actuales, rol admin en user_roles.
+- [x] SQL pendiente exclusivo Full/Mini; panel separa validación/ingreso, historial y errores; flujo genérico sin cambios manuales de estado/pago.
+- [x] Regresiones SQL+identidad+concurrencia,19Vitest y navegador390/1280 con RPCs locales: seña402000/saldo938000; build OK.
+- [ ] Aplicar SQL y publicar solo tras revisión explícita: no aplicado Cloud, no migración registrada/aplicada ni despliegue; producción sin reparación aún.
+
 ## Profesor · Filtros de alumnos y selector Feedback (05/12/2026)
 - [x] Mis Alumnos: filtros reales por grupo y búsqueda, contador y Todos; permisos/datos intactos.
 - [x] Feedback: filtrado compartido, destinatario oculto limpiado sin elección automática;20 pruebas y navegador390/1280 con180 alumnos reales/envío interceptado, build OK; sin publicación/escrituras/mails reales.

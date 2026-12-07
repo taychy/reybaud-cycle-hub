@@ -62,8 +62,11 @@ import ReservationBasePriceEditor from "@/components/admin/ReservationBasePriceE
 import EditPaymentDrawer from "@/components/admin/EditPaymentDrawer";
 import { reservationNet, isReservaCancelada, deudaExigibleReserva, isReservaSinDeuda, paymentRefundState, refundByPayment, type RefundRow } from "@/lib/reservationRefunds";
 import { AdminTermsBadge } from "@/components/reservation/ReservationTermsPending";
+import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
 import { isContactEvent } from "@/lib/contactEvent";
 import ContactEventRequests from "@/components/admin/ContactEventRequests";
+
+const usesAssistedManualFlow = (r: { event_id: string; created_by?: string }) => isSanLuisEvent(r.event_id) && r.created_by === "public_assisted";
 
 /* ─── Types ─── */
 
@@ -72,6 +75,7 @@ interface EventReservation {
   event_id: string;
   alumno_id: string | null;
   external_participant_id: string | null;
+  created_by?: string;
   reservation_status: string;
   payment_status: string;
   amount_total: number | null;
@@ -1062,6 +1066,8 @@ const NativeAdminEventReservations = ({
   };
 
   const updateReservationStatus = async (resId: string, field: string, value: string, refundOk = false) => {
+    const target = reservations.find(r => r.id === resId);
+    if (target && usesAssistedManualFlow(target)) { toast({ title: "Usá la gestión de reserva asistida", description: "La validación y los ingresos se registran en su circuito auditado.", variant: "destructive" }); return; }
     if (field === "reservation_status" && value === "cancelada" && !refundOk) {
       const res = reservations.find((r) => r.id === resId);
       if (res && !isReservaCancelada(res.reservation_status)) {
@@ -1479,6 +1485,7 @@ const NativeAdminEventReservations = ({
 
   /** Same initialization used by the in-sheet button and the row menu. */
   const openAdminPaymentForm = (r: EventReservation) => {
+    if (usesAssistedManualFlow(r)) { setShowAdminPayment(false); return; }
     setAdminPayCurrency(curr(r));
     setAdminPayRate("1");
     setAdminPayEquivalent("");
@@ -2063,7 +2070,7 @@ const NativeAdminEventReservations = ({
                           <DropdownMenuItem onClick={() => openDetail(r)}>
                             <Eye className="w-3.5 h-3.5 mr-2" /> Ver detalle
                           </DropdownMenuItem>
-                          {!isPaymentFree && !isReservaSinDeuda(r.reservation_status) && (
+                          {!isPaymentFree && !usesAssistedManualFlow(r) && !isReservaSinDeuda(r.reservation_status) && (
                             <DropdownMenuItem onClick={() => openDetail(r, { payment: true })}>
                               <Banknote className="w-3.5 h-3.5 mr-2" /> Registrar pago
                             </DropdownMenuItem>
@@ -2199,11 +2206,13 @@ const NativeAdminEventReservations = ({
                 )}
               </div>
 
+              {usesAssistedManualFlow(selectedRes) && <p className="text-sm text-muted-foreground">Disponibilidad, identidad e ingresos: <Link className="text-primary underline" to={`/admin/eventos/${selectedRes.event_id}/lista-espera`}>Abrir gestión de reserva asistida</Link>. Los estados se actualizan desde ese flujo.</p>}
               {/* Status controls */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">{isSchoolEvent ? "Estado de inscripción" : "Estado reserva"}</Label>
                   <Select
+                    disabled={usesAssistedManualFlow(selectedRes)}
                     value={selectedRes.reservation_status}
                     onValueChange={(v) => updateReservationStatus(selectedRes.id, "reservation_status", v)}
                   >
@@ -2223,6 +2232,7 @@ const NativeAdminEventReservations = ({
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Estado pago</Label>
                   <Select
+                    disabled={usesAssistedManualFlow(selectedRes)}
                     value={selectedRes.payment_status}
                     onValueChange={(v) => updateReservationStatus(selectedRes.id, "payment_status", v)}
                   >
@@ -2560,6 +2570,7 @@ const NativeAdminEventReservations = ({
                   <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pagos registrados</h4>
                   <Button
                     size="sm"
+                    disabled={usesAssistedManualFlow(selectedRes)}
                     className="h-9 text-xs font-semibold shadow-lg shadow-primary/20 gap-2"
                     onClick={() => {
                       if (showAdminPayment) setShowAdminPayment(false);
@@ -2572,7 +2583,7 @@ const NativeAdminEventReservations = ({
 
 
                 {/* Admin payment form */}
-                 {showAdminPayment && (() => {
+                 {showAdminPayment && !usesAssistedManualFlow(selectedRes) && (() => {
                    const evCurr = selectedRes ? curr(selectedRes) : eventCurrency;
                    const sameCurrency = adminPayCurrency === evCurr;
 
@@ -2872,12 +2883,12 @@ const NativeAdminEventReservations = ({
                           {p.proof_url && <p className="text-[11px] text-muted-foreground">📎 Comprobante adjunto</p>}
                           {/* Action buttons */}
                           <div className="flex gap-2 flex-wrap">
-                            {p.status === "informado" && (
+                            {p.status === "informado" && !usesAssistedManualFlow(selectedRes) && (
                               <Button size="sm" variant="default" className="text-xs h-7" onClick={() => openReviewPayment(p)}>
                                 <CheckCircle className="w-3 h-3 mr-1" /> Revisar y validar
                               </Button>
                             )}
-                            {!isAnulado && (
+                            {!isAnulado && !usesAssistedManualFlow(selectedRes) && (
                               <>
                                 <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { setPaymentToEdit(p); setEditPaymentMode("edit"); }}>
                                   <Pencil className="w-3 h-3 mr-1" /> Editar

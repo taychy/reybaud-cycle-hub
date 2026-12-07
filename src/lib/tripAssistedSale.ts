@@ -40,3 +40,20 @@ export async function assistedRpc(name: string, args: Record<string, unknown>) {
   if (error) throw new Error(error.message);
   return data;
 }
+/** Administrative presentation only; mutations recheck eligibility under server locks. */
+export function assistedAdminState(receipt: Pick<AssistedReceipt, 'expires_at' | 'validated'> & { reservations?: Pick<AssistedReceipt['reservations'][number], 'status' | 'paid' | 'confirmed_at'>[] }, now = Date.now()) {
+  const active = (receipt.reservations ?? []).filter(r => r.status !== 'cancelada' && r.status !== 'rechazada');
+  if (!active.length) return 'cancelada';
+  if (active.every(r => r.status === 'confirmada' && r.confirmed_at !== null && r.paid > 0)) return 'confirmada';
+  const expiry = Date.parse(receipt.expires_at);
+  if (!Number.isFinite(expiry) || expiry <= now) return 'vencida';
+  return receipt.validated ? 'pendiente_seña' : 'pendiente_validacion';
+}
+export function assistedErrorMessage(detail: string) {
+  if (/venci|cancelad|vigencia/i.test(detail)) return 'La reserva ya no está vigente. Consultá su historial; no se habilitó ni acreditó un pago.';
+  if (/referencia.*(registrad|duplic)|duplicate|unique/i.test(detail)) return 'Esa referencia ya está registrada. Revisá el recibo existente antes de volver a acreditar.';
+  if (/reintento/i.test(detail)) return 'El recibo no coincide con el intento anterior. Revisá los datos; no se registró otro ingreso.';
+  if (/administración|autorizad|permission/i.test(detail)) return 'Tu cuenta no tiene autorización para esta operación.';
+  if (/saldo|distribución/i.test(detail)) return 'El importe no coincide con el saldo disponible por participante. Revisá la distribución.';
+  return 'No se pudo completar la operación. Actualizá la reserva y revisá los datos antes de reintentar.';
+}
