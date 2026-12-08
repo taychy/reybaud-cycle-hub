@@ -15,4 +15,5 @@ PSQL=(psql -X -h "$DIR" -p "$PORT" -U lovable -d "$DB" -v ON_ERROR_STOP=1)
 MIG="$(ls "$ROOT"/drizzle/migrations/*_marketing_newsletter_signup.sql 2>/dev/null | head -1 || true)"
 "${PSQL[@]}" -q -f "$ROOT/tests/sql/marketing_newsletter_fixture.sql"
 "${PSQL[@]}" -q -f "${NEWSLETTER_SQL:-${MIG:-$ROOT/sql/pending/marketing_newsletter_signup.sql}}"
+for f in "$ROOT"/drizzle/migrations/*_marketing_signup_events_tighten_grants.sql; do [[ -f $f ]] && "${PSQL[@]}" -q -f "$f"; done
 "${PSQL[@]}" -f "$ROOT/tests/sql/marketing_newsletter_regression.sql" | tail -8
