@@ -1,0 +1,21 @@
+import { Link } from "react-router-dom";
+import { ChevronRight, Ticket } from "lucide-react";
+
+/** Acceso desde Inicio a los cupones de carreras. No muestra códigos: solo navega. */
+const BenefitsHomeCard = () => (
+  <Link
+    to="/alumno/beneficios"
+    className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  >
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+      <Ticket className="h-5 w-5 text-primary" aria-hidden="true" />
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-sm font-heading font-semibold text-foreground">Mis beneficios y cupones</span>
+      <span className="block text-xs text-muted-foreground">Descuentos exclusivos para alumnos</span>
+    </span>
+    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+  </Link>
+);
+
+export default BenefitsHomeCard;

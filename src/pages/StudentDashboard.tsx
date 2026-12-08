@@ -31,6 +31,7 @@ import HomePendingResultBanner from "@/components/HomePendingResultBanner";
 import FailedRenewalBanner from "@/components/FailedRenewalBanner";
 import PendingAutoRenewalBanner from "@/components/PendingAutoRenewalBanner";
 import HomeTrainingExtras from "@/components/HomeTrainingExtras";
+import BenefitsHomeCard from "@/components/student/BenefitsHomeCard";
 import logo from "@/assets/logo.png";
 import type { Tables } from "@/integrations/supabase/types";
 import { subscriptionAmount } from "@/lib/subscriptionAmount";
@@ -665,6 +666,9 @@ const StudentDashboard = () => {
                 medioPago={pp.medioPago}
               />
             ))}
+
+            {/* Acceso a beneficios y cupones de carreras */}
+            <BenefitsHomeCard />
 
             {/* Training detail view */}
             {entrenamiento ? (
