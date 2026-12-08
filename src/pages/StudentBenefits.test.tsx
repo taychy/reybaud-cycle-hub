@@ -109,12 +109,35 @@ describe("Mis beneficios y cupones", () => {
     expect(screen.queryByText("Copiado")).not.toBeInTheDocument();
   });
 
-  it("no muestra botón de inscripción si el enlace no es https (sin botones muertos)", async () => {
-    rpc.mockResolvedValue(ok([{ ...BENEFIT, registration_url: "javascript:alert(1)" }, { ...BENEFIT, id: "b3", event_id: "ev-3", event_title: "Sin Link", registration_url: null }]));
+  it("«Ir a la inscripción» es un enlace real a la URL https exacta, en pestaña nueva y con aviso accesible", async () => {
+    rpc.mockResolvedValue(ok([{ ...BENEFIT, registration_url: "https://example.com/inscripcion?categoria=general#form" }]));
+    setClipboard({ writeText: vi.fn().mockResolvedValue(undefined) });
     renderAt();
-    await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
-    expect(screen.queryByRole("link", { name: /Ir a la inscripción/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Ver carrera" })).toHaveLength(2);
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    const link = within(card).getByRole("link", { name: "Ir a la inscripción (abre en una nueva pestaña)" });
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("https://example.com/inscripcion?categoria=general#form");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link.querySelector("svg")).not.toBeNull();
+    // Copiar no cambia el enlace ni le agrega el código.
+    fireEvent.click(within(card).getByRole("button", { name: "Copiar código FICTICIO-100 (100 km)" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Código copiado"));
+    expect(link.getAttribute("href")).toBe("https://example.com/inscripcion?categoria=general#form");
+    expect(link.getAttribute("href")).not.toContain("FICTICIO");
+  });
+
+  it.each([
+    ["javascript:alert(1)"], ["http://example.com/inscripcion"], ["//example.com/inscripcion"], ["/inscripcion"], ["example.com/inscripcion"],
+    ["https://exa mple.com"], ["data:text/html,x"], [""], [null],
+  ])("sin enlace https absoluto válido (%s) no hay CTA activo y se avisa que no está disponible", async (url) => {
+    rpc.mockResolvedValue(ok([{ ...BENEFIT, registration_url: url }]));
+    renderAt();
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    expect(within(card).queryByRole("link", { name: /Ir a la inscripción/ })).not.toBeInTheDocument();
+    expect(within(card).getByText(/Inscripción no disponible por el momento/)).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Ver carrera" })).toBeInTheDocument();
+    expect(within(card).getByText("FICTICIO-100")).toBeVisible();
   });
 
   it("alumno sin derecho no ve códigos aunque la respuesta los trajera", async () => {
@@ -142,7 +165,10 @@ describe("Beneficio en la ficha de la carrera", () => {
     const card = await screen.findByRole("article", { name: "Beneficio de alumno: Gran Fondo Ficticio" });
     expect(rpc).toHaveBeenCalledWith("get_my_event_benefits", { p_event_id: "ev-1" });
     expect(within(card).getByText("FICTICIO-60")).toBeVisible();
-    expect(within(card).getByRole("link", { name: /Ir a la inscripción/ })).toBeInTheDocument();
+    const link = within(card).getByRole("link", { name: "Ir a la inscripción (abre en una nueva pestaña)" });
+    expect(link.getAttribute("href")).toBe("https://example.com/inscripcion");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
     expect(within(card).queryByRole("link", { name: "Ver carrera" })).not.toBeInTheDocument();
   });
 

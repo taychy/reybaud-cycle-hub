@@ -96,10 +96,17 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
         <p role="status" aria-live="polite" className={copied ? "text-sm font-medium text-foreground" : "sr-only"}>{copied ? "Código copiado" : ""}</p>
 
         <div className="flex flex-col gap-2">
-          {link && (
+          {link ? (
             <Button asChild variant="gold" className="min-h-[48px] w-full gap-2">
-              <a href={link} target="_blank" rel="noopener noreferrer">Ir a la inscripción <ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
+              <a href={link} target="_blank" rel="noopener noreferrer">
+                Ir a la inscripción <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">(abre en una nueva pestaña)</span>
+              </a>
             </Button>
+          ) : (
+            <p className="rounded-lg border border-border px-3 py-3 text-center text-sm text-muted-foreground">
+              Inscripción no disponible por el momento. Consultá la ficha de la carrera.
+            </p>
           )}
           {!embedded && (
             <Button asChild variant="outline" className="min-h-[44px] w-full">
