@@ -3,13 +3,13 @@ import { eventTypeBadgeLabel, getSpecialJornada } from "@/lib/specialJornada";
 import { isEventDateTbd, DATES_TBD_LABEL } from "@/lib/eventDates";
 import { eventRescheduledPresentation } from "@/lib/eventRescheduledPresentation";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   CalendarDays, MapPin, Users, ChevronRight, Heart, MessageCircle,
-  ArrowLeft, Bookmark, Plane, Trophy, Bike, LayoutGrid,
+  ArrowLeft, Bookmark, Plane, Trophy, Bike, LayoutGrid, Mountain,
 } from "lucide-react";
 import logo from "@/assets/logo.png";
 import BottomNav from "@/components/BottomNav";
@@ -45,7 +45,8 @@ interface Event {
 }
 
 
-type TabFilter = "todos" | "escuela" | "carreras" | "viajes" | "mis_eventos" | "favoritos";
+type TabFilter = "todos" | "escuela" | "carreras" | "camps" | "viajes" | "mis_eventos" | "favoritos";
+const validTabs: readonly TabFilter[] = ["todos", "escuela", "carreras", "camps", "viajes", "mis_eventos", "favoritos"];
 
 const escuelaTypes = ["record_hora", "otro"];
 const carreraTypes = ["carrera"];
@@ -404,7 +405,15 @@ export const EventosContent = () => {
   const { isFavorite, toggleFavorite, favoriteIds } = useEventFavorites(alumno?.id || null);
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<TabFilter>("todos");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("categoria");
+  const tab: TabFilter = validTabs.find((value) => value === requestedTab) ?? "todos";
+  const setTab = (next: TabFilter) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "todos") params.delete("categoria");
+    else params.set("categoria", next);
+    setSearchParams(params);
+  };
   const [reservations, setReservations] = useState<Record<string, string>>({});
   const [participantEventIds, setParticipantEventIds] = useState<Set<string>>(new Set());
 
@@ -491,6 +500,7 @@ export const EventosContent = () => {
   const filtered = (tab === "mis_eventos" ? events : upcoming).filter((e) => {
     if (tab === "escuela" && !escuelaTypes.includes(e.type)) return false;
     if (tab === "carreras" && !carreraTypes.includes(e.type)) return false;
+    if (tab === "camps" && e.type !== "camp") return false;
     if (tab === "viajes" && !viajesTypes.includes(e.type)) return false;
     if (tab === "mis_eventos" && !myEventIds.has(e.id)) return false;
     if (tab === "favoritos" && !favoriteIds.has(e.id)) return false;
@@ -505,6 +515,7 @@ export const EventosContent = () => {
     { key: "todos", label: "Todos", icon: <LayoutGrid className="w-5 h-5" /> },
     { key: "escuela", label: "Escuela", icon: <Bike className="w-5 h-5" /> },
     { key: "carreras", label: "Carreras", icon: <Trophy className="w-5 h-5" /> },
+    { key: "camps", label: "Training Camps", icon: <Mountain className="w-5 h-5" /> },
     { key: "viajes", label: "Viajes", icon: <Plane className="w-5 h-5" /> },
     { key: "mis_eventos", label: "Mis eventos", icon: <Bookmark className="w-5 h-5" /> },
     { key: "favoritos", label: "Favoritos", icon: <Heart className="w-5 h-5" /> },
