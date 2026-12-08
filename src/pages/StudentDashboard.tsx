@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { applyTrainingScope } from "@/lib/weeklyTraining";
 import { puedeVerEntrenamientos, SUB_ACCESS_COLUMNS } from "@/lib/trainingAccess";
 import { Button } from "@/components/ui/button";
-import { LogOut, Calendar, ExternalLink, Download, X, CheckCircle2, Home, Trophy, CreditCard, User, ChevronRight, TrendingUp, ShoppingCart, MoreHorizontal, AlertTriangle, Lock } from "lucide-react";
+import { LogOut, Calendar, ExternalLink, Download, X, CheckCircle2, Home, Trophy, CreditCard, User, ChevronRight, TrendingUp, ShoppingCart, MoreHorizontal, AlertTriangle, Lock, Bike, Mountain } from "lucide-react";
 import TiendaSection from "@/components/TiendaSection";
 import { MedicalCertificateStudent } from "@/components/student/MedicalCertificateStudent";
 import { EmergencyMedicalSelfSection } from "@/components/student/EmergencyMedicalSelfSection";
@@ -666,6 +666,35 @@ const StudentDashboard = () => {
               />
             ))}
 
+            {/* Accesos del inicio: reutilizan destinos y permisos existentes. */}
+            {alumno && (
+              <section aria-label="Accesos rápidos" className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { label: "Entrenamientos", detail: "Clases y pelotones", Icon: Bike, tone: "bg-primary/10", enabled: true, action: () => document.getElementById("inicio-entrenamiento")?.scrollIntoView({ behavior: "auto", block: "start" }) },
+                    { label: "Training Camps", detail: "Conocé los camps", Icon: Mountain, tone: "bg-sky-500/10", enabled: accessPerms?.canViewEvents === true, action: () => navigate("/alumno/eventos?categoria=camps") },
+                    { label: "Carreras", detail: "GF · UCI", Icon: Trophy, tone: "bg-violet-500/10", enabled: accessPerms?.canViewEvents === true, action: () => navigate("/alumno/eventos?categoria=carreras") },
+                  ].map(({ label, detail, Icon, tone, enabled, action }) => (
+                    <button key={label} type="button" disabled={!enabled} onClick={action} className={`min-w-0 min-h-28 rounded-2xl border border-border/60 ${tone} p-2.5 text-left flex flex-col gap-1.5 hover:border-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed`}>
+                      <Icon className="w-7 h-7 text-primary" aria-hidden="true" />
+                      <span className="font-heading font-semibold text-xs leading-tight break-words">{label}</span>
+                      <span className="text-[11px] leading-tight text-muted-foreground break-words">{detail}</span>
+                      {!enabled && <span className="text-[10px] text-muted-foreground">Acceso restringido</span>}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" disabled={accessPerms?.canViewEvents !== true} onClick={() => navigate("/alumno/eventos?categoria=escuela")} className="flex items-center gap-2 min-h-12 rounded-xl bg-card border border-border p-3 text-left disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><Calendar className="w-5 h-5 shrink-0" aria-hidden="true" /><span className="text-xs font-medium">Eventos</span></button>
+                  <button type="button" disabled={accessPerms?.canViewStore !== true} onClick={() => handleTabChange("tienda")} className="flex items-center gap-2 min-h-12 rounded-xl bg-card border border-border p-3 text-left disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><ShoppingCart className="w-5 h-5 shrink-0" aria-hidden="true" /><span className="text-xs font-medium">Tienda</span></button>
+                </div>
+                <button type="button" onClick={() => navigate("/alumno/pagos")} className="w-full flex items-center gap-3 min-h-14 rounded-xl border border-border bg-card px-3 py-2.5 text-left hover:border-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                  <CreditCard className="w-5 h-5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="flex-1 min-w-0"><span className="block font-medium text-sm">Mi cuenta</span><span className="block text-xs text-muted-foreground">Suscripción, cuenta corriente y pagos</span></span>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </section>
+            )}
+            <div id="inicio-entrenamiento" className="scroll-mt-4 space-y-5">
             {/* Training detail view */}
             {entrenamiento ? (
               <>
@@ -786,6 +815,7 @@ const StudentDashboard = () => {
                 </Button>
               </>
             )}
+            </div>
           </div>
         );
     }
