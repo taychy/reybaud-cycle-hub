@@ -4573,6 +4573,94 @@ export type Database = {
           },
         ]
       }
+      event_benefit_codes: {
+        Row: {
+          benefit_id: string
+          code: string
+          created_at: string
+          distance_label: string | null
+          id: string
+          position: number
+        }
+        Insert: {
+          benefit_id: string
+          code: string
+          created_at?: string
+          distance_label?: string | null
+          id?: string
+          position?: number
+        }
+        Update: {
+          benefit_id?: string
+          code?: string
+          created_at?: string
+          distance_label?: string | null
+          id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_benefit_codes_benefit_id_fkey"
+            columns: ["benefit_id"]
+            isOneToOne: false
+            referencedRelation: "event_benefits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_benefits: {
+        Row: {
+          conditions: string | null
+          created_at: string
+          created_by: string | null
+          discount_label: string
+          event_id: string
+          id: string
+          registration_url_override: string | null
+          status: string
+          updated_at: string
+          updated_by: string | null
+          valid_from: string
+          valid_until: string
+        }
+        Insert: {
+          conditions?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_label: string
+          event_id: string
+          id?: string
+          registration_url_override?: string | null
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          valid_from: string
+          valid_until: string
+        }
+        Update: {
+          conditions?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_label?: string
+          event_id?: string
+          id?: string
+          registration_url_override?: string | null
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          valid_from?: string
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_benefits_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: true
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       event_booking_opening_log: {
         Row: {
           action: string
@@ -21017,6 +21105,10 @@ export type Database = {
         Returns: string
       }
       _delivery_variant_norm: { Args: { v: string }; Returns: string }
+      _event_benefit_registration_url: {
+        Args: { _metadata: Json; _override: string }
+        Returns: string
+      }
       _execute_camp_credit_conciliation: {
         Args: { p_actor: string; p_id: string }
         Returns: string
@@ -21921,13 +22013,13 @@ export type Database = {
         Args: { p_enable?: boolean; p_event_id: string; p_input: Json }
         Returns: Json
       }
+      admin_save_event_benefit: {
+        Args: { p_codes: Json; p_data: Json; p_event_id: string }
+        Returns: string
+      }
       admin_save_food_program: {
         Args: { p_calendar: Json; p_event: string }
         Returns: Json
-      }
-      admin_save_race_benefit: {
-        Args: { p_codes: Json; p_data: Json; p_id: string }
-        Returns: string
       }
       admin_save_rescheduling_settlement: {
         Args: {
@@ -23227,7 +23319,7 @@ export type Database = {
           turnera_sin_movimiento: number
         }[]
       }
-      get_my_race_benefits: { Args: never; Returns: Json }
+      get_my_event_benefits: { Args: { p_event_id?: string }; Returns: Json }
       get_my_reservation: {
         Args: { _external_token?: string; _reservation_id: string }
         Returns: Json
@@ -24059,7 +24151,6 @@ export type Database = {
         Returns: string
       }
       publish_month: { Args: { p_mes: string }; Returns: number }
-      race_benefits_access_reason: { Args: never; Returns: string }
       reactivar_alumno: { Args: { p_alumno_id: string }; Returns: undefined }
       reasignar_comprador_entrega: {
         Args: {
@@ -24865,6 +24956,7 @@ export type Database = {
         Returns: boolean
       }
       store_order_estados_comprometidos: { Args: never; Returns: string[] }
+      student_benefits_access_reason: { Args: never; Returns: string }
       student_portal_data_allowed: { Args: never; Returns: boolean }
       student_portal_is_blocked: { Args: never; Returns: boolean }
       submit_contact_event_request: {

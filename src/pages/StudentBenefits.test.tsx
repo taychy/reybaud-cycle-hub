@@ -1,26 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const rpc = vi.fn();
-const toastSuccess = vi.fn();
-const toastError = vi.fn();
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: any[]) => rpc(...a) } }));
-vi.mock("sonner", () => ({ toast: { success: (...a: any[]) => toastSuccess(...a), error: (...a: any[]) => toastError(...a) } }));
+const getSession = vi.fn();
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: any[]) => rpc(...a), auth: { getSession: () => getSession() } } }));
 vi.mock("@/contexts/ImpersonationContext", () => ({ useImpersonation: () => ({ isImpersonating: false, targetAlumno: null }) }));
 vi.mock("@/components/ImpersonationBanner", () => ({ default: () => null }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
 import StudentBenefits from "./StudentBenefits";
 import BenefitsHomeCard from "@/components/student/BenefitsHomeCard";
+import EventBenefitSection from "@/components/benefits/EventBenefitSection";
 
 // Fixtures ficticios.
 const BENEFIT = {
-  id: "b1", race_name: "Gran Fondo Ficticio", description: "Válido para categoría general.", discount_label: "15% OFF",
-  valid_from: "2027-01-01", valid_until: "2027-03-31", registration_url: "https://example.com/inscripcion", image_url: null, event_id: null,
-  codes: [{ id: "c1", distance_label: "100 km", code: "FICTICIO-100" }, { id: "c2", distance_label: "60 km", code: "FICTICIO-60" }],
+  id: "b1", event_id: "ev-1", event_title: "Gran Fondo Ficticio", event_date: "2027-04-10", event_end_date: null, event_location: "Ciudad Ficticia",
+  event_image_url: "https://example.com/foto.jpg", discount_label: "15% OFF", conditions: "Válido para categoría general.",
+  valid_from: "2027-01-01", valid_until: "2027-03-31", registration_url: "https://example.com/inscripcion",
+  codes: [{ id: "c1", distance_label: "100 km", code: "FICTICIO-100" }, { id: "c2", distance_label: "60 km", code: "FICTICIO-60" }, { id: "c3", distance_label: null, code: "FICTICIO-GRAL" }],
 };
+const ok = (benefits: any[]) => ({ data: { access: true, reason: "ok", benefits }, error: null });
 
 const renderAt = (path = "/alumno/beneficios") =>
   render(
@@ -29,18 +30,23 @@ const renderAt = (path = "/alumno/beneficios") =>
         <Routes>
           <Route path="/alumno" element={<div><p>Pantalla de inicio</p><BenefitsHomeCard /></div>} />
           <Route path="/alumno/beneficios" element={<StudentBenefits />} />
+          <Route path="/eventos/:id" element={<div><p>Ficha de la carrera</p><EventBenefitSection eventId="ev-1" /></div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 
+const setClipboard = (value: any) => Object.defineProperty(navigator, "clipboard", { configurable: true, value });
+
 beforeEach(() => {
-  rpc.mockReset(); toastSuccess.mockReset(); toastError.mockReset();
+  rpc.mockReset(); getSession.mockReset();
+  getSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } } });
+  (document as any).execCommand = vi.fn().mockReturnValue(false);
 });
 
 describe("Mis beneficios y cupones", () => {
   it("el cartel de Inicio lleva a la pantalla y la flecha vuelve a Inicio", async () => {
-    rpc.mockResolvedValue({ data: { access: true, reason: "ok", benefits: [] }, error: null });
+    rpc.mockResolvedValue(ok([]));
     renderAt("/alumno");
     const card = screen.getByRole("link", { name: /Mis beneficios y cupones/ });
     expect(card).toHaveTextContent("Descuentos exclusivos para alumnos");
@@ -50,49 +56,65 @@ describe("Mis beneficios y cupones", () => {
     expect(await screen.findByText("Pantalla de inicio")).toBeInTheDocument();
   });
 
-  it("alumno autorizado ve carrera, vigencia, códigos por distancia y enlace externo seguro", async () => {
-    rpc.mockResolvedValue({ data: { access: true, reason: "ok", benefits: [BENEFIT] }, error: null });
+  it("una tarjeta por carrera con datos del evento, descuento, fecha límite y todos los códigos a la vista", async () => {
+    rpc.mockResolvedValue(ok([BENEFIT, { ...BENEFIT, id: "b2", event_id: "ev-2", event_title: "Otra Carrera Ficticia", codes: [{ id: "c9", distance_label: null, code: "FICTICIO-OTRA" }] }]));
     renderAt();
-    expect(await screen.findByRole("heading", { name: "Gran Fondo Ficticio" })).toBeInTheDocument();
-    expect(rpc).toHaveBeenCalledWith("get_my_race_benefits");
-    expect(screen.getByText("15% OFF")).toBeInTheDocument();
-    expect(screen.getByText("Válido del 01/01/2027 al 31/03/2027")).toBeInTheDocument();
-    expect(screen.getByText("FICTICIO-100")).toBeInTheDocument();
-    expect(screen.getByText("FICTICIO-60")).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: /Ir a la inscripción/ });
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(rpc).toHaveBeenCalledWith("get_my_event_benefits", {});
+    expect(within(card).getByText("15% OFF")).toBeInTheDocument();
+    expect(within(card).getByText("Usalo hasta el 31/03/2027 inclusive")).toBeInTheDocument();
+    expect(within(card).getByText(/Carrera: 10\/04\/2027 · Ciudad Ficticia/)).toBeInTheDocument();
+    for (const code of ["FICTICIO-100", "FICTICIO-60", "FICTICIO-GRAL"]) expect(within(card).getByText(code)).toBeVisible();
+    const link = within(card).getByRole("link", { name: /Ir a la inscripción/ });
     expect(link).toHaveAttribute("href", "https://example.com/inscripcion");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(within(card).getByRole("link", { name: "Ver carrera" })).toHaveAttribute("href", "/eventos/ev-1");
   });
 
-  it("confirma «copiado» solo cuando el portapapeles realmente copió", async () => {
-    rpc.mockResolvedValue({ data: { access: true, reason: "ok", benefits: [BENEFIT] }, error: null });
+  it("un toque copia exactamente el código de cada distancia y solo entonces anuncia «Código copiado»", async () => {
+    rpc.mockResolvedValue(ok([BENEFIT]));
     const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    setClipboard({ writeText });
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
     renderAt();
-    fireEvent.click(await screen.findByRole("button", { name: "Copiar código FICTICIO-60" }));
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Código copiado"));
-    expect(writeText).toHaveBeenCalledWith("FICTICIO-60");
-    expect(screen.getByRole("button", { name: "Copiar código FICTICIO-60" })).toHaveTextContent("Copiado");
-    expect(screen.getByRole("button", { name: "Copiar código FICTICIO-100" })).toHaveTextContent("Copiar");
+    await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    expect(screen.getByRole("status")).toHaveTextContent("");
+    for (const [name, code] of [["Copiar código FICTICIO-100 (100 km)", "FICTICIO-100"], ["Copiar código FICTICIO-60 (60 km)", "FICTICIO-60"], ["Copiar código FICTICIO-GRAL", "FICTICIO-GRAL"]]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(code));
+      await waitFor(() => expect(screen.getByRole("button", { name })).toHaveTextContent("Copiado"));
+      expect(screen.getByRole("status")).toHaveTextContent("Código copiado");
+    }
+    expect(writeText).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByText("Copiado")).toHaveLength(1);
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
   });
 
-  it("si no se pudo copiar, avisa el error y no muestra «copiado»", async () => {
-    rpc.mockResolvedValue({ data: { access: true, reason: "ok", benefits: [BENEFIT] }, error: null });
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("denegado")) } });
-    (document as any).execCommand = vi.fn().mockReturnValue(false);
+  it("si el portapapeles falla o no existe, no dice «copiado» y ofrece copiarlo a mano", async () => {
+    rpc.mockResolvedValue(ok([BENEFIT]));
+    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error("denegado")) });
     renderAt();
-    fireEvent.click(await screen.findByRole("button", { name: "Copiar código FICTICIO-100" }));
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Copiar código FICTICIO-100" })).toHaveTextContent("Copiar");
+    fireEvent.click(await screen.findByRole("button", { name: "Copiar código FICTICIO-100 (100 km)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos copiarlo automáticamente");
+    expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(screen.queryByText("Copiado")).not.toBeInTheDocument();
+    expect(window.getSelection()?.toString()).toBe("FICTICIO-100");
+
+    setClipboard(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código FICTICIO-60 (60 km)" }));
+    await waitFor(() => expect(window.getSelection()?.toString()).toBe("FICTICIO-60"));
+    expect(screen.queryByText("Copiado")).not.toBeInTheDocument();
   });
 
-  it("no muestra como enlace una dirección que no es https", async () => {
-    rpc.mockResolvedValue({ data: { access: true, reason: "ok", benefits: [{ ...BENEFIT, registration_url: "javascript:alert(1)" }] }, error: null });
+  it("no muestra botón de inscripción si el enlace no es https (sin botones muertos)", async () => {
+    rpc.mockResolvedValue(ok([{ ...BENEFIT, registration_url: "javascript:alert(1)" }, { ...BENEFIT, id: "b3", event_id: "ev-3", event_title: "Sin Link", registration_url: null }]));
     renderAt();
-    await screen.findByRole("heading", { name: "Gran Fondo Ficticio" });
+    await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
     expect(screen.queryByRole("link", { name: /Ir a la inscripción/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Ver carrera" })).toHaveLength(2);
   });
 
   it("alumno sin derecho no ve códigos aunque la respuesta los trajera", async () => {
@@ -100,21 +122,48 @@ describe("Mis beneficios y cupones", () => {
     renderAt();
     expect(await screen.findByText("Tu plan actual no incluye beneficios")).toBeInTheDocument();
     expect(screen.queryByText("FICTICIO-100")).not.toBeInTheDocument();
-    expect(screen.queryByText("Gran Fondo Ficticio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 
-  it("estado vacío cuando no hay cupones vigentes", async () => {
-    rpc.mockResolvedValue({ data: { access: true, reason: "ok", benefits: [] }, error: null });
-    renderAt();
-    expect(await screen.findByText("Todavía no hay cupones disponibles")).toBeInTheDocument();
-  });
-
-  it("estado de error con reintento", async () => {
+  it("estado vacío y estado de error con reintento", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { message: "fallo" } });
     renderAt();
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar tus beneficios");
-    rpc.mockResolvedValueOnce({ data: { access: true, reason: "ok", benefits: [BENEFIT] }, error: null });
+    rpc.mockResolvedValueOnce(ok([]));
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByText("FICTICIO-100")).toBeInTheDocument();
+    expect(await screen.findByText("Todavía no hay cupones disponibles")).toBeInTheDocument();
+  });
+});
+
+describe("Beneficio en la ficha de la carrera", () => {
+  it("alumno autorizado ve el mismo beneficio, pedido para esa carrera", async () => {
+    rpc.mockResolvedValue(ok([BENEFIT]));
+    renderAt("/eventos/ev-1");
+    const card = await screen.findByRole("article", { name: "Beneficio de alumno: Gran Fondo Ficticio" });
+    expect(rpc).toHaveBeenCalledWith("get_my_event_benefits", { p_event_id: "ev-1" });
+    expect(within(card).getByText("FICTICIO-60")).toBeVisible();
+    expect(within(card).getByRole("link", { name: /Ir a la inscripción/ })).toBeInTheDocument();
+    expect(within(card).queryByRole("link", { name: "Ver carrera" })).not.toBeInTheDocument();
+  });
+
+  it("visitante sin sesión: no consulta ni muestra nada", async () => {
+    getSession.mockResolvedValue({ data: { session: null } });
+    renderAt("/eventos/ev-1");
+    await screen.findByText("Ficha de la carrera");
+    await waitFor(() => expect(getSession).toHaveBeenCalled());
+    expect(rpc).not.toHaveBeenCalled();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  });
+
+  it("alumno sin derecho o beneficio de otra carrera: no se muestra nada", async () => {
+    rpc.mockResolvedValue({ data: { access: false, reason: "sin_plan_con_beneficios", benefits: [BENEFIT] }, error: null });
+    const first = renderAt("/eventos/ev-1");
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    expect(screen.queryByText("FICTICIO-100")).not.toBeInTheDocument();
+    first.unmount();
+    rpc.mockResolvedValue(ok([{ ...BENEFIT, event_id: "otra" }]));
+    renderAt("/eventos/ev-1");
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("FICTICIO-100")).not.toBeInTheDocument();
   });
 });

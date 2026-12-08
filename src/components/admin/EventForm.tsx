@@ -23,6 +23,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { getPublicEventLink, getStudentEventLink, copyToClipboard } from "@/lib/eventLinks";
+import EventBenefitsEditor from "@/components/admin/EventBenefitsEditor";
 import { EventInstallmentsEditor } from "./EventInstallmentsEditor";
 import { useEffect as useEffectLegacy, useState as useStateLegacy } from "react";
 import { supabase as supabaseLegacy } from "@/integrations/supabase/client";
@@ -1291,6 +1292,16 @@ const EventForm = ({
       </fieldset>
 
 
+
+      {/* BENEFICIOS (solo carreras; se guarda aparte del evento) */}
+      {isEditing && (
+        <EventBenefitsEditor
+          eventId={eventId}
+          savedType={initialData?.type}
+          currentType={form.type}
+          savedRegistrationUrl={initialData?.metadata?.registration_url}
+        />
+      )}
 
       {/* COMPARTIR LINKS */}
       {isEditing && eventId && (

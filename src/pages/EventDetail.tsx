@@ -34,6 +34,7 @@ import EventPriceBanner from "@/components/event/EventPriceBanner";
 import EventPaymentPlansPublic from "@/components/event/EventPaymentPlansPublic";
 import { eventTypeBadgeLabel, getSpecialJornada } from "@/lib/specialJornada";
 import EventInquiryCtas, { packageWhatsAppUrl, parseInquiryCtas } from "@/components/event/EventInquiryCtas";
+import EventBenefitSection from "@/components/benefits/EventBenefitSection";
 import EventPackagesDrawer from "@/components/event/EventPackagesDrawer";
 import EventRoadbook from "@/components/reservation/EventRoadbook";
 import EventPromoBanner from "@/components/event/EventPromoBanner";
@@ -1088,6 +1089,9 @@ const EventDetail = () => {
               </Button>
             </div>
           )}
+
+          {/* Beneficio de alumno de esta carrera: solo para alumno autorizado; nada para el público */}
+          {event.type === "carrera" && !isDraftPreview && <EventBenefitSection eventId={event.id} />}
 
           {/* Informative events (hidden for special jornadas: their own CTA block above already explains the signup) */}
           {isInformativeOnly && !eventPast && !specialJornada && (

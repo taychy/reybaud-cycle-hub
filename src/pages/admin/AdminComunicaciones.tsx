@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Megaphone, Mail, CalendarDays, History, Trophy, Ticket } from "lucide-react";
+import { MessageCircle, Megaphone, Mail, CalendarDays, History, Trophy } from "lucide-react";
 import WhatsAppConciliador from "./WhatsAppConciliador";
 import AdminBroadcasts from "./AdminBroadcasts";
 import MailingTemplatePreview from "@/components/admin/MailingTemplatePreview";
@@ -9,10 +9,9 @@ import AdminEmailTemplates from "./AdminEmailTemplates";
 import ComunicacionesCalendario from "@/components/admin/ComunicacionesCalendario";
 import ComunicacionesHistorial from "@/components/admin/ComunicacionesHistorial";
 import MundialNewsAdmin from "@/components/admin/MundialNewsAdmin";
-import RaceBenefitsAdmin from "@/components/admin/RaceBenefitsAdmin";
 import { useAdminRole } from "@/hooks/useAdminRole";
 
-const VALID = ["calendario", "historial", "plantillas", "plantillas-mailing", "email-masivo", "whatsapp", "mundial", "beneficios"] as const;
+const VALID = ["calendario", "historial", "plantillas", "plantillas-mailing", "email-masivo", "whatsapp", "mundial"] as const;
 type Tab = (typeof VALID)[number];
 
 /**
@@ -69,7 +68,6 @@ const AdminComunicaciones = () => {
           <TabsTrigger value="plantillas" className="gap-1.5"><Mail className="w-4 h-4" />Plantillas automáticas</TabsTrigger>
           <TabsTrigger value="plantillas-mailing" className="gap-1.5"><Mail className="w-4 h-4" />Plantillas de mailing</TabsTrigger>
           {isAdmin && <TabsTrigger value="mundial" className="gap-1.5"><Trophy className="w-4 h-4" />Mundial UCI</TabsTrigger>}
-          {isAdmin && <TabsTrigger value="beneficios" className="gap-1.5"><Ticket className="w-4 h-4" />Beneficios y cupones</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="calendario" className="mt-0">
@@ -89,9 +87,6 @@ const AdminComunicaciones = () => {
         </TabsContent>
         <TabsContent value="mundial" className="mt-0">
           {isAdmin ? <MundialNewsAdmin /> : <p className="text-sm text-muted-foreground">Solo administradores.</p>}
-        </TabsContent>
-        <TabsContent value="beneficios" className="mt-0">
-          {isAdmin ? <RaceBenefitsAdmin /> : <p className="text-sm text-muted-foreground">Solo administradores.</p>}
         </TabsContent>
         <TabsContent value="whatsapp" className="mt-0">
           <WhatsAppConciliador embedded />

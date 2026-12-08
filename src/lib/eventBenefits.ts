@@ -1,43 +1,43 @@
-// Beneficios y cupones de carreras/eventos externos (separado de los descuentos financieros internos).
-// Los códigos nunca viven en el cliente: llegan solo desde get_my_race_benefits() cuando el servidor confirma el derecho.
+// Beneficios (cupones) de carreras. El evento es la única fuente de título, fecha, imagen y enlace de inscripción;
+// acá solo viven los atributos del cupón. Los códigos nunca están en el cliente: llegan desde get_my_event_benefits()
+// únicamente cuando el servidor confirma el derecho del alumno.
 
-export interface RaceBenefitCode { id?: string; distance_label: string | null; code: string }
+export interface EventBenefitCode { id?: string; distance_label: string | null; code: string }
 
-export interface RaceBenefit {
+export interface EventBenefit {
   id: string;
-  race_name: string;
-  description: string | null;
+  event_id: string;
+  event_title: string;
+  event_date: string | null;
+  event_end_date: string | null;
+  event_location: string | null;
+  event_image_url: string | null;
   discount_label: string;
+  conditions: string | null;
   valid_from: string;
   valid_until: string;
   registration_url: string | null;
-  image_url: string | null;
-  event_id: string | null;
-  codes: RaceBenefitCode[];
+  codes: EventBenefitCode[];
 }
 
-export type RaceBenefitStatus = "borrador" | "activo";
+export type EventBenefitStatus = "borrador" | "activo";
 
-export interface RaceBenefitDraft {
-  id?: string;
-  race_name: string;
-  description: string;
+export interface EventBenefitDraft {
   discount_label: string;
+  conditions: string;
   valid_from: string;
   valid_until: string;
-  registration_url: string;
-  image_url: string;
-  event_id: string;
-  status: RaceBenefitStatus;
+  registration_url_override: string;
+  status: EventBenefitStatus;
   codes: { distance_label: string; code: string }[];
 }
 
-export const EMPTY_BENEFIT_DRAFT: RaceBenefitDraft = {
-  race_name: "", description: "", discount_label: "", valid_from: "", valid_until: "",
-  registration_url: "", image_url: "", event_id: "", status: "borrador", codes: [{ distance_label: "", code: "" }],
+export const EMPTY_EVENT_BENEFIT_DRAFT: EventBenefitDraft = {
+  discount_label: "", conditions: "", valid_from: "", valid_until: "", registration_url_override: "", status: "borrador",
+  codes: [{ distance_label: "", code: "" }],
 };
 
-export interface MyRaceBenefits { access: boolean; reason: string; benefits: RaceBenefit[] }
+export interface MyEventBenefits { access: boolean; reason: string; benefits: EventBenefit[] }
 
 /** Solo enlaces https bien formados; cualquier otra cosa no se muestra como enlace. */
 export function isSafeHttpsUrl(url: string | null | undefined): url is string {
@@ -61,7 +61,7 @@ export function todayInArgentina(now: Date = new Date()): string {
 
 export type BenefitAdminState = "borrador" | "programado" | "vigente" | "vencido";
 
-/** Estado informativo para el panel de administración (la visibilidad real la decide el servidor). */
+/** Estado informativo para administración (la visibilidad real la decide el servidor). Vigencia inclusiva en ambos extremos. */
 export function benefitAdminState(b: { status: string; valid_from: string; valid_until: string }, today: string = todayInArgentina()): BenefitAdminState {
   if (b.status !== "activo") return "borrador";
   if (today < b.valid_from) return "programado";
@@ -70,30 +70,31 @@ export function benefitAdminState(b: { status: string; valid_from: string; valid
 }
 
 export const BENEFIT_ADMIN_STATE_LABEL: Record<BenefitAdminState, string> = {
-  borrador: "Borrador", programado: "Activo · todavía no empezó", vigente: "Visible para alumnos", vencido: "Vencido",
+  borrador: "Borrador · no visible", programado: "Activo · todavía no empezó", vigente: "Activo y vigente", vencido: "Vencido · no visible",
 };
 
 /** Códigos con contenido, recortados. */
-export function cleanDraftCodes(codes: RaceBenefitDraft["codes"]): RaceBenefitCode[] {
+export function cleanDraftCodes(codes: EventBenefitDraft["codes"]): EventBenefitCode[] {
   return codes
     .map((c) => ({ distance_label: c.distance_label.trim() || null, code: c.code.trim() }))
     .filter((c) => c.code.length > 0);
 }
 
-export function validateBenefitDraft(d: RaceBenefitDraft, status: RaceBenefitStatus): string | null {
-  if (d.race_name.trim().length < 2) return "Falta el nombre de la carrera.";
+/** `eventRegistrationUrl` es el link de inscripción ya guardado en la carrera. */
+export function validateEventBenefitDraft(d: EventBenefitDraft, status: EventBenefitStatus, eventRegistrationUrl: string | null | undefined): string | null {
   if (!d.discount_label.trim()) return "Indicá el descuento (por ejemplo «15% OFF»).";
   if (!ISO_DATE.test(d.valid_from) || !ISO_DATE.test(d.valid_until)) return "Elegí la vigencia desde y hasta.";
   if (d.valid_until < d.valid_from) return "La fecha «hasta» no puede ser anterior a «desde».";
-  if (d.registration_url.trim() && !isSafeHttpsUrl(d.registration_url.trim())) return "El enlace de inscripción debe empezar con https://";
-  if (d.image_url.trim() && !isSafeHttpsUrl(d.image_url.trim())) return "El enlace de la imagen debe empezar con https://";
-  const codes = cleanDraftCodes(d.codes);
+  const override = d.registration_url_override.trim();
+  if (override && !isSafeHttpsUrl(override)) return "El enlace alternativo debe empezar con https://";
   if (d.codes.some((c) => c.distance_label.trim() && !c.code.trim())) return "Hay una distancia sin código.";
+  if (d.codes.some((c) => /\s/.test(c.code.trim()))) return "Los códigos no pueden tener espacios.";
+  const codes = cleanDraftCodes(d.codes);
   const keys = codes.map((c) => `${c.code.toLowerCase()}|${(c.distance_label ?? "").toLowerCase()}`);
   if (new Set(keys).size !== keys.length) return "Hay un código repetido para la misma distancia.";
   if (status === "activo") {
-    if (!d.registration_url.trim()) return "Para activarlo, cargá el enlace de inscripción.";
     if (codes.length === 0) return "Para activarlo, cargá al menos un código.";
+    if (!override && !isSafeHttpsUrl((eventRegistrationUrl ?? "").trim())) return "Para activarlo, la carrera necesita un «Link de inscripción» https (o cargá un enlace alternativo).";
   }
   return null;
 }
@@ -107,27 +108,29 @@ export function benefitsDeniedMessage(reason: string): { title: string; body: st
 }
 
 /** Normaliza la respuesta del servidor; ante cualquier forma inesperada, deniega. */
-export function parseMyRaceBenefits(raw: unknown): MyRaceBenefits {
-  const r = raw as Partial<MyRaceBenefits> | null;
+export function parseMyEventBenefits(raw: unknown): MyEventBenefits {
+  const r = raw as Partial<MyEventBenefits> | null;
   if (!r || r.access !== true || !Array.isArray(r.benefits)) {
     return { access: false, reason: typeof r?.reason === "string" ? r.reason : "desconocido", benefits: [] };
   }
   return {
     access: true,
     reason: typeof r.reason === "string" ? r.reason : "ok",
-    benefits: r.benefits.map((b) => ({ ...b, codes: Array.isArray(b.codes) ? b.codes : [] })),
+    benefits: r.benefits
+      .filter((b) => b && typeof b.event_id === "string")
+      .map((b) => ({ ...b, codes: Array.isArray(b.codes) ? b.codes.filter((c) => c && typeof c.code === "string" && c.code.length > 0) : [] })),
   };
 }
 
-/** Copia al portapapeles y confirma solo si realmente se copió. */
-export async function copyText(text: string): Promise<boolean> {
+/** Copia EXACTAMENTE el texto recibido y devuelve true solo si realmente se copió. */
+export async function copyExact(text: string): Promise<boolean> {
   try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
   } catch { /* se intenta el método alternativo */ }
   try {
     const el = document.createElement("textarea");
     el.value = text; el.setAttribute("readonly", ""); el.style.position = "fixed"; el.style.opacity = "0";
-    document.body.appendChild(el); el.select();
+    document.body.appendChild(el); el.select(); el.setSelectionRange(0, text.length);
     const ok = document.execCommand("copy");
     document.body.removeChild(el);
     return ok === true;
