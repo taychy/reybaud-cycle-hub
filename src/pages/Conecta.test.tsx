@@ -42,6 +42,21 @@ describe("Conectá con Reybaud", () => {
     expect(await screen.findByText("Dirección de prueba 123")).toBeInTheDocument();
   });
 
+  it("muestra los cuatro sponsors confirmados, con enlace solo si está verificado", () => {
+    renderPage();
+    const region = screen.getByRole("region", { name: "Nos acompañan" });
+    const items = Array.from(region.querySelectorAll("li"));
+    expect(items).toHaveLength(4);
+    expect(screen.getByRole("link", { name: "Scott (sitio oficial)" })).toHaveAttribute("href", "https://www.scott-sports.com/");
+    expect(screen.getByRole("link", { name: "Santini (sitio oficial)" })).toHaveAttribute("href", "https://santinicycling.com.ar/");
+    expect(screen.getByRole("link", { name: "Bont Cycling (sitio oficial)" })).toHaveAttribute("href", "https://bontcycling.com/");
+    expect(screen.getByAltText("Scott")).toBeInTheDocument();
+    expect(screen.getByAltText("Santini")).toBeInTheDocument();
+    expect(region).toHaveTextContent("Bont Cycling");
+    expect(region).toHaveTextContent("Classique");
+    expect(screen.queryByRole("link", { name: /Classique/ })).not.toBeInTheDocument();
+  });
+
   it("no envía sin email válido ni sin consentimiento", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Suscribirme" }));

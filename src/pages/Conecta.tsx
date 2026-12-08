@@ -11,6 +11,7 @@ import {
   CONECTA_EVENT_TYPE_LABEL, CONECTA_INSTAGRAM_URL, CONECTA_WHATSAPP_URL,
   formatConectaEventDate, localToday, pickConectaEvents, type ConectaEvent,
 } from "@/lib/conecta";
+import { CONECTA_SPONSORS } from "@/lib/conectaSponsors";
 import { getMarketingConsent, trackMetaEvent } from "@/lib/metaPixel";
 
 /** Franjas diagonales de marca (naranja + celeste), como en el isologo. */
@@ -180,7 +181,26 @@ export default function Conecta() {
           </a>
         </section>
 
-        <footer className="border-t border-border pt-6 text-center text-xs text-muted-foreground">
+        <section aria-labelledby="sponsors-titulo" className="border-t border-border pt-8 text-center">
+          <h2 id="sponsors-titulo" className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">Nos acompañan</h2>
+          <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {CONECTA_SPONSORS.map((sponsor) => {
+              const mark = sponsor.logoUrl
+                ? <img src={sponsor.logoUrl} alt={sponsor.name} loading="lazy" className={`max-h-7 w-auto max-w-[120px] object-contain opacity-80 transition-opacity group-hover:opacity-100 ${sponsor.invertToWhite ? "brightness-0 invert" : ""}`} />
+                : <span className="font-heading text-lg font-semibold uppercase tracking-[0.15em] text-foreground/80 transition-colors group-hover:text-foreground">{sponsor.name}</span>;
+              const box = "group flex h-16 items-center justify-center rounded-xl border border-border bg-card px-3";
+              return (
+                <li key={sponsor.name}>
+                  {sponsor.url
+                    ? <a href={sponsor.url} target="_blank" rel="noopener noreferrer" aria-label={`${sponsor.name} (sitio oficial)`} className={`${box} transition-colors hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan`}>{mark}</a>
+                    : <div className={box}>{mark}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <footer className="pt-2 text-center text-xs text-muted-foreground">
           <p>Ciclismo Reybaud</p>
           <Link to="/politica-privacidad" className="mt-1 inline-block underline underline-offset-2">Política de privacidad</Link>
         </footer>
