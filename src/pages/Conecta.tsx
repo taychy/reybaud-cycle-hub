@@ -186,8 +186,8 @@ export default function Conecta() {
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {CONECTA_SPONSORS.map((sponsor) => {
               const mark = sponsor.logoUrl
-                ? <img src={sponsor.logoUrl} alt={sponsor.name} loading="lazy" className={`max-h-7 w-auto max-w-[120px] object-contain opacity-80 transition-opacity group-hover:opacity-100 ${sponsor.invertToWhite ? "brightness-0 invert" : ""}`} />
-                : <span className="font-heading text-lg font-semibold uppercase tracking-[0.15em] text-foreground/80 transition-colors group-hover:text-foreground">{sponsor.name}</span>;
+                ? <img src={sponsor.logoUrl} alt={sponsor.name} loading="lazy" className={`max-h-7 w-auto max-w-full object-contain opacity-80 transition-opacity group-hover:opacity-100 ${sponsor.invertToWhite ? "brightness-0 invert" : ""}`} />
+                : <span className="font-heading text-base font-semibold uppercase leading-tight tracking-[0.12em] text-foreground/80 transition-colors group-hover:text-foreground">{sponsor.name}</span>;
               const box = "group flex h-16 items-center justify-center rounded-xl border border-border bg-card px-3";
               return (
                 <li key={sponsor.name}>
