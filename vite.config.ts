@@ -68,6 +68,8 @@ export default defineConfig(({ mode }) => ({
           /^\/eventos\/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\/?$/,
           /^\/san-luis-2027\/?$/,
           /^\/jornada\/[^/]+\/?$/,
+          // Landing institucional con QR impreso: index.html siempre fresco.
+          /^\/conecta\/?$/,
         ],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // NO usar clientsClaim/skipWaiting con registerType: "prompt".

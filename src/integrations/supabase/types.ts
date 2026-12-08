@@ -10156,6 +10156,60 @@ export type Database = {
           },
         ]
       }
+      marketing_signup_events: {
+        Row: {
+          consent_at: string
+          consent_text: string
+          consent_version: string
+          contact_id: string | null
+          created_at: string
+          email: string
+          id: string
+          outcome: string
+          signup_day: string
+          source: string
+          user_agent: string | null
+          utm: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          consent_at?: string
+          consent_text: string
+          consent_version: string
+          contact_id?: string | null
+          created_at?: string
+          email: string
+          id?: string
+          outcome: string
+          signup_day?: string
+          source: string
+          user_agent?: string | null
+          utm?: NonNullable<Json>
+        }
+        Update: {
+          consent_at?: string
+          consent_text?: string
+          consent_version?: string
+          contact_id?: string | null
+          created_at?: string
+          email?: string
+          id?: string
+          outcome?: string
+          signup_day?: string
+          source?: string
+          user_agent?: string | null
+          utm?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_signup_events_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "marketing_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mejoras_sugeridas: {
         Row: {
           autor_email: string
@@ -25334,6 +25388,17 @@ export type Database = {
           p_slug: string
           p_telefono: string
           p_user_agent?: string
+        }
+        Returns: Json
+      }
+      subscribe_marketing_newsletter: {
+        Args: {
+          p_consent: boolean
+          p_consent_version: string
+          p_email: string
+          p_source: string
+          p_utm?: Json
+          p_website?: string
         }
         Returns: Json
       }

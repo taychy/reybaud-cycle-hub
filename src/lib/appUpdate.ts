@@ -33,7 +33,7 @@ export const getAppLaunchDestination = (targetURL: string, origin: string): stri
   try {
     const target = new URL(targetURL);
     if (target.origin !== origin) return null;
-    const allowed = target.pathname === "/formacion-inicial" || target.pathname.startsWith("/preinscripcion/") ||
+    const allowed = target.pathname === "/formacion-inicial" || /^\/conecta\/?$/.test(target.pathname) || target.pathname.startsWith("/preinscripcion/") ||
       target.pathname === "/viaje/encuesta-gastronomica" || target.pathname === "/viaje/mi-reserva" ||
       isRsvpLinkPath(target.pathname) || isRsvpEventEntryPath(target.pathname) || isPublicJornadaPath(target.pathname) ||
       isEventLandingPath(target.pathname);
