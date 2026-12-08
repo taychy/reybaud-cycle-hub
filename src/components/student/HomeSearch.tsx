@@ -6,6 +6,7 @@ import {
   Ticket, TrendingUp, Trophy, X, type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { isCatalogSellable, isFormationProgram } from "@/lib/programCatalogVisibility";
 import { isInternalCatalogPlan } from "@/lib/scheduledTariff";
 import {
@@ -40,7 +41,9 @@ const MODULE_ICONS: Record<HomeSearchModuleId, LucideIcon> = {
   formacion: GraduationCap, tienda: ShoppingBag, beneficios: Ticket, cuenta: CreditCard, progreso: TrendingUp,
 };
 const CATEGORY_LABEL: Record<HomeSearchCategory, string> = { carreras: "Carreras", camps: "Training Camps" };
-const STALE = 5 * 60 * 1000;
+// Sin caché entre aperturas: cada vez que se abre el buscador se vuelve a consultar,
+// para no mostrar contenido despublicado ni resultados de otra sesión.
+const FRESH = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: 1 } as const;
 const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -60,12 +63,35 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
   const deferredQuery = query;
   const hasQuery = normalizeSearch(deferredQuery).length >= HOME_SEARCH_MIN_CHARS;
 
+  // Identidad efectiva (sesión + ficha vista en modo "ver como"): aísla el caché por perfil.
+  const { isImpersonating, targetAlumno } = useImpersonation();
+  const [userId, setUserId] = useState<string | null>(null);
+  const knownUser = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!alive || knownUser.current !== undefined) return;
+      knownUser.current = data.session?.user?.id ?? null;
+      setUserId(knownUser.current);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user?.id ?? null;
+      // Solo ante un cambio real de usuario (no en renovaciones de sesión): cerrar y limpiar.
+      if (knownUser.current !== undefined && knownUser.current !== next) { setOpen(false); setQuery(""); }
+      knownUser.current = next;
+      setUserId(next);
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); };
+  }, []);
+  const identity = userId ? `${userId}:${isImpersonating ? targetAlumno?.id ?? "?" : "self"}` : null;
+  const scope = [identity, canViewEvents, canViewProgress] as const;
+
   // Las consultas se disparan recién al abrir el buscador y se filtran en memoria.
   // Mismos filtros que el listado de Eventos del alumno; solo si el panel permite ver eventos.
   const eventsQuery = useQuery({
-    queryKey: ["home-search", "events"],
-    enabled: open && canViewEvents,
-    staleTime: STALE,
+    queryKey: ["home-search", "events", ...scope],
+    enabled: open && !!identity && canViewEvents,
+    ...FRESH,
     queryFn: async (): Promise<HomeSearchEvent[]> => {
       const { data, error } = await supabase
         .from("events")
@@ -82,9 +108,9 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
 
   // Mismo filtro que la Tienda del alumno (productos activos).
   const productsQuery = useQuery({
-    queryKey: ["home-search", "products"],
-    enabled: open,
-    staleTime: STALE,
+    queryKey: ["home-search", "products", ...scope],
+    enabled: open && !!identity,
+    ...FRESH,
     queryFn: async (): Promise<HomeSearchProduct[]> => {
       const { data, error } = await supabase
         .from("store_products")
@@ -99,9 +125,9 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
 
   // Misma regla de oferta que el catálogo: solo programas de formación con inscripción vigente.
   const formationQuery = useQuery({
-    queryKey: ["home-search", "formation"],
-    enabled: open,
-    staleTime: STALE,
+    queryKey: ["home-search", "formation", ...scope],
+    enabled: open && !!identity,
+    ...FRESH,
     queryFn: async (): Promise<string[]> => {
       const { data, error } = await supabase
         .from("planes")
@@ -115,12 +141,17 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
     },
   });
 
+  // Solo se usan datos de la consulta vigente de este perfil; mientras se refresca no se muestran los anteriores.
+  const eventsData = eventsQuery.isSuccess && !eventsQuery.isFetching ? eventsQuery.data : undefined;
+  const productsData = productsQuery.isSuccess && !productsQuery.isFetching ? productsQuery.data : undefined;
+  const formationData = formationQuery.isSuccess && !formationQuery.isFetching ? formationQuery.data : undefined;
+
   const ctx = useMemo(() => ({
     canViewEvents,
     canViewProgress,
-    formationOnSale: (formationQuery.data?.length ?? 0) > 0,
-    formationNames: formationQuery.data ?? [],
-  }), [canViewEvents, canViewProgress, formationQuery.data]);
+    formationOnSale: (formationData?.length ?? 0) > 0,
+    formationNames: formationData ?? [],
+  }), [canViewEvents, canViewProgress, formationData]);
 
   const groups = useMemo<Group[]>(() => {
     const out: Group[] = [];
@@ -131,7 +162,7 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
       icon: e.type === "carrera" ? Flag : e.type === "camp" || e.type === "viaje" ? Mountain : MapPin,
       action: { type: "navigate", to: `/eventos/${e.id}` },
     });
-    const events = canViewEvents ? eventsQuery.data ?? [] : [];
+    const events = canViewEvents ? eventsData ?? [] : [];
 
     if (category) {
       const found = searchEvents(events, hasQuery ? deferredQuery : "", { today: todayISO(), category, limit: HOME_SEARCH_CATEGORY_LIMIT });
@@ -150,7 +181,7 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
     if (hasQuery) {
       const found = searchEvents(events, deferredQuery, { today: todayISO() });
       if (found.length) out.push({ key: "events", label: "Eventos", options: found.map(eventOption) });
-      const products = searchProducts(productsQuery.data ?? [], deferredQuery);
+      const products = searchProducts(productsData ?? [], deferredQuery);
       if (products.length) {
         out.push({
           key: "products",
@@ -163,14 +194,14 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
       }
     }
     return out;
-  }, [category, hasQuery, deferredQuery, ctx, canViewEvents, eventsQuery.data, productsQuery.data]);
+  }, [category, hasQuery, deferredQuery, ctx, canViewEvents, eventsData, productsData]);
 
   const options = useMemo(() => groups.flatMap((g) => g.options), [groups]);
   useEffect(() => { setActive(0); }, [deferredQuery, category, options.length]);
 
   const needsData = hasQuery || !!category;
-  const loading = needsData && ((canViewEvents && eventsQuery.isLoading) || (!category && productsQuery.isLoading));
-  const failed = needsData && ((canViewEvents && eventsQuery.isError) || (!category && productsQuery.isError));
+  const loading = needsData && (!identity || (canViewEvents && eventsQuery.isFetching) || (!category && productsQuery.isFetching));
+  const failed = needsData && !loading && ((canViewEvents && eventsQuery.isError) || (!category && productsQuery.isError));
 
   const close = () => { setOpen(false); setCategory(null); };
   const reset = () => { setQuery(""); close(); };
