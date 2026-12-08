@@ -61,6 +61,12 @@ export default {
           DEFAULT: "hsl(var(--cyan))",
           light: "hsl(var(--cyan-light))",
         },
+        search: {
+          DEFAULT: "hsl(var(--search))",
+          foreground: "hsl(var(--search-foreground))",
+          muted: "hsl(var(--search-muted))",
+          border: "hsl(var(--search-border))",
+        },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",

@@ -52,6 +52,12 @@
     --orange-dark: 27 90% 42%;
     --cyan: 195 80% 60%;
     --cyan-light: 195 75% 70%;
+
+    /* Barra del buscador de Inicio: superficie clara en cualquier tema */
+    --search: 0 0% 100%;
+    --search-foreground: 0 0% 9%;
+    --search-muted: 0 0% 38%;
+    --search-border: 0 0% 85%;
   }
 }
 

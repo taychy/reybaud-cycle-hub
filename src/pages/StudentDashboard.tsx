@@ -32,6 +32,7 @@ import FailedRenewalBanner from "@/components/FailedRenewalBanner";
 import PendingAutoRenewalBanner from "@/components/PendingAutoRenewalBanner";
 import HomeTrainingExtras from "@/components/HomeTrainingExtras";
 import BenefitsHomeCard from "@/components/student/BenefitsHomeCard";
+import HomeSearch from "@/components/student/HomeSearch";
 import logo from "@/assets/logo.png";
 import type { Tables } from "@/integrations/supabase/types";
 import { subscriptionAmount } from "@/lib/subscriptionAmount";
@@ -603,6 +604,15 @@ const StudentDashboard = () => {
               </p>
             </div>
 
+            {/* Buscador de Inicio */}
+            <HomeSearch
+              canViewEvents={!!accessPerms?.canViewEvents}
+              canViewProgress={!!accessPerms?.canViewProgress}
+              onOpenSchedules={() => setSchedulesOpen(true)}
+              onGoToTab={handleTabChange}
+              onGoToTraining={() => document.getElementById("home-entrenamientos")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            />
+
             {/* Weather */}
             <WeatherBar />
 
@@ -669,6 +679,9 @@ const StudentDashboard = () => {
 
             {/* Acceso a beneficios y cupones de carreras */}
             <BenefitsHomeCard />
+
+            {/* Ancla para el acceso «Entrenamientos» del buscador */}
+            <div id="home-entrenamientos" className="h-0 -mb-5 scroll-mt-4" aria-hidden="true" />
 
             {/* Training detail view */}
             {entrenamiento ? (
