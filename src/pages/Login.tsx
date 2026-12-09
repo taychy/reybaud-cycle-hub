@@ -60,8 +60,9 @@ async function redirectByRole(userId: string, navigate: ReturnType<typeof useNav
     return;
   }
 
-  // No role found
-  navigate("/", { replace: true });
+  // No role found: the caller must leave the loading screen and explain it.
+  // Navigating to "/" from "/" is a no-op and used to leave "Cargando..." forever.
+  return false;
 }
 
 const Login = () => {
@@ -119,7 +120,11 @@ const Login = () => {
         .maybeSingle();
 
       if (!alumno) {
-        await redirectByRole(userId, navigate, targetReturnTo);
+        const redirected = await redirectByRole(userId, navigate, targetReturnTo);
+        if (redirected === false) {
+          setCheckingSession(false);
+          setLoginError(t("login.noPortalAccess"));
+        }
         return;
       }
 

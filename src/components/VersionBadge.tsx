@@ -22,7 +22,7 @@ const VersionBadge = () => {
     if (typeof window === "undefined") return "live" as const;
     const host = window.location.hostname;
     if (host === "localhost" || host === "127.0.0.1") return "dev" as const;
-    if (host.includes("id-preview--") || host.includes("lovableproject.com"))
+    if (/^id-preview(-[a-z0-9]+)?--/.test(host) || host.includes("lovableproject.com"))
       return "preview" as const;
     return "live" as const;
   })();

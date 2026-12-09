@@ -63,6 +63,7 @@
     "magicLinkSuccess": "Enlace de acceso enviado. Revisá tu bandeja de entrada.",
     "enterEmail": "Ingresá tu email.",
     "userNotFound": "No se encontró un usuario con ese email.",
+    "noPortalAccess": "Tu cuenta todavía no tiene acceso a la app. Si creés que es un error, contactate con administración.",
     "accessDisabled": "Tu acceso está deshabilitado. Si creés que esto es un error, contactate con administración.",
     "accountInactive": "Tu cuenta se encuentra inactiva. Contactate con administración para reactivarla.",
     "pendingApproval": "Tu registro está pendiente de aprobación. Te avisaremos cuando esté listo.",

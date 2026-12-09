@@ -63,6 +63,7 @@
     "magicLinkSuccess": "Access link sent. Check your inbox.",
     "enterEmail": "Enter your email.",
     "userNotFound": "No user found with that email.",
+    "noPortalAccess": "Your account doesn't have access to the app yet. If you think this is an error, contact administration.",
     "accessDisabled": "Your access is disabled. If you think this is an error, contact administration.",
     "accountInactive": "Your account is inactive. Contact administration to reactivate it.",
     "pendingApproval": "Your registration is pending approval. We'll notify you when it's ready.",
