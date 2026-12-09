@@ -36,6 +36,7 @@ import HomeSearch from "@/components/student/HomeSearch";
 import logo from "@/assets/logo.png";
 import type { Tables } from "@/integrations/supabase/types";
 import { subscriptionAmount } from "@/lib/subscriptionAmount";
+import { getHomePaymentNotice, hasFullScholarship, type HomePaymentNotice } from "@/lib/studentPaymentNotice";
 
 type Alumno = Tables<"alumnos">;
 type Entrenamiento = Tables<"entrenamientos">;
@@ -85,6 +86,7 @@ const StudentDashboard = () => {
   const [pendingPayments, setPendingPayments] = useState<PendingPaymentInfo[]>([]);
   const [activeTab, setActiveTab] = useState<"hoy" | "eventos" | "tienda" | "progreso" | "mas">(initialTab);
   const [accessPerms, setAccessPerms] = useState<AccessPermissions | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<HomePaymentNotice | null>(null);
   const [bestFechaFin, setBestFechaFin] = useState<string | null>(null);
   const { toast } = useToast();
   const [showInstallBanner, setShowInstallBanner] = useState(
@@ -187,6 +189,22 @@ const StudentDashboard = () => {
           origen_registro: s.origen_registro,
         }));
         const perms = getAccessPermissions(subInputs);
+
+        // Aviso de pago: solo con mensualidad cobrable real (beca total vigente,
+        // canceladas y períodos saldados no generan cartel ni acciones de pago).
+        let fullScholarship = false;
+        if (perms.bannerMessage) {
+          const { data: becas } = await supabase
+            .from("descuentos_alumno" as any)
+            .select("activo, fecha_inicio, fecha_fin, descuentos!inner(activo, tipo, valor, vigencia_desde, vigencia_hasta)")
+            .eq("alumno_id", alumnoData.id)
+            .eq("activo", true);
+          if (cancelled) return;
+          const n = new Date();
+          const hoy = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+          fullScholarship = hasFullScholarship(becas as any, hoy);
+        }
+        setPaymentNotice(getHomePaymentNotice({ perms, subs: allSubs as any, fullScholarship, esStaff }));
         setAccessPerms(
           esStaff && perms.bannerType
             ? {
@@ -414,14 +432,10 @@ const StudentDashboard = () => {
   };
 
   const renderAccessBanner = () => {
-    if (!accessPerms?.bannerMessage) return null;
-    const isError = accessPerms.bannerType === "error";
-    const status = accessPerms.status;
-    const isSinPlan = status === "sin_plan" || status === "cancelada" || status === "vencida";
-
-    let title = "Pago pendiente";
-    if (status === "acceso_pausado") title = "Acceso pausado por pago pendiente";
-    else if (isSinPlan) title = "Sin plan activo";
+    if (!paymentNotice) return null;
+    const isError = paymentNotice.tone === "error";
+    const isSinPlan = paymentNotice.kind === "sin_plan";
+    const title = paymentNotice.title;
 
     return (
       <div className={`rounded-xl border p-4 space-y-3 ${
@@ -439,10 +453,10 @@ const StudentDashboard = () => {
             <p className={`text-sm font-medium ${isError ? "text-destructive" : "text-amber-500"}`}>
               {title}
             </p>
-            <p className="text-xs text-muted-foreground">{accessPerms.bannerMessage}</p>
+            <p className="text-xs text-muted-foreground">{paymentNotice.message}</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        {paymentNotice.kind !== "beca" && <div className="flex gap-2">
           {isSinPlan ? (
             <Button variant="gold" size="sm" onClick={() => navigate("/planes?returnTo=/alumno")} className="flex-1">
               Elegir plan
@@ -457,7 +471,7 @@ const StudentDashboard = () => {
               </Button>
             </>
           )}
-        </div>
+        </div>}
         <a
           href="https://wa.me/5491140312299?text=Hola%2C%20necesito%20ayuda%20con%20mi%20pago"
           target="_blank"
