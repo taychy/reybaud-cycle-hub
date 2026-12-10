@@ -1072,6 +1072,13 @@
       "when": 1796760333787,
       "tag": "0152_event_benefits_replace_race_benefits",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796925604142,
+      "tag": "0153_store_delivery_cases",
+      "breakpoints": true
     }
   ]
 }

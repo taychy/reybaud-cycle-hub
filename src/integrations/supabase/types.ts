@@ -16466,6 +16466,100 @@ export type Database = {
           },
         ]
       }
+      store_delivery_cases: {
+        Row: {
+          actor: string
+          created_at: string
+          id: string
+          item_id: string
+          kind: string
+          note: string | null
+          order_id: string
+          original: NonNullable<Json>
+          outcome: string | null
+          quantity: number
+          replacement_movement: string | null
+          request_id: string
+          requested: Json | null
+          resolved_at: string | null
+          resolved_by: string | null
+          source_exchange: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          created_at?: string
+          id?: string
+          item_id: string
+          kind: string
+          note?: string | null
+          order_id: string
+          original: NonNullable<Json>
+          outcome?: string | null
+          quantity: number
+          replacement_movement?: string | null
+          request_id: string
+          requested?: Json | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          source_exchange?: string | null
+        }
+        Update: {
+          actor?: string
+          created_at?: string
+          id?: string
+          item_id?: string
+          kind?: string
+          note?: string | null
+          order_id?: string
+          original?: NonNullable<Json>
+          outcome?: string | null
+          quantity?: number
+          replacement_movement?: string | null
+          request_id?: string
+          requested?: Json | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          source_exchange?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_delivery_cases_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "store_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_delivery_cases_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "store_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_delivery_cases_replacement_movement_fkey"
+            columns: ["replacement_movement"]
+            isOneToOne: false
+            referencedRelation: "stock_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_delivery_cases_replacement_movement_fkey"
+            columns: ["replacement_movement"]
+            isOneToOne: false
+            referencedRelation: "vw_stock_negativo"
+            referencedColumns: ["movimiento_id"]
+          },
+          {
+            foreignKeyName: "store_delivery_cases_source_exchange_fkey"
+            columns: ["source_exchange"]
+            isOneToOne: true
+            referencedRelation: "store_cambios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       store_order_items: {
         Row: {
           campaign_id: string | null
@@ -25426,6 +25520,17 @@ export type Database = {
         Args: { p_product: string; p_variant: Json }
         Returns: undefined
       }
+      store_open_delivery_case: {
+        Args: {
+          p_exchange?: string
+          p_item: string
+          p_kind: string
+          p_quantity: number
+          p_request: string
+          p_variant: Json
+        }
+        Returns: string
+      }
       store_order_compromete_stock: {
         Args: { p_status: string }
         Returns: boolean
@@ -25433,6 +25538,37 @@ export type Database = {
       store_order_estados_comprometidos: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      store_prepare_exchange_original: {
+        Args: {
+          p_cambio_id: string
+          p_metodo: Database["public"]["Enums"]["cambio_metodo"]
+          p_producto_id: string
+          p_variante: Json
+        }
+        Returns: Json
+      }
+      store_request_exchange_original: {
+        Args: {
+          p_comentario: string
+          p_compra_id: string
+          p_fotos: string[]
+          p_motivo: Database["public"]["Enums"]["cambio_motivo"]
+          p_origen_tipo: string
+          p_preorder_id: string
+          p_producto_id: string
+          p_variante_destino: Json
+          p_variante_origen: Json
+        }
+        Returns: string
+      }
+      store_resolve_delivery_case: {
+        Args: { p_case: string; p_note?: string; p_outcome: string }
+        Returns: undefined
+      }
+      store_swap_delivery_variant: {
+        Args: { p_case: string }
+        Returns: undefined
       }
       student_benefits_access_reason: {
         Args: Record<PropertyKey, never>
