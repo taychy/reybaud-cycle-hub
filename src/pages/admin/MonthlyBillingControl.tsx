@@ -30,7 +30,7 @@ async function readSubs(): Promise<Sub[]> {
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase.from("suscripciones")
       .select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, precio_final, planes(nombre, categoria, frecuencia, renovacion_auto_permitida, es_programa_cerrado, precio, moneda)")
-      .order("fecha_inicio", { ascending: false }).range(offset, offset + PAGE - 1);
+      .order("fecha_inicio", { ascending: false }).order("id", { ascending: true }).range(offset, offset + PAGE - 1);
     if (error) throw error;
     const page = (data || []) as unknown as Sub[];
     out.push(...page);
@@ -134,7 +134,7 @@ export default function MonthlyBillingControl() {
               : "No hay suscripción vigente. Último período registrado: " + lastPeriod + (paid(latest) ? " (pagado)." : " (pago no confirmado)."),
           });
         }
-        if (!stopped) { setIssues(found); setChecked(checkedIds.size); setPeriodSubs(activeSubs.length); }
+        if (!stopped) { setIssues(found); setChecked(checkedIds.size); setPeriodSubs(activeSubs.filter((sub) => checkedIds.has(sub.alumno_id)).length); }
       } catch (e) {
         if (!stopped) setError(e instanceof Error ? e.message : "No se pudo cargar la revisión.");
       } finally { if (!stopped) setLoading(false); }
