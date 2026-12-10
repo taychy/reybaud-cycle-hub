@@ -45,7 +45,7 @@ const RequestCambioDialog = ({
     if (!open || !productId) return;
     setLoading(true);
     setNoStock(false);
-    setVarDestino({});
+    setVarDestino({ ...varianteOrigen });
     setComentario("");
     setMotivo("talle");
     (async () => {
@@ -83,9 +83,12 @@ const RequestCambioDialog = ({
 
   const handleSubmit = async () => {
     if (!noStock && hasVariantSelectors) {
-      const sigDestino = JSON.stringify(varDestino);
-      const sigOrigen = JSON.stringify(varianteOrigen);
-      if (sigDestino === "{}" || sigDestino === sigOrigen) {
+      const keys = variantsConfig.map((vc, idx) => vc.name || vc.label || `attr_${idx}`);
+      if (variantsConfig.some((vc, idx) => !(vc.options || vc.values || []).includes(varDestino[keys[idx]]))) {
+        toast({ title: "Completá todos los atributos de la prenda", variant: "destructive" });
+        return;
+      }
+      if (keys.every(key => varDestino[key] === varianteOrigen[key])) {
         toast({ title: "Elegí una variante distinta a la original", variant: "destructive" });
         return;
       }
@@ -191,6 +194,7 @@ const RequestCambioDialog = ({
                     </Select>
                   );
                 })}
+                <p className="text-sm">Variante solicitada · {Object.values(varDestino).join(" · ")}</p>
                 {selectionOutOfStock && (
                   <p className="text-[11px] text-amber-400 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" /> Sin stock de ese talle. Podés enviar la solicitud igual: administración la revisa y te avisa.

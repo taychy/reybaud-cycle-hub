@@ -1,3 +1,4 @@
+import { DeliveryCaseAction } from "@/components/store/DeliveryCases";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -90,7 +91,7 @@ const MisComprasSection = ({ alumnoId }: Props) => {
       if (eligibleIds.length) {
         const { data: items } = await supabase
           .from("store_order_items")
-          .select("order_id, product_id, product_name, variant_selection")
+          .select("id, order_id, product_id, product_name, variant_selection")
           .in("order_id", eligibleIds);
         const grouped: Record<string, any[]> = {};
         (items || []).forEach((it: any) => {
@@ -240,7 +241,9 @@ const MisComprasSection = ({ alumnoId }: Props) => {
                         </button>
                         {eligible && items.length > 0 && (
                           <div className="px-3 pb-3 pt-2 border-t border-border/50 space-y-1">
-                            {items.filter((it) => it.product_id).map((it) => (
+                            {items.filter((it) => it.product_id).map((it) => o.status !== "entregado" ? (
+                              <div key={it.id}><span className="mr-2 text-xs">{it.product_name}</span><DeliveryCaseAction orderId={o.id} itemId={it.id} initialKind="previo" onSaved={() => setCambioVersion(v=>v+1)} /></div>
+                            ) : (
                               <button
                                 key={it.product_id + JSON.stringify(it.variant_selection)}
                                 className="w-full flex items-center justify-between text-[11px] text-primary hover:underline"
