@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Issue = { key: string; kind: string; student: string; plan: string; detail: string };
-type Plan = { nombre: string; categoria: string | null; frecuencia: string | null; renovacion_auto_permitida: boolean | null; es_programa_cerrado: boolean | null };
+type Plan = { nombre: string; categoria: string | null; frecuencia: string | null; renovacion_auto_permitida: boolean | null; es_programa_cerrado: boolean | null; precio: number | null; moneda: string | null };
 type Sub = {
   id: string; alumno_id: string; plan_id: string; estado: string; fecha_inicio: string | null; fecha_fin: string | null;
   cancelada_at: string | null; cancelada_motivo: string | null; mp_status: string | null; origen_registro: string | null;
@@ -29,7 +29,7 @@ async function readSubs(): Promise<Sub[]> {
   const out: Sub[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase.from("suscripciones")
-      .select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, precio_final, planes(nombre, categoria, frecuencia, renovacion_auto_permitida, es_programa_cerrado)")
+      .select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, precio_final, planes(nombre, categoria, frecuencia, renovacion_auto_permitida, es_programa_cerrado, precio, moneda)")
       .order("fecha_inicio", { ascending: false }).range(offset, offset + PAGE - 1);
     if (error) throw error;
     const page = (data || []) as unknown as Sub[];
@@ -95,7 +95,7 @@ export default function MonthlyBillingControl() {
               const plan = planOf(samePlan[0]);
               if (samePlan.length > 1) found.push({ key: "dup-sub-" + student.id + planId, kind: "Posible duplicado", student: name, plan: plan?.nombre || "Plan", detail: "Hay más de una suscripción del mismo plan en el período." });
               for (const sub of samePlan) {
-                const amount = Number(sub.precio_final ?? 0);
+                const amount = Number(sub.precio_final ?? plan?.precio ?? 0);
                 if (amount <= 0) continue;
                 const count = ledger.filter((x) => x.fuente_id === sub.id).length;
                 if (count === 0) found.push({ key: "ledger-" + sub.id, kind: "Falta cargo en cuenta corriente", student: name, plan: plan?.nombre || "Plan", detail: "La suscripción existe, pero no aparece su cargo en la cuenta corriente." });
@@ -112,12 +112,19 @@ export default function MonthlyBillingControl() {
             continue;
           }
 
-          const latest = own.find((s) => renewable(planOf(s)));
-          if (!latest) {
-            const latestAny = own[0];
-            if (!latestAny) found.push({ key: "no-plan-" + student.id, kind: "Sin plan mensual", student: name, plan: "Sin plan registrado", detail: "La ficha está activa y no tiene historial de un plan mensual renovable. Confirmar si está exenta o si falta cargar su plan." });
+          const latestAny = own[0];
+          if (!latestAny) {
+            found.push({ key: "no-plan-" + student.id, kind: "Sin plan mensual", student: name, plan: "Sin plan registrado", detail: "La ficha está activa y no tiene historial de un plan mensual renovable. Confirmar si está exenta o si falta cargar su plan." });
             continue;
           }
+          if (latestAny.estado === "cancelada" || latestAny.cancelada_at) {
+            if (renewable(planOf(latestAny))) {
+              found.push({ key: "old-cancel-" + latestAny.id, kind: "Plan cancelado", student: name, plan: planOf(latestAny)?.nombre || "Plan", detail: latestAny.cancelada_motivo || "El último plan mensual figura cancelado; confirmar si el alumno continúa activo." });
+            }
+            continue;
+          }
+          if (!renewable(planOf(latestAny))) continue;
+          const latest = latestAny;
           const hadPaidPriorMonth = !!latest.fecha_fin && latest.fecha_fin >= priorFirst && latest.fecha_fin < first && paid(latest);
           const lastPeriod = latest.fecha_inicio + " al " + (latest.fecha_fin || "sin fecha de fin");
           found.push({
