@@ -1,3 +1,4 @@
+import { DeliveryCaseList } from "@/components/store/DeliveryCases";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -1265,6 +1266,7 @@ const CargaDetail = ({ id, sedes, onBack }: { id: string; sedes: Sede[]; onBack:
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
+        <DeliveryCaseList transitOnly />
         <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="w-4 h-4 mr-1" /> Volver</Button>
       </div>
 

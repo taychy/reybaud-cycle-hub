@@ -58,7 +58,11 @@ const CambiosPreparacionSection = () => {
       return;
     }
 
-    const list = (data as any[]) || [];
+    const list = ((data as any[]) || []).map(c => {
+      const agreed = c.correccion_administrativa;
+      if (!agreed?.producto_reemplazo_id || c.preparado_at || c.stock_descontado_at || c.reemplazo_entregado_at || ["enviado", "entregado"].includes(c.reemplazo_estado)) return c;
+      return { ...c, producto_reemplazo_id: agreed.producto_reemplazo_id, variante_destino: agreed.variante_destino ?? c.variante_destino };
+    });
     setItems(list);
 
     const replacementIds = Array.from(new Set(list.map((c) => c.producto_reemplazo_id).filter(Boolean)));

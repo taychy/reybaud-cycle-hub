@@ -1,3 +1,4 @@
+import { DeliveryCaseList } from "@/components/store/DeliveryCases";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
   const [cobrando, setCobrando] = useState<string | null>(null);
   const [labelTargets, setLabelTargets] = useState<PreorderLabelData[]>([]);
   const [cancelTarget, setCancelTarget] = useState<any>(null);
+  const [handoffOrder, setHandoffOrder] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [returnBusy, setReturnBusy] = useState<string | null>(null);
@@ -168,10 +170,11 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     }
     const { error } = await supabase.from("store_orders").update({ status } as any).eq("id", id);
     if (error) {
+      if (status === "entregado" && error.code === "PDC01") { setHandoffOrder(id); return; }
       toast({ title: "Error", description: error.message, variant: "destructive" });
       return;
     }
-    if (status === "entregado") await markOrderItemsEntregados(id);
+    if (status === "entregado") { setHandoffOrder(null); await markOrderItemsEntregados(id); }
     toast({ title: "Estado actualizado" });
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
     if (selected?.id === id) setSelected((s: any) => ({ ...s, status }));
@@ -527,6 +530,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
         </div>
       </div>
 
+      <DeliveryCaseList />
       {!restrictStatuses && (filterStatus === "all" || filterStatus === "preparando") && (
         <CambiosPreparacionSection />
       )}
@@ -850,6 +854,14 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
         }}
       />
 
+      <Dialog open={!!handoffOrder} onOpenChange={v => !v && setHandoffOrder(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>¿Qué variante entregaste?</DialogTitle></DialogHeader>
+          {handoffOrder && <DeliveryCaseList orderId={handoffOrder} transitOnly staffOrder />}
+          <Button variant="outline" onClick={() => setHandoffOrder(null)}>Dejar el pedido pendiente</Button>
+          <Button onClick={() => handoffOrder && updateStatus(handoffOrder, "entregado")}>Confirmar entrega del pedido</Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!cancelTarget} onOpenChange={(v) => { if (!v) { setCancelTarget(null); setCancelReason(""); } }}>
         <DialogContent className="max-w-md">
           <DialogHeader>

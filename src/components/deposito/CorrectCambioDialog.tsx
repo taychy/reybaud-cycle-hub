@@ -1,3 +1,4 @@
+import { DeliveryCaseAction } from "@/components/store/DeliveryCases";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ export function CambioCorrectionAccess({ cambio, onSaved }: { cambio: any; onSav
   const [open, setOpen] = useState(false);
   useEffect(() => { let alive = true; void supabase.rpc("can_correct_store_cambio").then(({ data }) => { if (alive) setAllowed(data === true); }); return () => { alive = false; }; }, []);
   if (!allowed || cambio.tipo !== "cambio") return null;
-  return <><Button size="sm" variant="outline" onClick={() => setOpen(true)}>Corregir registro</Button>{open && <CorrectCambioDialog cambio={cambio} onClose={() => setOpen(false)} onSaved={onSaved} />}</>;
+  return <>{(cambio.order_id || cambio.compra_id) && ["solicitado","aprobado","en_deposito"].includes(cambio.estado) && !cambio.recibido_en && !cambio.preparado_at && <DeliveryCaseAction orderId={cambio.order_id || cambio.compra_id} exchangeId={cambio.id} initialKind="faltante" onSaved={onSaved} />}<Button size="sm" variant="outline" onClick={() => setOpen(true)}>Corregir registro</Button>{open && <CorrectCambioDialog cambio={cambio} onClose={() => setOpen(false)} onSaved={onSaved} />}</>;
 }
 
 export default function CorrectCambioDialog({ cambio, onClose, onSaved }: Props) {

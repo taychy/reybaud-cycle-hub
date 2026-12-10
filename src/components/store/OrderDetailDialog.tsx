@@ -1,3 +1,4 @@
+import { DeliveryCaseAction, DeliveryCaseList } from "@/components/store/DeliveryCases";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -79,6 +80,7 @@ const OrderDetailDialog = ({ open, onOpenChange, order, onChanged, onRequestCamb
   const { toast } = useToast();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [deliveryVersion, refreshDelivery] = useState(0);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState<number>(Date.now());
 
@@ -103,7 +105,7 @@ const OrderDetailDialog = ({ open, onOpenChange, order, onChanged, onRequestCamb
       setItems((data as any[]) || []);
       setLoading(false);
     })();
-  }, [open, order?.id]);
+  }, [open, order?.id, deliveryVersion]);
 
   // tick for countdown
   useEffect(() => {
@@ -334,7 +336,8 @@ const OrderDetailDialog = ({ open, onOpenChange, order, onChanged, onRequestCamb
                         <b className="text-sm whitespace-nowrap">{formatPrice(lineTotal, order.currency)}</b>
                       </div>
 
-                      {canChange && (
+                      {canChange && order.status !== "entregado" && <DeliveryCaseAction orderId={order.id} itemId={it.id} initialKind="previo" onSaved={() => { refreshDelivery(v => v + 1); onChanged(); }} />}
+                      {canChange && order.status === "entregado" && (
                         <button
                           type="button"
                           className="w-full flex items-center justify-between text-[11px] text-primary hover:underline pt-1 border-t border-border/40"
@@ -360,6 +363,8 @@ const OrderDetailDialog = ({ open, onOpenChange, order, onChanged, onRequestCamb
           </div>
 
 
+          {order.status === "entregado" && <DeliveryCaseAction orderId={order.id} initialKind="faltante" />}
+          <DeliveryCaseList orderId={order.id} />
           <div className="rounded-lg border border-border p-3 flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Total</span>
             <b className="font-heading text-primary">{formatPrice(Math.max(Number(order.total), newTotalDisplay), order.currency)}</b>
