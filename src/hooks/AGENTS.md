@@ -1,1 +1,2 @@
 - Shared-pool trips use the standard payment circuit only when `trip_capacity_pools.native_flow_enabled` is on (`admin_set_trip_native_flow`, `useTripNativeFlow`); assisted guards stay intact, intake stays capacity-checked. Why: one payment engine, no lost controls.
+- Mercado Pago on shared-pool trips needs `trip_native_mp_enabled` (pool `native_mp_enabled`, off by default) in the server function, the intent trigger and `useTripMpEnabled`; unknown is closed. Why: links only after real readiness evidence; transfer and manual entry go first.

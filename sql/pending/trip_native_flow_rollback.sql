@@ -19,3 +19,4 @@ CREATE TRIGGER aaa_trip_assisted_installment_guard BEFORE INSERT OR DELETE OR UP
 DROP TRIGGER IF EXISTS zzzzz_trip_capacity_native_guard ON public.event_reservations;
 CREATE TRIGGER zzzzz_trip_capacity_native_guard BEFORE INSERT OR DELETE OR UPDATE ON public.event_reservations FOR EACH ROW EXECUTE FUNCTION public._trip_capacity_native_closed();
 -- La columna trip_capacity_pools.native_flow_enabled queda en false (no se elimina).
+DROP TRIGGER IF EXISTS aaa_trip_native_mp_intent_closed ON public.reservation_payment_intents; -- 0156: Mercado Pago cerrado por defecto

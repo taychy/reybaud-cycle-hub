@@ -18710,6 +18710,7 @@ export type Database = {
           id: string
           name: string
           native_flow_enabled: boolean
+          native_mp_enabled: boolean
           native_payment_schedule: Json | null
           native_preparation_enabled: boolean
           payment_handoff_enabled: boolean
@@ -18722,6 +18723,7 @@ export type Database = {
           id?: string
           name: string
           native_flow_enabled?: boolean
+          native_mp_enabled?: boolean
           native_payment_schedule?: Json | null
           native_preparation_enabled?: boolean
           payment_handoff_enabled?: boolean
@@ -18734,6 +18736,7 @@ export type Database = {
           id?: string
           name?: string
           native_flow_enabled?: boolean
+          native_mp_enabled?: boolean
           native_payment_schedule?: Json | null
           native_preparation_enabled?: boolean
           payment_handoff_enabled?: boolean
@@ -25338,6 +25341,7 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: boolean
       }
+      trip_native_mp_enabled: { Args: { p_event_id: string }; Returns: boolean }
       trip_request_individual_by_token: {
         Args: { p_note?: string; p_token: string }
         Returns: Json

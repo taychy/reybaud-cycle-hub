@@ -38,7 +38,7 @@ import { StudentTermsPendingBanner } from "./ReservationTermsPending";
 import ReschedulingEntry from "@/components/rescheduling/ReschedulingEntry";
 import StudentTripAssistedReceipt from "./StudentTripAssistedReceipt";
 import TripCampPrep from "./TripCampPrep";
-import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
+import { useTripNativeFlow, useTripMpEnabled } from "@/hooks/useTripNativeFlow";
 
 interface Reservation {
   id: string;
@@ -666,7 +666,10 @@ const StandardReservationStatusCard = ({
   const pendingForMP = Number(
     reservation.balance_due ?? reservation.amount_total ?? 0
   );
+  // Assisted-trip reservations: the server says whether Mercado Pago may be offered (closed by default).
+  const tripMpEnabled = useTripMpEnabled(rawReservation.created_by === "public_assisted" ? ((rawReservation as { event_id?: string }).event_id ?? eventId) : null);
   const canPayWithMP =
+    tripMpEnabled === true &&
     isPayable &&
     pendingForMP > 0 &&
     ["no_informado", "parcial", "pago_pendiente", "pago_rechazado"].includes(
@@ -1030,7 +1033,7 @@ const StandardReservationStatusCard = ({
                 setPreselectedInstallmentId(instId ?? null);
                 setShowPaymentDrawer(true);
               }}
-              onPayWithMP={async (inst) => {
+              onPayWithMP={tripMpEnabled !== true ? undefined : async (inst) => {
                 if (mpLoading) return;
                 setMpLoading(true);
                 try {

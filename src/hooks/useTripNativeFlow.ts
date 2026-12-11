@@ -20,3 +20,21 @@ export function useTripNativeFlow(eventId: string | null | undefined) {
   });
   return eventId ? data : false;
 }
+
+/**
+ * Whether Mercado Pago links may be offered for this trip. Closed by default on
+ * shared-capacity trips; `undefined` (unknown) must be treated as closed.
+ */
+export function useTripMpEnabled(eventId: string | null | undefined) {
+  const { data } = useQuery({
+    queryKey: ["trip-mp-enabled", eventId],
+    enabled: !!eventId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("trip_native_mp_enabled", { p_event_id: eventId });
+      if (error) throw error;
+      return data === true;
+    },
+  });
+  return eventId ? data : true;
+}

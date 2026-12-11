@@ -35,6 +35,11 @@ Deno.serve(async (req) => {
     if (controlledTrip && ((reservation as any).cancelled_at || ["cancelada", "rechazada", "expirada"].includes(String((reservation as any).reservation_status)))) {
       return json({ error: "Esta reserva está cancelada. No se inició ningún cobro.", code: "reservation_cancelled" }, 409);
     }
+    // Mercado Pago stays closed on controlled trips until it is enabled separately; unknown fails closed.
+    if (controlledTrip) {
+      const { data: mpOpen, error: mpOpenError } = await supabaseAdmin.rpc("trip_native_mp_enabled", { p_event_id: reservation.event_id });
+      if (mpOpenError || mpOpen !== true) return json({ error: "Mercado Pago todavía no está habilitado para este viaje. Podés pagar por transferencia e informar el pago.", code: "trip_mp_closed" }, 409);
+    }
     if ((reservation as any).terminos_pendientes) {
       return json({ error: "Antes de pagar tenés que aceptar las condiciones del viaje.", code: "terms_pending" }, 409);
     }

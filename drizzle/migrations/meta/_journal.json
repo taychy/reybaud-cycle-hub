@@ -1093,6 +1093,13 @@
       "when": 1796957841125,
       "tag": "0155_trip_native_flow_confirm_states",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1796958440547,
+      "tag": "0156_trip_native_mp_closed_by_default",
+      "breakpoints": true
     }
   ]
 }

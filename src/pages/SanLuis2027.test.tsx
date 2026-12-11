@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import SanLuis2027 from "./SanLuis2027";
 import { sanLuisPackages } from "@/lib/sanLuisPreRegistration";
 
+vi.mock("@/hooks/useTripNativeFlow", () => ({ useTripNativeFlow: () => false, useTripMpEnabled: () => false }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn().mockResolvedValue({ data: { ok: true, remaining: 9 }, error: null }) } }));
 vi.mock("@/hooks/useTripBookingIdentity", () => ({ useTripBookingIdentity: () => ({ identity: null, loading: false, error: '', revision: 0, isImpersonating: false }) }));
 beforeAll(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }));

@@ -71,3 +71,56 @@ Conclusión: «retirar el circuito anterior» = **dejar de usarlo y archivar lo 
 - No verificado contra la app real: la conciliación de las 9 reservas reales (este borrador no las tiene).
 - Mercado Pago sin probar; saldo a favor entre viajes sin probar; noche extra previa del Mini con desayuno: los extras siguen inactivos y su regla no se revisó aquí.
 - `SanLuisAdditionalSurveys` tiene una prueba que falla en un archivo no modificado por B (`ExtraMealsSurveyCard`).
+
+---
+# Segunda tanda (11/12, 03:15 UTC) — navegador, app real en solo lectura, Mercado Pago cerrado, saldo a favor
+
+## A. Navegador (borrador, datos de ejemplo)
+`/tmp/browser/ficha/check.py`: ficha admin de Mini → reserva externa pendiente → «Registrar pago» $321.000 sin notificar → base y pantalla: parcial, seña pagada, saldo $749.000. Enlace privado sin sesión (390 px): mismo saldo y cuotas, datos de transferencia y «Enviar comprobante», sin 48 h, sin Mercado Pago. Sin correos ni llamadas externas.
+Corregido al probar: etiqueta «Pendiente de seña» (se veía `pendiente_pago`); panel de solicitudes sin «Invalid Date» ni botón de validación previa; el enlace privado seguía diciendo «No transfieras» y ocultaba la transferencia.
+
+## B. App real, SOLO LECTURA (11/12 03:07 UTC) — conciliación previa
+Repetible con `sql/pending/trip_native_flow_conciliation.sql`.
+| Reserva | Viaje | Estado | Total | Pagado | Saldo | Cuotas (seña / 15-12 / 10-01) | Vigencia (ART) |
+|---|---|---|---|---|---|---|---|
+| e8f61ef6 | Full | cancelada | 1.420.000 | 0 | 1.420.000 | pend / pend / pend | — |
+| ff6f2663 | Mini | cancelada | 1.340.000 | 0 | 1.340.000 | pend / pend / pend | — |
+| 595487c2 | Full | pendiente de seña | 1.420.000 | 0 | 1.420.000 | pend / pend / pend | **11/12 16:36** |
+| 4d692d21 | Full (externo) | pendiente de seña | 1.420.000 | 0 | 1.420.000 | pend / pend / pend | **11/12 17:34** |
+| 4246f916 | Mini | pendiente de seña (sin validar) | 830.000 | 0 | 830.000 | pend / pend / pend | **12/12 17:31** |
+| 1f6bd169 | Full | confirmada | 1.950.000 | 684.860 | 1.265.140 | pagada / parcial 99.860 / pend | — |
+| d05e3ab8 | Full | confirmada | 2.480.000 | 1.129.000 | 1.351.000 | pagada / parcial 385.000 / pend | — |
+| 8de7d9b1 | Mini (externo) | confirmada | 1.070.000 | 454.715 | 615.285 | pagada / parcial 133.715 / pend | — |
+| f56d9e62 | Mini | confirmada | 1.070.000 | 454.715 | 615.285 | pagada / parcial 133.715 / pend | — |
+Totales: 9 reservas (7 activas: Full 4 de 30, Mini 3 de 15). Pagado 2.723.290 = 3 constancias (2.723.290), 0 sin imputar; 4 pagos validados, 4 entradas de facturación; 0 extras, 0 extras activos, 0 retenciones; créditos entre viajes pendientes: 0. Condiciones aceptadas en las 9 (v2).
+Hallazgos:
+1. **Vencen hoy 11/12 16:36 y 17:34 y mañana 17:31 (ART)** tres reservas sin pago; se cancelarían solas.
+2. **La reserva cancelada e8f61ef6 recibió 3 recordatorios de pago (1/12, 3/12, 8/12)** y recibiría otros el 13/12 y 15/12. La corrección está en este borrador, no en la app.
+3. La app aún no tiene los interruptores (0154–0156 sin aplicar), como corresponde.
+
+## C. Mercado Pago cerrado por defecto (migración 0156)
+Interruptor aparte `native_mp_enabled`, apagado, sin pantalla ni función que lo encienda. Verificado sin llamar a Mercado Pago: la función de enlace responde 409 «todavía no está habilitado» antes de contactar a Mercado Pago; crear un intento de pago directo es rechazado por la base; la tarjeta del participante no muestra el botón. Transferencia y registro manual no cambian. Otros viajes no cambian.
+
+## D. Saldo a favor entre viajes
+`python3 tests/trip-native-flow/credit.py` — 11 correctas. Con el mecanismo existente (conciliación aprobada, solo super administración): origen cancelado con pago → crédito aplicado al destino como pago, seña saldada, sin facturación, sin duplicar, el mismo saldo no se usa dos veces, no se puede cargar a mano. Límite: no hay pantalla para crear la conciliación; hoy se prepara caso por caso.
+
+## E. Preparado para después de la aprobación (no aplicado)
+`sql/pending/trip_native_flow_config_after_approval.sql`: recordatorios explícitos y condiciones v3 (exige pegar el texto aprobado; sin probar aún).
+
+## F. Seguridad e integración frente a la versión actual
+- La versión actual del proyecto no cambió desde que se abrió el borrador: las migraciones 0154–0156 siguen en orden, sin conflicto.
+- Ambos interruptores nacen apagados; el grupo de cupo solo admite lectura de administración desde las pantallas; activar exige administración, motivo y deja historial.
+- Cambios que rigen para todos los viajes: recordatorios omiten canceladas/rechazadas/vencidas/lista de espera; etiqueta «Pendiente de seña». El resto solo aplica a Full/Mini.
+- Regresión `run.py` repetida sobre datos ya usados: 40 correctas; las 6 restantes son precondiciones de datos frescos (interruptor ya encendido, extra ya cargado), no fallas nuevas. Pantallas: 118 pruebas correctas.
+
+## G. GO/NO-GO — integración separada con interruptor apagado
+**GO** para aceptar el borrador y publicar con ambos interruptores apagados: no cambia cobros ni reservas de enero; sí corrige los recordatorios a canceladas.
+**NO-GO** todavía para encender el circuito. Pasos mínimos, en orden:
+1. Decidir hoy las tres reservas que vencen (extender por el mecanismo vigente o dejar caducar).
+2. Aceptar el borrador; publicar pantallas y las funciones `create-event-mp-preference` y `process-installment-reminders`. La publicación lleva todo lo que haya pendiente en el proyecto en ese momento.
+3. Guardar la conciliación «antes» (archivo de la sección B).
+4. Aprobar y cargar condiciones v3.
+5. Encender el circuito con motivo; comprobar `before` = `after`; repetir la conciliación.
+6. Enviar el enlace privado a los 2 participantes sin ficha.
+7. Mercado Pago sigue cerrado hasta probar con credenciales de prueba.
+Alcance de publicación: 3 migraciones, 2 funciones, pantallas de reserva (ficha admin, tarjeta del participante, enlace privado, panel de solicitudes). Extras: sin cambios, inactivos, precios y noche extra del Mini intactos.

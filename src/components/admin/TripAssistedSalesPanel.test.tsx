@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TripAssistedSalesPanel from './TripAssistedSalesPanel';
 import { type AssistedReceipt } from '@/lib/tripAssistedSale';
 // Estas pruebas cubren el circuito asistido (modo de Eventos y Viajes apagado).
-vi.mock('@/hooks/useTripNativeFlow', () => ({ useTripNativeFlow: () => false }));
+vi.mock('@/hooks/useTripNativeFlow', () => ({ useTripNativeFlow: () => false, useTripMpEnabled: () => false }));
 const mocks=vi.hoisted(()=>({rpc:vi.fn(),receipt:null as unknown,rows:[] as unknown[]}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:mocks.rpc,from:()=>{
  const chain:Record<string,unknown>={};for(const k of ['select','eq','order'])chain[k]=()=>chain;

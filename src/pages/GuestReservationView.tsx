@@ -12,6 +12,7 @@ import { toast } from "@/hooks/use-toast";
 import TripNativePaymentStatus from "@/components/reservation/TripNativePaymentStatus";
 import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
 import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
+import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
 import { EVENTOS_TRANSFER_INFO } from "@/lib/contactInfo";
 
 const copyText = async (val: string, label: string) => {
@@ -132,6 +133,9 @@ export default function GuestReservationView() {
   const [searchParams] = useSearchParams();
   const paymentStatus = searchParams.get("status");
   const [data, setData] = useState<GuestData | null>(null);
+  // Full and Mini share one capacity group, so one server answer covers both. Unknown stays closed.
+  const sanLuisNative = useTripNativeFlow(data?.reservations.find((x) => isSanLuisEvent(x.event_id))?.event_id ?? null);
+  const paymentsClosed = (eventId: string) => isSanLuisEvent(eventId) && sanLuisNative !== true;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -296,7 +300,7 @@ export default function GuestReservationView() {
                 </div>
               </div>
 
-              {isSanLuisEvent(r.event_id) && <TripNativePaymentStatus reservationId={r.id} accessToken={token} />}
+              {paymentsClosed(r.event_id) && <TripNativePaymentStatus reservationId={r.id} accessToken={token} />}
               {r.installments.length > 0 && (
                 <div className="pt-3 border-t space-y-2">
                   <div className="text-xs text-muted-foreground uppercase tracking-wider">Cuotas</div>
@@ -315,7 +319,7 @@ export default function GuestReservationView() {
                 </div>
               )}
 
-              {!isSanLuisEvent(r.event_id) && r.payment_status !== "pagado" && !isReservaSinDeuda(r.reservation_status) && (
+              {!paymentsClosed(r.event_id) && r.payment_status !== "pagado" && !isReservaSinDeuda(r.reservation_status) && (
                 <div className="pt-3 border-t space-y-2">
                   <div className="text-xs text-muted-foreground uppercase tracking-wider">
                     Datos para transferir

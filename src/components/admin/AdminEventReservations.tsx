@@ -238,6 +238,7 @@ const notifTemplates: Record<NotifTemplateKey, { label: string; asunto: string; 
 const reservationStatusLabels: Record<string, string> = {
   solicitud_enviada: "Pre reserva",
   reserva_pendiente: "Pre reserva",
+  pendiente_pago: "Pendiente de seña",
   reserva_confirmada: "Confirmada",
   cancelada: "Cancelada",
   rechazada: "Cancelada",
@@ -257,6 +258,7 @@ const paymentStatusLabels: Record<string, string> = {
 const reservationStatusColors: Record<string, string> = {
   solicitud_enviada: "bg-amber-500/15 text-amber-500 border-amber-500/30",
   reserva_pendiente: "bg-amber-500/15 text-amber-500 border-amber-500/30",
+  pendiente_pago: "bg-amber-500/15 text-amber-500 border-amber-500/30",
   reserva_confirmada: "bg-emerald-500/15 text-emerald-500 border-emerald-500/30",
   cancelada: "bg-muted text-muted-foreground border-border",
   rechazada: "bg-destructive/15 text-destructive border-destructive/30",
