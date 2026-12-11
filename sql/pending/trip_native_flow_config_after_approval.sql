@@ -1,4 +1,5 @@
 -- Opción B · Configuración a aplicar SOLO después de la aprobación de Scarlett. NO se ejecuta sola. No toca reservas, cuotas ni condiciones ya aceptadas.
+-- APLICADO el 11/12/2026 (aprobación de Scarlett, approved=true): condiciones v3 y recordatorios en ambos viajes. No volver a ejecutar.
 
 -- 1) Recordatorios de cuotas de enero iguales a octubre (hoy vacíos: ya se comportan igual por defecto; esto solo lo deja explícito para reservas nuevas).
 UPDATE public.event_package_payment_plan_installments i
