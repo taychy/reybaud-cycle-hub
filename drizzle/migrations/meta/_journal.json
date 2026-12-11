@@ -1100,6 +1100,13 @@
       "when": 1796958440547,
       "tag": "0156_trip_native_mp_closed_by_default",
       "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1796997600000,
+      "tag": "0157_retire_extraordinary_portal_block",
+      "breakpoints": true
     }
   ]
 }
