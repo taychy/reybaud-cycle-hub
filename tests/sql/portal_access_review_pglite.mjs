@@ -80,4 +80,34 @@ await db.exec('reset role');ok((await q('select count(*)::int n from alumno_port
 const audit=(await q(`select actor,note,review_snapshot from alumno_portal_access_audit where action='released'`))[0];ok(audit.actor===ADM && audit.note==='Regularización revisada individualmente' && !!audit.review_snapshot,'actor motivo y snapshot auditados');
 ok(await fail(`update alumno_portal_access_audit set note='alterada'`),'auditoría inmutable');
 await as(A);ok(!(await q('select student_portal_is_blocked() b'))[0].b,'sesión existente recupera acceso tras revisión');await request('/suscripciones');ok((await q('select * from suscripciones')).length===1,'perfil liberado recupera datos propios');
+// Retirement of 0146: exercise the migration against the original isolated cohort.
+await db.exec('reset role');
+const priorRetirementFingerprint=await fingerprint();
+// Fixtures model the exact later dependencies and unrelated guards. Full benefits
+// and trip functions must also be checked in a complete database replay.
+await db.exec("create function public.student_benefits_access_reason() returns text language plpgsql as $\nBEGIN\n  IF public.student_portal_is_blocked() THEN RETURN 'suspendido'; END IF;\n  RETURN CASE WHEN auth.uid() IS NOT NULL AND auth.uid() = '"+A+"'::uuid THEN 'permitido' ELSE 'denegado' END;\nEND $; create function public._trip_camp_prep_res(p_reservation_id uuid,p_write boolean) returns boolean language sql as $ select p_reservation_id=public.current_alumno_id() AND public.student_portal_data_allowed() $;");
+const retirement='drizzle/migrations/0157_retire_extraordinary_portal_block.sql';
+await db.exec(readFileSync(retirement,'utf8'));
+ok((await q('select count(*)::int n from alumno_portal_access_reviews where blocked'))[0].n===0,'retirement releases all remaining original marks');
+ok((await q('select count(*)::int n from alumno_portal_access_reviews'))[0].n===55,'historical records retained');
+ok((await q("select count(*)::int n from alumno_portal_access_audit where action='released'"))[0].n===55,'retirement records exactly one release per case');
+ok(await fingerprint()===priorRetirementFingerprint,'retirement preserves financial and alumno records');
+ok((await q("select count(*)::int n from pg_policies where coalesce(qual,'') like '%student_portal_data_allowed%' or coalesce(with_check,'') like '%student_portal_data_allowed%'"))[0].n===0,'extraordinary predicate removed from policies');
+ok((await q("select count(*)::int n from pg_roles r,unnest(r.rolconfig) s where r.rolname='authenticator' and s like 'pgrst.db_pre_request=%'"))[0].n===0,'extraordinary API hook removed');
+await as(B);
+ok(!(await q('select student_portal_is_blocked() b'))[0].b,'old client receives false for previously blocked user');
+await request('/suscripciones');
+ok((await q('select * from alumnos')).length===1,'own profile restored, other student data protected');
+ok((await q('select * from suscripciones')).length===1,'own subscription restored, other subscriptions protected');
+ok((await q('select * from alumno_portal_access_reviews')).length===0,'history remains private');
+ok((await q('select student_benefits_access_reason() reason'))[0].reason==='denegado','benefits unrelated guard preserved');
+ok((await q("select _trip_camp_prep_res('"+A+"',false) b"))[0].b===false,'trip fixture ownership guard preserved');
+ok((await q("select _trip_camp_prep_res('"+B+"',false) b"))[0].b===true,'own trip fixture can pass ordinary ownership guard');
+await as(A);
+ok((await q('select student_benefits_access_reason() reason'))[0].reason==='permitido','eligible benefit fixture still allowed');
+await as(ADM);
+ok(await fail(release(),/solo lectura/),'legacy release endpoint cannot mutate history');
+await as('', 'anon');
+ok(await fail('select admin_list_portal_access_reviews()'),'anon cannot read history after retirement');
+await db.exec('reset role');
 console.log(`ALL OK: ${assertions} verificaciones aisladas`);await db.close();
