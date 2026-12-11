@@ -13,7 +13,7 @@ Con el interruptor activo: pagos, cuotas, enlaces de pago, transferencia y cuent
 Siempre: alta por el control de cupo y duplicados existente; identidad, paquete, moneda, plan y condiciones aceptadas inmutables; sin borrar reservas ni pagos; sin reactivar canceladas; importe pagado respaldado por pagos validados; confirmación por pago acreditado o decisión de Administración.
 
 ## Diferencias de configuración con octubre que quedan a decidir (no se tocaron)
-1. Recordatorios de cuotas: octubre `[-7,-2,0,3,7]`; enero vacío (no envía).
+1. Recordatorios de cuotas: resuelto, ver `san-luis-opcion-b-cierre-20261211.md` (enero vacío usaba los mismos valores por defecto que octubre; ahora explícito).
 2. Extras: los 9 por viaje siguen inactivos; en enero se cargan por «Preparar mi camp» (pedido → confirmación → cargo), que requiere `financial_confirmation_enabled`. El alta directa de octubre sigue cerrada por la guarda de extras.
 3. Textos de condiciones vigentes: mencionan 48 horas y validación previa; hace falta texto nuevo aprobado para reservas nuevas. Las ya aceptadas no se modifican.
 4. Externos: acceden con el enlace privado de participante (`/mi-reserva/<token>`); hay que enviárselo.

@@ -507,7 +507,10 @@ const NativeAdminEventReservations = ({
       .select("*, access_token, alumno:alumnos!event_reservations_alumno_id_fkey(nombre, apellido, email, telefono), external_participant:event_external_participants!event_reservations_external_participant_id_fkey(id, nombre, apellido, email, telefono)")
       .eq("event_id", eventId)
       .order("created_at", { ascending: false });
-    if (data) setReservations(data as unknown as EventReservation[]);
+    // Reservations confirmed by the earlier assisted circuit keep their stored state; here they read as confirmed.
+    if (data) setReservations((data as unknown as EventReservation[]).map(r =>
+      isSanLuisEvent(r.event_id) && (r as any).created_by === "public_assisted" && r.reservation_status === "confirmada"
+        ? { ...r, reservation_status: "reserva_confirmada" } : r));
     setLoading(false);
     loadRoomAssignments();
     loadOverdueInstallments(((data as any[]) || []).map((r) => r.id));

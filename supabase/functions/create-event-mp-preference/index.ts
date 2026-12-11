@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
     const { data: reservation, error: resErr } = await supabaseAdmin
       .from("event_reservations")
-      .select("id, alumno_id, event_id, amount_total, amount_paid, balance_due, price_snapshot, currency_snapshot, moneda, terminos_pendientes")
+      .select("id, alumno_id, event_id, amount_total, amount_paid, balance_due, price_snapshot, currency_snapshot, moneda, terminos_pendientes, reservation_status, cancelled_at")
       .eq("id", reservation_id)
       .single();
     if (resErr || !reservation) return json({ error: "Reserva no encontrada" }, 404);
@@ -32,6 +32,9 @@ Deno.serve(async (req) => {
     const { data: nativeFlow, error: nativeFlowError } = controlledTrip ? await supabaseAdmin.rpc("trip_native_flow_enabled", { p_event_id: reservation.event_id }) : { data: false, error: null };
     if (nativeFlowError) return json({ error: "No se pudo verificar la habilitación del viaje. No se inició ningún cobro." }, 503);
     if (controlledTrip && nativeFlow !== true) return json({ error: "Cobro cerrado: faltan datos acreditados del seguro, ficha del prestador y verificación integral de seña y cuenta corriente.", code: "controlled_trip_payment_closed" }, 409);
+    if (controlledTrip && ((reservation as any).cancelled_at || ["cancelada", "rechazada", "expirada"].includes(String((reservation as any).reservation_status)))) {
+      return json({ error: "Esta reserva está cancelada. No se inició ningún cobro.", code: "reservation_cancelled" }, 409);
+    }
     if ((reservation as any).terminos_pendientes) {
       return json({ error: "Antes de pagar tenés que aceptar las condiciones del viaje.", code: "terms_pending" }, 409);
     }

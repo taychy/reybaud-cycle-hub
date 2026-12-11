@@ -1,0 +1,1 @@
+- Installment reminders: eligibility, offsets and recipient live in `eligibility.ts`; cancelled/rejected/expired/waitlisted reservations are skipped; participants without a student record are emailed only on trips with the native flow on. Why: no reminders to withdrawn people, no new sends on other trips.

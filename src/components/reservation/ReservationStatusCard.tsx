@@ -1511,8 +1511,11 @@ const AssistedOrNativeReservationCard = (props: ReservationStatusCardProps) => {
   // The server decides whether this trip charges through the standard circuit.
   const nativeFlow = useTripNativeFlow((props.reservation as { event_id?: string }).event_id);
   if (nativeFlow === undefined) return <p role="status">Consultando tu reserva…</p>;
+  // Confirmed by the earlier assisted circuit: stored state is kept, shown as confirmed.
+  const reservation = props.reservation.reservation_status === "confirmada"
+    ? { ...props.reservation, reservation_status: "reserva_confirmada" } : props.reservation;
   return nativeFlow
-    ? <div className="space-y-5"><StandardReservationStatusCard {...props} /><TripCampPrep reservationId={props.reservation.id} /></div>
+    ? <div className="space-y-5"><StandardReservationStatusCard {...props} reservation={reservation} /><TripCampPrep reservationId={props.reservation.id} /></div>
     : <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />;
 };
 

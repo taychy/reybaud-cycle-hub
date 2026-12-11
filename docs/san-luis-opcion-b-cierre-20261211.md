@@ -1,0 +1,73 @@
+# San Luis enero 2027 — opción B: cierre de pruebas y criterio GO/NO-GO (11/12/2026)
+
+Todo lo de este documento se hizo en el borrador aislado. Nada aplicado, publicado ni enviado en la app.
+Full `408a8eb8…` y Mini `5380df24…` **conservan sus IDs**: no corresponde borrar esos eventos, ni reservas, pagos, cuotas, históricos u octubre.
+
+## 1. Pruebas nuevas (no repite las anteriores)
+`python3 tests/trip-native-flow/admin_sheet.py` — 26 verificaciones correctas, 0 fallidas. Usa el mismo camino que la ficha admin (pago validado + recálculo).
+- Reserva nueva: pendiente de seña, sin vencimiento, sin validación previa (`validated_by` vacío), plan 30/35/35 con 15/12 y 10/01.
+- Seña: se imputa a la cuota de seña; saldo correcto. El pago **no confirma solo**: confirma Administración (`confirm_reservation`), igual que octubre; repetir no duplica.
+- Pago parcial: cuota queda «parcial» con su saldo. Pago total: tres cuotas saldadas, saldo 0.
+- Pago en exceso: queda como pagado de más (pagado > total, saldo 0); **no se convierte solo en saldo a favor**. Es el comportamiento del motor de octubre; el traspaso a crédito es una acción administrativa aparte, no probada aquí.
+- Conciliación: pagado = suma de pagos validados; cuotas imputadas ≤ pagado; una entrada de facturación por pago, ninguna emitida; pagos no se borran.
+- Permisos: quien no es Administración no acredita ni confirma.
+`deno test supabase/functions/process-installment-reminders/eligibility.test.ts` — 4 correctas.
+
+## 2. Correcciones hechas en el borrador
+1. Regla de confirmación (migración 0155): reconoce también el estado de confirmación del circuito habitual (`reserva_confirmada`). Antes solo cubría el del circuito anterior.
+2. Pantallas: las reservas ya confirmadas por el circuito anterior conservan su estado guardado y se muestran como confirmadas en la ficha admin y en la tarjeta del participante.
+3. Recordatorios (`process-installment-reminders`): **no excluía reservas canceladas** (sus cuotas quedan «pendiente»). Ahora omite canceladas, rechazadas, vencidas y lista de espera, en todos los viajes. Participantes sin ficha reciben aviso solo en viajes con el circuito habilitado.
+4. Días de recordatorio: enero sin configuración ya caía en los mismos valores que octubre; se dejó explícito en los planes del borrador: cuotas 7 y 2 días antes, el día, 3 y 7 después; última cuota además 14 días antes (así está octubre). Seña: el día, +1 y +3. Un aviso no se repite (clave única).
+5. Enlace de Mercado Pago (`create-event-mp-preference`): en viajes de cupo compartido rechaza reservas canceladas. No se llamó a Mercado Pago.
+
+## 3. Condiciones sin 48 horas — PROPUESTA, pendiente de aprobación (no aplicada)
+Versión vigente `san-luis-asistida-20261129-v2`. Solo cambia este párrafo; el resto queda igual. Las condiciones ya aceptadas no se tocan.
+- Actual: «La reserva identifica cada participante y retiene sus plazas por 48 horas, pendiente de seña. Administración valida identidad, autorización y distribución del alojamiento antes de habilitar instrucciones reales de transferencia de Eventos y Viajes. El efectivo se acredita solo por administración con constancia. No hay cobro automático ni confirmación por adjuntar un comprobante. Una reserva sin pagos acreditados puede caducar al vencer su vigencia. No transferir después del vencimiento sin consultar primero.»
+- Propuesto: «La reserva identifica cada participante y retiene sus plazas, pendiente de seña, sin vencimiento automático. Al registrarla con estas condiciones aceptadas y el cupo comprobado quedan disponibles de inmediato, en el enlace privado de la reserva, los medios de pago de Eventos y Viajes. Un pago informado o un comprobante adjunto no confirman la reserva: queda confirmada cuando Administración acredita el ingreso real.»
+- A definir por Scarlett: si se mantiene la frase de efectivo y si se menciona Mercado Pago (hoy sin constancias de seguro/prestador: no se inventan).
+
+## 4. Retiro del circuito anterior — criterio GO/NO-GO
+### Qué referencia cada pieza (evidencia en el borrador)
+| Pieza del circuito anterior | Qué guarda / quién depende | ¿Se puede retirar? |
+|---|---|---|
+| `trip_assisted_bookings` | Enlace privado de la reserva, **condiciones aceptadas** (`terms_snapshot`, `accepted_at`), asistentes; 4 tablas dependen | NO. Se conserva |
+| `trip_assisted_reservations` | Vínculo solicitud ↔ reserva y recuperación de acceso | NO. Se conserva |
+| `trip_assisted_history`, `…_reopen_authorizations` | Auditoría (altas, bajas, reaperturas de Tamara y Pablo, activación) | NO. Se conserva |
+| `trip_assisted_receipts`, `…_receipt_allocations` | Constancias de ingresos ya acreditados, ligadas a pagos reales | NO. Se conserva |
+| `submit_trip_assisted_booking`, `get_trip_assisted_offer` | Alta con control de cupo y duplicados: B la sigue usando | NO. En uso |
+| `admin_cancel_trip_assisted_booking`, `get_*` de lectura | Baja auditada y lectura de la solicitud | NO. En uso |
+| `admin_validate_trip_assisted_booking` | Validación previa | Queda sin uso con B; no se borra (reversa) |
+| `admin_register_trip_assisted_payment` | Acreditación manual del circuito anterior | Queda sin uso con B; no se borra (reversa) |
+| Vencimiento de 48 h | Vigencia de solicitudes | Con B queda sin efecto para activas |
+| Comprobante asistido (pantallas) | Vista del participante y panel admin | Ya se ocultan solas con B activo |
+| `sql/pending/san_luis_assisted_manual_step1.sql`, `trip_assisted_direct_payment.sql` | Nunca aplicados | SÍ: archivar (no ejecutar) |
+| Borrador A (97ec0273) | Alternativa no elegida | SÍ: archivar sin aceptar |
+
+Conclusión: «retirar el circuito anterior» = **dejar de usarlo y archivar lo no aplicado**, no borrar tablas ni funciones. Nada con datos se elimina; la reversa es apagar el interruptor.
+
+### GO solo si se cumple todo
+1. Borrador B aceptado y publicado (pantallas + las dos funciones tocadas), con interruptor aún apagado.
+2. Conciliación «antes» guardada de la app real: por reserva de Full/Mini, estado, total, pagado, saldo, cuotas, pagos, condiciones aceptadas, entradas de facturación, cupo libre.
+3. `admin_set_trip_native_flow(…, true, motivo)` devuelve `before` = `after`; segunda ejecución sin cambios.
+4. Conciliación «después» idéntica a la de «antes» (mismos IDs e importes; 0 pagos, cuotas o facturas nuevas).
+5. Cada reserva activa abre su ficha admin y su enlace privado; las canceladas siguen canceladas.
+6. Ningún pago en curso por el circuito anterior (constancias sin imputar = 0).
+7. Texto de condiciones nuevo aprobado y cargado para reservas nuevas.
+8. Decidido cómo recibe su enlace cada participante sin ficha.
+9. Mercado Pago: probado con credenciales de prueba **o** enlaces no ofrecidos todavía (solo transferencia y registro manual).
+10. Una semana sin incidentes con B activo → recién ahí archivar borrador A y los dos SQL pendientes.
+
+### NO-GO (cualquiera)
+- Diferencia en la conciliación antes/después.
+- Alguna reserva activa sin acceso por su enlace.
+- Recordatorio a una reserva cancelada o repetido.
+- Enlace de Mercado Pago ofrecido sin prueba previa.
+
+### Reversa
+`admin_set_trip_native_flow(…, false, motivo)` (probado: no altera reservas, cuotas ni pagos; vuelve la vigencia a las impagas). `sql/pending/trip_native_flow_rollback.sql` solo si hubiera que quitar la migración.
+
+## 5. Bloqueos que quedan
+- No verificado en pantalla en esta tanda: ficha admin y tarjeta del participante (sí el camino de datos que usan).
+- No verificado contra la app real: la conciliación de las 9 reservas reales (este borrador no las tiene).
+- Mercado Pago sin probar; saldo a favor entre viajes sin probar; noche extra previa del Mini con desayuno: los extras siguen inactivos y su regla no se revisó aquí.
+- `SanLuisAdditionalSurveys` tiene una prueba que falla en un archivo no modificado por B (`ExtraMealsSurveyCard`).

@@ -18,9 +18,7 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const SENDER_DOMAIN = 'notify.reybaud-app.com';
 const FROM_NAME = 'Reybaud Ciclismo';
 
-const DEFAULT_REMINDERS_SENA = [0, 1, 3];
-const DEFAULT_REMINDERS_CUOTA = [-7, -2, 0, 3, 7];
-const DEFAULT_REMINDERS_ULTIMA = [-14, -7, -2, 0, 3, 7];
+import { reminderOffsets, reminderRecipient, reservationGetsReminders } from './eligibility.ts';
 
 function fmtMoney(n: number, currency: string): string {
   try {
@@ -72,21 +70,6 @@ interface InstRow {
   balance_due: number;
   paid_amount: number;
   saldo_pendiente: number | null;
-}
-
-function getOffsets(inst: InstRow, snapshot: any): number[] {
-  // Buscar offsets en snapshot.template.installments
-  if (inst.installment_type === 'sena') return DEFAULT_REMINDERS_SENA;
-  try {
-    const tpl = snapshot?.template;
-    const tplInsts: any[] = Array.isArray(tpl?.installments) ? tpl.installments : [];
-    const found = tplInsts.find((t) => t.numero === inst.installment_number);
-    if (found?.reminders_config?.length > 0) return found.reminders_config;
-    const isLast = inst.installment_number === tplInsts.length;
-    return isLast ? DEFAULT_REMINDERS_ULTIMA : DEFAULT_REMINDERS_CUOTA;
-  } catch {
-    return DEFAULT_REMINDERS_CUOTA;
-  }
 }
 
 function buildEmailHTML(kind: 'upcoming' | 'today' | 'overdue', vars: Record<string, string>): string {
@@ -212,7 +195,7 @@ Deno.serve(async (req) => {
     const reservationIds = Array.from(new Set(insts.map((i: any) => i.reservation_id)));
     const { data: reservations } = await supabase
       .from('event_reservations')
-      .select('id, alumno_id, event_id, payment_plan_snapshot')
+      .select('id, alumno_id, event_id, payment_plan_snapshot, reservation_status, cancelled_at, external_email, external_first_name')
       .in('id', reservationIds);
     const resMap = new Map<string, Reservation>((reservations || []).map((r: any) => [r.id, r]));
 
@@ -232,18 +215,28 @@ Deno.serve(async (req) => {
 
     const defaultAlertEmails = await getDefaultAlertEmails(supabase);
 
+    // Trips charged through the standard circuit by admin decision; unknown fails closed.
+    const nativeFlowCache = new Map<string, boolean>();
+    const isNativeFlowEvent = async (eventId: string): Promise<boolean> => {
+      if (!nativeFlowCache.has(eventId)) {
+        const { data, error } = await supabase.rpc('trip_native_flow_enabled', { p_event_id: eventId });
+        nativeFlowCache.set(eventId, !error && data === true);
+      }
+      return nativeFlowCache.get(eventId)!;
+    };
+
     // Agrupador para digest admin: por evento, items vencidos (+3, +7)
     const adminDigest = new Map<string, Array<{ alumno: string; cuota: string; fecha: string; dias: number; monto: string }>>();
 
     for (const rawInst of insts as InstRow[]) {
       summary.processed++;
       const reservation = resMap.get(rawInst.reservation_id);
-      if (!reservation || !rawInst.due_date) { summary.skipped++; continue; }
+      if (!reservation || !rawInst.due_date || !reservationGetsReminders(reservation as any)) { summary.skipped++; continue; }
       const event = eventMap.get(reservation.event_id);
       const alumno = reservation.alumno_id ? alumnoMap.get(reservation.alumno_id) : null;
       if (!event) { summary.skipped++; continue; }
 
-      const offsets = getOffsets(rawInst, reservation.payment_plan_snapshot);
+      const offsets = reminderOffsets(rawInst, reservation.payment_plan_snapshot);
       const diff = daysBetween(rawInst.due_date, hoy); // hoy - due_date; >0 = vencida, <0 = falta
       // Encontrar offset que corresponde a hoy
       // offsets están en términos de "días respecto a fecha de vencimiento":
@@ -258,7 +251,8 @@ Deno.serve(async (req) => {
         matchedOffset < 0 ? 'upcoming' : matchedOffset === 0 ? 'today' : 'overdue';
 
       // === Recordatorio al alumno ===
-      if (alumno?.email) {
+      const recipient = reminderRecipient(alumno, reservation as any, await isNativeFlowEvent(reservation.event_id));
+      if (recipient) {
         const idem = `inst-${rawInst.id}-off${matchedOffset}-email-alumno`;
         const { data: existing } = await supabase
           .from('reservation_installment_reminders')
@@ -268,7 +262,7 @@ Deno.serve(async (req) => {
         if (!existing) {
           const descripcion = rawInst.installment_type === 'sena' ? 'la seña' : rawInst.label;
           const html = buildEmailHTML(kind, {
-            nombre: alumno.nombre,
+            nombre: recipient.nombre,
             descripcion,
             evento: event.title,
             fecha: fmtDateAR(rawInst.due_date),
@@ -278,13 +272,13 @@ Deno.serve(async (req) => {
             : kind === 'today' ? `Hoy vence ${descripcion}`
             : `Pago pendiente: ${descripcion}`;
           try {
-            await enqueueEmail(supabase, alumno.email, subject, html, idem, `installment_${kind}`);
+            await enqueueEmail(supabase, recipient.email, subject, html, idem, `installment_${kind}`);
             await supabase.from('reservation_installment_reminders').insert({
               reservation_installment_id: rawInst.id,
               offset_days: matchedOffset,
               channel: 'email',
               recipient_type: 'alumno',
-              recipient_email: alumno.email,
+              recipient_email: recipient.email,
               status: 'sent',
               sent_at: new Date().toISOString(),
               idempotency_key: idem,
@@ -296,7 +290,7 @@ Deno.serve(async (req) => {
               offset_days: matchedOffset,
               channel: 'email',
               recipient_type: 'alumno',
-              recipient_email: alumno.email,
+              recipient_email: recipient.email,
               status: 'failed',
               error_message: String((err as any)?.message || err),
               idempotency_key: idem,
@@ -310,7 +304,7 @@ Deno.serve(async (req) => {
       if (matchedOffset >= 0) {
         const list = adminDigest.get(event.id) ?? [];
         list.push({
-          alumno: alumno ? `${alumno.nombre} ${alumno.apellido || ''}`.trim() : '—',
+          alumno: alumno ? `${alumno.nombre} ${alumno.apellido || ''}`.trim() : (recipient?.nombre ?? '—'),
           cuota: rawInst.installment_type === 'sena' ? 'Seña' : rawInst.label,
           fecha: fmtDateAR(rawInst.due_date),
           dias: matchedOffset,
