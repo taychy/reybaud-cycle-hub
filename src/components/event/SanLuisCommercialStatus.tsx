@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useTripNativeFlow } from '@/hooks/useTripNativeFlow';
 
 export default function SanLuisCommercialStatus({ eventId, packageId }: { eventId: string; packageId: string; price: number }) {
  const [remaining, setRemaining] = useState<number | null>(null);
  const [failed, setFailed] = useState(false);
+ const nativeFlow = useTripNativeFlow(eventId) === true;
  useEffect(() => {
   let alive=true;
   const load=async()=>{
@@ -19,7 +21,7 @@ export default function SanLuisCommercialStatus({ eventId, packageId }: { eventI
  },[eventId,packageId]);
  return <div aria-label="Capacidad y plan previsto" className="border-t border-border pt-4 space-y-3 text-sm">
   <p className="font-medium">{remaining===null ? (failed?'Disponibilidad a consultar con administración':'Consultando capacidad…') : `${remaining} plazas dentro del límite para esta modalidad`}</p>
-  <p className="leading-relaxed">Tu reserva pendiente retiene plazas 48h; administración valida la distribución antes de habilitar la transferencia. Se confirma al acreditarse la seña.</p>
+  <p className="leading-relaxed">{nativeFlow ? 'Tu reserva pendiente conserva sus plazas, sin vencimiento automático. Se confirma al acreditarse la seña.' : 'Tu reserva pendiente retiene plazas 48h; administración valida la distribución antes de habilitar la transferencia. Se confirma al acreditarse la seña.'}</p>
   <p className="text-muted-foreground leading-relaxed">La disponibilidad de alojamiento se valida para cada reserva; no hay habitación confirmada todavía.</p>
  </div>;
 }

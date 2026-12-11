@@ -38,6 +38,11 @@ def book(event,pkg,people,email,token=None):
     return bid,s,d
 P=lambda f,l,e:{"firstName":f,"lastName":l,"email":e}
 tag=secrets.token_hex(3)
+# Datos limpios: apaga el circuito y cancela (con motivo, sin borrar) las reservas activas de ejemplo de corridas anteriores.
+if "--keep" not in sys.argv:
+    if sql(f"select native_flow_enabled from trip_capacity_pools where id='{POOL}'")=="t": rpc("admin_set_trip_native_flow",{"p_pool_id":POOL,"p_enabled":False,"p_note":"Limpieza previa a la prueba"},admin)
+    for old in sql(f"select distinct b.id from trip_assisted_bookings b join trip_assisted_reservations l on l.booking_id=b.id join event_reservations r on r.id=l.reservation_id where b.pool_id='{POOL}' and r.cancelled_at is null").split():
+        rpc("admin_cancel_trip_assisted_booking",{"p_booking_id":old,"p_note":"Limpieza previa a la prueba"},admin)
 print("1) Reservas de prueba por el circuito actual (modo nativo apagado)")
 check("modo nativo apagado al inicio",sql(f"select native_flow_enabled from trip_capacity_pools where id='{POOL}'")=="f")
 cap0=rpc("get_trip_request_capacity",{"p_event_id":FULL,"p_package_id":PK["full_doble"]},key=SRK,token=SRK)[1]["remaining"]

@@ -13,6 +13,10 @@ import TripParticipantRecovery from "@/components/event/TripParticipantRecovery"
 import { CampKey, SAN_LUIS_INTAKE_ENABLED, sanLuisCamps, sanLuisPackages } from "@/lib/sanLuisPreRegistration";
 import { sanLuisIncludedServices, sanLuisExcludedServices } from "@/lib/sanLuisConfirmedServices";
 import { formatPrice } from "@/lib/currency";
+import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
+
+// Copy for trips whose reservations do not expire (circuito de Eventos y Viajes habilitado).
+const confirmFaqNoExpiry = "Al completar los datos y aceptar las condiciones se crea una reserva pendiente de seña y tu plaza queda reservada, sin vencimiento automático. Los medios de pago de Viajes quedan disponibles en tu enlace privado. La reserva queda confirmada al acreditar la seña del 30% y las cuotas que ya hayan vencido. Un comprobante sin verificar no confirma pago.";
 
 const faqs = [
   ["¿Cuándo queda confirmada mi reserva?", "Al completar los datos y aceptar las condiciones se crea una reserva pendiente de seña, con plaza retenida durante 48 horas. Administración valida identidad y alojamiento y habilita las instrucciones de transferencia de Viajes en tu enlace privado. La reserva queda confirmada al acreditar la seña del 30% y las cuotas que ya hayan vencido. Un comprobante sin verificar no confirma pago."],
@@ -34,6 +38,7 @@ export default function SanLuis2027() {
     return () => { document.title = previous; };
   }, []);
   const current = sanLuisCamps[camp];
+  const nativeFlow = useTripNativeFlow(current.id) === true;
   const selected = sanLuisPackages[camp].find(p => p.id === packageId);
   return <div className="bg-background text-foreground min-h-screen">
     <header className="flex items-center justify-between max-w-6xl mx-auto px-5 py-3 md:px-8">
@@ -51,7 +56,7 @@ export default function SanLuis2027() {
           <p className="max-w-xl text-lg leading-relaxed">Días de ruta, montaña y ciclismo compartido.<br className="hidden sm:block" /> Elegí una semana completa o una escapada de cuatro días.</p>
           <div className="flex flex-wrap gap-4 text-sm"><span className="flex gap-2 items-center"><MapPin className="h-4 w-4 text-accent" /> San Luis, Argentina</span><span className="flex gap-2 items-center"><Bike className="h-4 w-4 text-accent" /> Dirección técnica Reybaud</span></div>
           <div className="flex flex-col sm:flex-row gap-3"><Button asChild className="min-h-12"><a href="#inscripcion">Reservar mi lugar <ArrowRight className="h-4 w-4" /></a></Button><Button asChild variant="outline" className="min-h-12"><a href="#propuestas">Ver las modalidades <ArrowDown className="h-4 w-4" /></a></Button></div>
-          <p className="text-xs text-muted-foreground">Precios confirmados por ciclista. Reserva pendiente de seña, con retención de plaza por 48 horas. Confirmación al acreditar el pago.</p>
+          <p className="text-xs text-muted-foreground">Precios confirmados por ciclista. {nativeFlow ? "Reserva pendiente de seña con plaza reservada. Confirmación al acreditar el pago." : "Reserva pendiente de seña, con retención de plaza por 48 horas. Confirmación al acreditar el pago."}</p>
         </div>
       </section>
 
@@ -73,7 +78,7 @@ export default function SanLuis2027() {
             </article>)}</div>
           </TabsContent>)}
         </Tabs>
-        <div className="mt-6 space-y-2 text-sm text-muted-foreground leading-relaxed"><p>Las cabañas con y sin comidas comparten inventario. No se ofrecen habitaciones triples convencionales.</p><p>Los dos camps comparten plazas de alojamiento. Tu reserva pendiente retiene plazas 48 horas; administración valida la distribución antes de habilitar la transferencia.</p><p>Todos los paquetes incluyen jersey oficial con selección de talle. Recorridos y horarios se comunicarán en el programa operativo.</p></div>
+        <div className="mt-6 space-y-2 text-sm text-muted-foreground leading-relaxed"><p>Las cabañas con y sin comidas comparten inventario. No se ofrecen habitaciones triples convencionales.</p><p>Los dos camps comparten plazas de alojamiento. {nativeFlow ? "Tu reserva pendiente conserva sus plazas; la distribución del alojamiento se coordina con administración." : "Tu reserva pendiente retiene plazas 48 horas; administración valida la distribución antes de habilitar la transferencia."}</p><p>Todos los paquetes incluyen jersey oficial con selección de talle. Recorridos y horarios se comunicarán en el programa operativo.</p></div>
       </section>
 
       <section aria-label="Servicios confirmados" className="max-w-6xl mx-auto px-5 pb-10 md:px-8">
@@ -96,7 +101,7 @@ export default function SanLuis2027() {
         <TripAssistedBookingForm camp={camp} packageId={packageId} onSelectionChange={select} />
       </section>
       <section className="max-w-6xl mx-auto px-5 pb-10 md:px-8"><TripParticipantRecovery /></section>
-      <section className="max-w-6xl mx-auto px-5 pb-14 md:px-8"><h2 className="text-3xl mb-6">Antes de sumarte</h2><Accordion type="single" collapsible>{faqs.map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger className="text-left gap-4">{q}</AccordionTrigger><AccordionContent className="max-w-3xl text-muted-foreground leading-relaxed">{a}</AccordionContent></AccordionItem>)}</Accordion></section>
+      <section className="max-w-6xl mx-auto px-5 pb-14 md:px-8"><h2 className="text-3xl mb-6">Antes de sumarte</h2><Accordion type="single" collapsible>{faqs.map(([q, a], i) => [q, i === 0 && nativeFlow ? confirmFaqNoExpiry : a] as const).map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger className="text-left gap-4">{q}</AccordionTrigger><AccordionContent className="max-w-3xl text-muted-foreground leading-relaxed">{a}</AccordionContent></AccordionItem>)}</Accordion></section>
     </main>
     <footer className="border-t border-border max-w-6xl mx-auto px-5 py-7 md:px-8 text-xs text-muted-foreground space-y-3"><p>Reybaud · Training Camp San Luis · Enero 2027</p><p>Foto: sierras de Potrero de los Funes, ViviPotreroCommon · <a className="underline" href="https://commons.wikimedia.org/wiki/File:Vista_sierras_Potrero_de_los_Funes.jpg" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a> · <a className="underline" href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>. Encuadre adaptado. Imagen del destino, no de un recorrido confirmado.</p><Link className="underline" to="/politica-privacidad">Privacidad</Link></footer>
   </div>;

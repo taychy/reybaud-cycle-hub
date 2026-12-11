@@ -124,3 +124,31 @@ Interruptor aparte `native_mp_enabled`, apagado, sin pantalla ni función que lo
 6. Enviar el enlace privado a los 2 participantes sin ficha.
 7. Mercado Pago sigue cerrado hasta probar con credenciales de prueba.
 Alcance de publicación: 3 migraciones, 2 funciones, pantallas de reserva (ficha admin, tarjeta del participante, enlace privado, panel de solicitudes). Extras: sin cambios, inactivos, precios y noche extra del Mini intactos.
+
+## H. Reservas sin vencimiento automático (como octubre) — cierre del 11/12
+
+Decisión de Scarlett: en Full/Mini las reservas no caducan solas, tampoco las activas previas; las cuotas sí vencen y quedan como deuda.
+
+**Cómo funciona.** La caducidad de 48 h no es un proceso programado: al entrar una reserva nueva, se cancelan las pendientes vencidas sin pago acreditado. Al encender el circuito, todas las activas pasan a «sin vencimiento» y las nuevas nacen así; ese barrido no encuentra nada que cancelar. No existe ningún proceso que cancele una reserva por cuota vencida.
+
+**Pruebas (datos de ejemplo, borrador aislado).**
+- `python3 tests/trip-native-flow/run.py` sobre datos limpios: 48 correctas, 0 fallidas (incluye las 6 que habían fallado por datos ya usados; ahora la prueba limpia sola antes de empezar, cancelando con motivo, sin borrar).
+- `python3 tests/trip-native-flow/no_expiry.py`: 35 correctas. Control del régimen actual (la vencida se cancela al entrar otra reserva); con el circuito encendido: activas previas —incluida una ya pasada de sus 48 h— y nuevas quedan sin vencimiento, siguen activas 30 días después y al entrar otra reserva, conservan su plaza; la cuota vencida queda como deuda íntegra y no cancela; la cancelación manual libera el cupo; las canceladas no se reactivan (ni a mano, ni apagando y encendiendo, ni por reapertura sin autorización individual).
+- Pantallas en navegador con el circuito encendido (página pública Full y Mini a 390 px, enlace privado de una reserva previa pendiente, listado y solicitud en administración): ninguna menciona 48 h, caducidad ni fecha de vigencia. Se corrigieron tres textos fijos de la página pública del camp y el aviso de capacidad, que seguían diciendo «48 horas» (con el circuito apagado siguen mostrando el texto actual). 62 pruebas de pantallas correctas.
+- Nota: la constancia de condiciones ya aceptadas (v2) conserva su texto original, que sí menciona 48 h; no se modifica.
+- Al apagar el circuito (reversa), las impagas vuelven a tener 48 h desde ese momento: apagar no es inocuo para ellas.
+
+**Condiciones v3 — texto final propuesto (sin aplicar, pendiente de aprobación).** Solo reemplaza el párrafo de vigencia; el resto queda igual (seña 30/35/35, cupo, seguro, bajas, reprogramación, identidad):
+
+> La reserva identifica a cada participante y retiene sus plazas, pendiente de seña, sin vencimiento automático: solo se cancela a pedido de la persona o por decisión de Administración, que queda registrada. Al registrarla, con estas condiciones aceptadas y el cupo comprobado, quedan disponibles en el enlace privado de la reserva los medios de pago de Eventos y Viajes. Administración puede verificar en cualquier momento la identidad y la autorización declaradas y la distribución del alojamiento. El efectivo se acredita solo por administración con constancia. No hay cobro automático ni confirmación por informar un pago o adjuntar un comprobante: la reserva queda confirmada cuando Administración acredita el ingreso real de la seña. Las cuotas mantienen sus vencimientos; una cuota vencida queda como saldo adeudado y no cancela la reserva.
+
+`python3 tests/trip-native-flow/terms_v3.py`: 24 correctas. El script `sql/pending/trip_native_flow_config_after_approval.sql` no aplica nada sin marcar la aprobación; con ella cambia solo ese párrafo en Full y Mini, archiva la v2 íntegra, no toca otros viajes, y una segunda ejecución se detiene. Cargado en los viajes de ejemplo del borrador: condiciones y constancias ya aceptadas intactas; una reserva nueva guarda la v3 íntegra y ya no puede aceptar la v2. Recordatorios: 7 y 2 días antes, el día, 3 y 7 después (última cuota suma 14 antes).
+
+**Protección transitoria de las 3 reservas reales pendientes (solo lectura hoy; nada aplicado).**
+- Estado real leído el 11/12 00:30 ART: `595487c2` (Full, vence 11/12 16:36), `4d692d21` (Full, sin ficha, vence 11/12 17:34), `4246f916` (Mini, vence 12/12 17:31); las tres pendientes de seña, sin pagos, ya validadas. Las 4 confirmadas con pago acreditado no corren riesgo: el barrido excluye reservas con pago validado.
+- Qué pasa al vencer: la persona deja de ver los datos de transferencia y administración no puede registrar el ingreso; la cancelación ocurre recién cuando entra otra reserva al grupo.
+- El botón «Validar y habilitar transferencia» de la app publicada prorroga 48 h, pero solo aparece en reservas sin validar: para estas tres no está disponible.
+- Mecanismo autorizado ya usado: la prórroga administrativa del 09/12 sobre `4d692d21` (constancia «prórroga administrativa» en el historial de la reserva, con autoridad, motivo, fecha anterior y nueva). Queda preparado lo mismo para las tres en `sql/pending/trip_assisted_extension_20261211.sql`: una sola sentencia, hasta el 31/12/2026 23:59 ART, solo mueve la vigencia y deja constancia; no toca pagos, cuotas ni cupo; excluye canceladas; repetirla no hace nada. Probado sobre copias en el borrador: `python3 tests/trip-native-flow/extension.py`, 6 correctas. Las funciones de reserva, validación y cancelación de la app real son idénticas a las del borrador (misma huella).
+- Cómo aplicarlo: con autorización expresa de Scarlett, en el chat principal del proyecto (no en este borrador), pedir «aplicar la prórroga preparada en `sql/pending/trip_assisted_extension_20261211.sql`» **antes de las 16:36 ART del 11/12**; después, leer las tres vigencias y el historial. Si se pasa la hora, sigue sirviendo mientras no haya entrado otra reserva. Fecha finita a propósito: la app publicada todavía no muestra bien una reserva «sin fecha»; al encender el circuito pasan a no vencer.
+
+**GO/NO-GO.** GO para integrar con ambos interruptores apagados (sin cambios para reservas ni cobros actuales). NO-GO para encender hasta: prórroga aplicada, borrador aceptado y publicado, conciliación «antes», condiciones v3 aprobadas y cargadas.
