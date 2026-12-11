@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { ShieldX, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import StudentPortalSuspended from "@/components/StudentPortalSuspended";
 
 type AllowedRole = "admin" | "coach" | "alumno" | "deposito";
 
@@ -25,7 +24,7 @@ const ProtectedRoute = ({
 }: ProtectedRouteProps) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [status, setStatus] = useState<"loading" | "allowed" | "denied" | "unauthenticated" | "suspended">("loading");
+  const [status, setStatus] = useState<"loading" | "allowed" | "denied" | "unauthenticated">("loading");
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const [validatedPath, setValidatedPath] = useState<string | null>(null);
   const rolesKey = useMemo(() => allowedRoles.slice().sort().join("|"), [allowedRoles]);
@@ -40,14 +39,6 @@ const ProtectedRoute = ({
       if (checkedUserId !== userId) setStatus("loading");
       checkedUserId = userId;
       const request = ++requestNumber;
-      if (allowedRoles.includes("alumno")) {
-        const { data: blocked, error } = await supabase.rpc("student_portal_is_blocked");
-        if (cancelled || request !== requestNumber) return;
-        if (error || blocked === true) {
-          setStatus(blocked === true ? "suspended" : "denied");
-          return;
-        }
-      }
       const foundRoles: string[] = [];
       for (const role of (["admin", "coach", "deposito"] as const)) {
         const { data } = await supabase.rpc("has_role", {
@@ -129,8 +120,6 @@ const ProtectedRoute = ({
       </div>
     );
   }
-
-  if (status === "suspended") return <StudentPortalSuspended />;
 
   if (status === "denied") {
     // Determine best portal for the user
