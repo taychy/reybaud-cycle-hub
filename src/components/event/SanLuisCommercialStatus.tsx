@@ -5,7 +5,7 @@ import { useTripNativeFlow } from '@/hooks/useTripNativeFlow';
 export default function SanLuisCommercialStatus({ eventId, packageId }: { eventId: string; packageId: string; price: number }) {
  const [remaining, setRemaining] = useState<number | null>(null);
  const [failed, setFailed] = useState(false);
- const nativeFlow = useTripNativeFlow(eventId) === true;
+ const nativeFlow = useTripNativeFlow(eventId) !== false; // copy only: no flash of the superseded 48 h wording while loading
  useEffect(() => {
   let alive=true;
   const load=async()=>{

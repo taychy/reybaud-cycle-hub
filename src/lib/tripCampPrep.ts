@@ -86,6 +86,13 @@ export function mealDatesAvailable(extra: CampExtra, data: Pick<CampPrep, 'event
   return campDates(data.event_start, data.event_end).filter(d => !taken.has(d));
 }
 
+/** Breakfast wording comes from the trip's own night-extra rule; without one nothing is promised either way. */
+export function extraNightHint(extras: Pick<CampExtra, 'kind' | 'nota'>[]) {
+  const notes = extras.filter(x => x.kind === 'noche').map(x => x.nota ?? '');
+  const breakfast = notes.length === 0 ? '' : notes.every(n => /desayuno incluido/i.test(n)) ? 'con desayuno, ' : notes.every(n => /sin desayuno/i.test(n)) ? 'sin desayuno, ' : '';
+  return `consulta sujeta a confirmación, ${breakfast}sin cobro`;
+}
+
 /** Whether the holder can still ask for this extra. */
 export function canRequestExtra(extra: CampExtra, data: Pick<CampPrep, 'editable' | 'event_start' | 'event_end' | 'requests'>) {
   if (!data.editable || extra.state !== 'disponible' || !extra.precio || extra.precio <= 0) return false;

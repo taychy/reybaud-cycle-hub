@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { formatPrice } from '@/lib/currency';
 import {
-  JERSEY_SIZES, PELOTONES, REQUEST_STATUS_LABEL, buildCampPrepPayload, canRequestExtra, extraPriceLabel, formatCampDate, getCampPrep,
+  JERSEY_SIZES, PELOTONES, REQUEST_STATUS_LABEL, buildCampPrepPayload, canRequestExtra, extraNightHint, extraPriceLabel, formatCampDate, getCampPrep,
   isCampPrepUnavailable, mealDatesAvailable, requestCampExtra, saveCampPrep, withdrawCampExtra, type CampExtra, type CampPrep, type CampPrepFields,
 } from '@/lib/tripCampPrep';
 
@@ -70,7 +70,7 @@ export default function TripCampPrep({ reservationId }: { reservationId: string 
     <label className="flex items-start gap-2 text-sm"><Checkbox disabled={ro} checked={!!fields.bici_transporte_interes} onCheckedChange={v => set('bici_transporte_interes', v === true)} />
       <span>Me interesa el transporte de bicicleta <span className="text-muted-foreground">(solo interés, sin cobro)</span></span></label>
     {data.extra_night_date && <label className="flex items-start gap-2 text-sm"><Checkbox disabled={ro} checked={!!fields.noche_extra_interes} onCheckedChange={v => set('noche_extra_interes', v === true)} />
-      <span>Me interesa la noche previa del {formatCampDate(data.extra_night_date)} <span className="text-muted-foreground">(consulta sujeta a confirmación, sin desayuno, sin cobro)</span></span></label>}
+      <span>Me interesa la noche previa del {formatCampDate(data.extra_night_date)} <span className="text-muted-foreground">({extraNightHint(data.extras)})</span></span></label>}
     {!ro && <Button onClick={() => save.mutate()} disabled={save.isPending}>Guardar mi ficha</Button>}
 
     <div className="space-y-2">

@@ -61,3 +61,12 @@ describe('Preparar mi camp', () => {
     expect(addonActivationError({ tipo: 'opcional', precio: 10 })).toBeNull();
   });
 });
+
+describe('extraNightHint', () => {
+  it('toma el desayuno de la regla del viaje y no promete nada si no hay regla', async () => {
+    const { extraNightHint } = await import('./tripCampPrep');
+    expect(extraNightHint([{ kind: 'noche', nota: 'Desayuno incluido. Sujeta a confirmación.' }])).toBe('consulta sujeta a confirmación, con desayuno, sin cobro');
+    expect(extraNightHint([{ kind: 'noche', nota: 'Sin desayuno. Sujeta a confirmación.' }, { kind: 'servicio', nota: null }])).toBe('consulta sujeta a confirmación, sin desayuno, sin cobro');
+    expect(extraNightHint([{ kind: 'comida', nota: 'x' }])).toBe('consulta sujeta a confirmación, sin cobro');
+  });
+});

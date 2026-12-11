@@ -38,7 +38,8 @@ export default function SanLuis2027() {
     return () => { document.title = previous; };
   }, []);
   const current = sanLuisCamps[camp];
-  const nativeFlow = useTripNativeFlow(current.id) === true;
+  // Copy only: while the server answer is loading, never flash the superseded 48 h wording.
+  const nativeFlow = useTripNativeFlow(current.id) !== false;
   const selected = sanLuisPackages[camp].find(p => p.id === packageId);
   return <div className="bg-background text-foreground min-h-screen">
     <header className="flex items-center justify-between max-w-6xl mx-auto px-5 py-3 md:px-8">
