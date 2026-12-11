@@ -37,6 +37,8 @@ import StudentInstallmentsPlan, { StudentInstallmentsPlanHandle } from "./Studen
 import { StudentTermsPendingBanner } from "./ReservationTermsPending";
 import ReschedulingEntry from "@/components/rescheduling/ReschedulingEntry";
 import StudentTripAssistedReceipt from "./StudentTripAssistedReceipt";
+import TripCampPrep from "./TripCampPrep";
+import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
 
 interface Reservation {
   id: string;
@@ -1505,9 +1507,18 @@ const PendingPaymentsNote = ({
   );
 };
 
+const AssistedOrNativeReservationCard = (props: ReservationStatusCardProps) => {
+  // The server decides whether this trip charges through the standard circuit.
+  const nativeFlow = useTripNativeFlow((props.reservation as { event_id?: string }).event_id);
+  if (nativeFlow === undefined) return <p role="status">Consultando tu reserva…</p>;
+  return nativeFlow
+    ? <div className="space-y-5"><StandardReservationStatusCard {...props} /><TripCampPrep reservationId={props.reservation.id} /></div>
+    : <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />;
+};
+
 const ReservationStatusCard = (props: ReservationStatusCardProps) =>
   props.reservation.created_by === 'public_assisted'
-    ? <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />
+    ? <AssistedOrNativeReservationCard {...props} />
     : <StandardReservationStatusCard {...props} />;
 
 export default ReservationStatusCard;

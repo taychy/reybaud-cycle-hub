@@ -22,6 +22,8 @@ export function readAssistedAccess(search: string, hash: string) {
   const secret = hash.slice(1);
   return id && z.string().uuid().safeParse(id).success && /^[a-f0-9]{64}$/i.test(secret) ? { id, secret } : null;
 }
+/** The server stores 'infinity' when the booking has no 48-hour expiry. */
+export const assistedNoExpiry = (expiresAt: string) => expiresAt === 'infinity';
 export function assistedState(receipt: AssistedReceipt) {
   if (receipt.reservations.every(r => r.status === 'cancelada')) return 'cancelada';
   if (receipt.reservations.every(r => r.confirmed_at !== null && r.paid > 0 && r.status === 'confirmada')) return 'confirmada';
@@ -45,6 +47,8 @@ export function assistedAdminState(receipt: Pick<AssistedReceipt, 'expires_at' |
   const active = (receipt.reservations ?? []).filter(r => r.status !== 'cancelada' && r.status !== 'rechazada');
   if (!active.length) return 'cancelada';
   if (active.every(r => r.status === 'confirmada' && r.confirmed_at !== null && r.paid > 0)) return 'confirmada';
+  // Trips on the standard circuit have no expiry and no prior validation step.
+  if (assistedNoExpiry(receipt.expires_at)) return 'pendiente_seña';
   const expiry = Date.parse(receipt.expires_at);
   if (!Number.isFinite(expiry) || expiry <= now) return 'vencida';
   return receipt.validated ? 'pendiente_seña' : 'pendiente_validacion';

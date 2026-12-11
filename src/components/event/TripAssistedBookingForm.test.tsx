@@ -3,6 +3,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import TripAssistedBookingForm from './TripAssistedBookingForm';
 import { sanLuisPackages } from '@/lib/sanLuisPreRegistration';
+// Estas pruebas cubren el circuito asistido (modo de Eventos y Viajes apagado).
+vi.mock('@/hooks/useTripNativeFlow', () => ({ useTripNativeFlow: () => false }));
 
 const mocks=vi.hoisted(()=>({ session: { identity: null as null | {id:string;firstName:string;lastName:string;email:string;phone:string}, loading:false,error:'',revision:0,isImpersonating:false }, rpc:vi.fn() }));
 vi.mock('@/hooks/useTripBookingIdentity',()=>({useTripBookingIdentity:()=>mocks.session}));

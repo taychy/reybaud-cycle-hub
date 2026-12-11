@@ -28,7 +28,10 @@ Deno.serve(async (req) => {
     if (resErr || !reservation) return json({ error: "Reserva no encontrada" }, 404);
     const { data: controlledTrip, error: poolError } = await supabaseAdmin.from("trip_capacity_events").select("event_id").eq("event_id", reservation.event_id).maybeSingle();
     if (poolError) return json({ error: "No se pudo verificar la habilitación del viaje. No se inició ningún cobro." }, 503);
-    if (controlledTrip) return json({ error: "Cobro cerrado: faltan datos acreditados del seguro, ficha del prestador y verificación integral de seña y cuenta corriente.", code: "controlled_trip_payment_closed" }, 409);
+    // Trips switched to the standard circuit (admin decision, audited) pay like any other trip.
+    const { data: nativeFlow, error: nativeFlowError } = controlledTrip ? await supabaseAdmin.rpc("trip_native_flow_enabled", { p_event_id: reservation.event_id }) : { data: false, error: null };
+    if (nativeFlowError) return json({ error: "No se pudo verificar la habilitación del viaje. No se inició ningún cobro." }, 503);
+    if (controlledTrip && nativeFlow !== true) return json({ error: "Cobro cerrado: faltan datos acreditados del seguro, ficha del prestador y verificación integral de seña y cuenta corriente.", code: "controlled_trip_payment_closed" }, 409);
     if ((reservation as any).terminos_pendientes) {
       return json({ error: "Antes de pagar tenés que aceptar las condiciones del viaje.", code: "terms_pending" }, 409);
     }

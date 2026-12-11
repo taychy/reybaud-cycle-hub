@@ -1,0 +1,1 @@
+- Shared-pool trips use the standard payment circuit only when `trip_capacity_pools.native_flow_enabled` is on (`admin_set_trip_native_flow`, `useTripNativeFlow`); assisted guards stay intact, intake stays capacity-checked. Why: one payment engine, no lost controls.

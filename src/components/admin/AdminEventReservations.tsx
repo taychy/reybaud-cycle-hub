@@ -63,10 +63,13 @@ import EditPaymentDrawer from "@/components/admin/EditPaymentDrawer";
 import { reservationNet, isReservaCancelada, deudaExigibleReserva, isReservaSinDeuda, paymentRefundState, refundByPayment, type RefundRow } from "@/lib/reservationRefunds";
 import { AdminTermsBadge } from "@/components/reservation/ReservationTermsPending";
 import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
+import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
 import { isContactEvent } from "@/lib/contactEvent";
 import ContactEventRequests from "@/components/admin/ContactEventRequests";
 
-const usesAssistedManualFlow = (r: { event_id: string; created_by?: string }) => isSanLuisEvent(r.event_id) && r.created_by === "public_assisted";
+// Trips switched to the standard circuit are managed here like any other trip.
+const nativeFlowEvents = new Set<string>();
+const usesAssistedManualFlow = (r: { event_id: string; created_by?: string }) => isSanLuisEvent(r.event_id) && r.created_by === "public_assisted" && !nativeFlowEvents.has(r.event_id);
 
 /* ─── Types ─── */
 
@@ -313,6 +316,8 @@ const NativeAdminEventReservations = ({
   eventId, eventTitle, eventCurrency, eventPrice, eventNature, eventType, eventMetadata,
   eventDate, eventLocation, eventMaxCapacity, eventStatus, eventPaymentMode = "cuotas",
 }: AdminEventReservationsProps) => {
+  const nativeFlow = useTripNativeFlow(isSanLuisEvent(eventId) ? eventId : null);
+  if (nativeFlow) nativeFlowEvents.add(eventId); else nativeFlowEvents.delete(eventId);
   const isSimplePayment = eventPaymentMode === "simple";
   // Trip-like events show full onboarding (checklist + installments).
   // School events (record_hora, carrera, otro) show simplified flow.

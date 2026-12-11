@@ -26,3 +26,16 @@ describe('Elegibilidad administrativa asistida', () => {
   it('confirmada permite cuotas posteriores a la vigencia inicial', () => expect(assistedAdminState({...pending,validated:true,expires_at:'2026-12-06T00:00:00Z',reservations:[{...pending.reservations[0],status:'confirmada',paid:402000,confirmed_at:'2026-12-07T18:00:00Z'}]},now)).toBe('confirmada'));
   it('fecha no determinada cierra las acciones', () => expect(assistedAdminState({...pending,expires_at:''},now)).toBe('vencida'));
 });
+
+describe('reservas sin vencimiento (circuito de Eventos y Viajes)', () => {
+  it('una reserva sin vencimiento no figura vencida ni pendiente de validación', async () => {
+    const { assistedAdminState, assistedNoExpiry } = await import('./tripAssistedSale');
+    expect(assistedNoExpiry('infinity')).toBe(true);
+    expect(assistedAdminState({ expires_at: 'infinity', validated: false, reservations: [{ status: 'pendiente_pago', paid: 0, confirmed_at: null }] })).toBe('pendiente_seña');
+    expect(assistedAdminState({ expires_at: 'infinity', validated: false, reservations: [{ status: 'cancelada', paid: 0, confirmed_at: null }] })).toBe('cancelada');
+  });
+  it('con vencimiento real se conserva la regla anterior', async () => {
+    const { assistedAdminState } = await import('./tripAssistedSale');
+    expect(assistedAdminState({ expires_at: '2026-12-01T00:00:00Z', validated: true, reservations: [{ status: 'pendiente_pago', paid: 0, confirmed_at: null }] }, Date.parse('2026-12-05T00:00:00Z'))).toBe('vencida');
+  });
+});
