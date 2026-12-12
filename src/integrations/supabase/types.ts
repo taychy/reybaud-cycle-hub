@@ -22106,6 +22106,10 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: boolean
       }
+      _trip_native_confirm_on_deposit: {
+        Args: { p_reservation_id: string }
+        Returns: boolean
+      }
       _trip_native_contract_summary: {
         Args: { p_reservation_id: string }
         Returns: Json

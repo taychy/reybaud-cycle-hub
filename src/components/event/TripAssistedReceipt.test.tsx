@@ -1,0 +1,37 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import TripAssistedReceipt from './TripAssistedReceipt';
+import { assistedReceiptSchema, type AssistedReceipt } from '@/lib/tripAssistedSale';
+
+vi.mock('@/components/reservation/TripConsumerRequestControls', () => ({ default: () => null }));
+
+const base = (over: Partial<AssistedReceipt> = {}, status = 'pendiente_pago'): AssistedReceipt => assistedReceiptSchema.parse({
+  ok: true, booking_id: '00000000-0000-4000-8000-000000000001', event_id: '00000000-0000-4000-8000-000000000002', reference: 'FIXTURE', expires_at: 'infinity', validated: false, automatic_payment_enabled: false,
+  mp_enabled: true, transfer: { alias: 'alias.fixture', cbu: '0000000000000000000000', titular: 'Titular Fixture' },
+  reservations: [{ id: '00000000-0000-4000-8000-000000000003', name: 'Persona Fixture', package: 'Cabaña', total: 830000, paid: 0, balance: 830000, due_now: 249000, status, confirmed_at: null, next_installment: 0, installments: [{ label: 'Seña', amount: 249000, paid: 0, due_date: '2026-12-11' }] }],
+  ...over,
+});
+
+describe('Comprobante de reserva · medios de pago sin validación previa', () => {
+  it('muestra transferencia y Mercado Pago apenas se crea la reserva', () => {
+    render(<TripAssistedReceipt receipt={base()} allowPay />);
+    expect(screen.getByText('alias.fixture')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled();
+  });
+  it('no ofrece Mercado Pago si el servidor no lo habilita, en vistas administrativas, sin importe exigible o cancelada', () => {
+    const { rerender } = render(<TripAssistedReceipt receipt={base({ mp_enabled: false })} allowPay />);
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).toBeNull();
+    rerender(<TripAssistedReceipt receipt={base()} />);
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).toBeNull();
+    const settled = base(); settled.reservations[0].due_now = 0;
+    rerender(<TripAssistedReceipt receipt={settled} allowPay />);
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).toBeNull();
+    rerender(<TripAssistedReceipt receipt={base({}, 'cancelada')} allowPay />);
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).toBeNull();
+  });
+  it('respuestas anteriores sin los campos nuevos siguen siendo válidas y no ofrecen pago automático', () => {
+    const legacy = base(); delete (legacy as { mp_enabled?: boolean }).mp_enabled; delete legacy.reservations[0].next_installment;
+    render(<TripAssistedReceipt receipt={assistedReceiptSchema.parse(legacy)} allowPay />);
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).toBeNull();
+  });
+});

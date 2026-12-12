@@ -1114,6 +1114,20 @@
       "when": 1797112436844,
       "tag": "0158_home_feedback_delivery_record",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797116289091,
+      "tag": "0159_trip_native_immediate_payment_and_deposit_confirmation",
+      "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1797116392142,
+      "tag": "0160_trip_native_confirm_on_deposit_trigger_fix",
+      "breakpoints": true
     }
   ]
 }

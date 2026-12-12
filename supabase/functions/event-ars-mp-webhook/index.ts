@@ -173,6 +173,15 @@ Deno.serve(async (req) => {
     }
 
     if (mpStatus === "approved") {
+      // MP's payment payload can omit preference_id: also close this reservation's pending intent for the same installment.
+      let pendingIntent = supabaseAdmin.from("reservation_payment_intents")
+        .update({ status: "aprobada", resolved_at: new Date().toISOString() })
+        .eq("reservation_id", reservationId)
+        .eq("status", "pendiente");
+      pendingIntent = installmentNumber != null ? pendingIntent.eq("installment_number", installmentNumber) : pendingIntent.is("installment_number", null);
+      const { error: intentErr } = await pendingIntent;
+      if (intentErr) console.error("[event-ars-mp-webhook] intent close", intentErr.message);
+
       await supabaseAdmin.from("audit_log").insert({
         action: "reserva.mp.pago.aprobado",
         entity_type: "event_reservation",
