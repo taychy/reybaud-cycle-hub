@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, Search, Star, ClipboardCheck, Loader2, AlertTriangle, MessageSquarePlus, Check, Eye } from "lucide-react";
+import { ArrowLeft, Search, Star, ClipboardCheck, Loader2, AlertTriangle, MessageSquarePlus, Check, Eye, Bike, Info } from "lucide-react";
 import { toast } from "sonner";
 import { calcularEdad } from "@/lib/dates";
 import {
@@ -122,6 +122,30 @@ type Nota = {
 
 type CoachOpt = { id: string; nombre: string };
 
+const BIKE_DIMS = [
+  { key: "limpieza_general", label: "Limpieza general", help: "Cuadro, ruedas y componentes." },
+  { key: "limpieza_transmision", label: "Limpieza de la transmisión", help: "Suciedad en cadena, platos, piñones y roldanas; independiente de la lubricación." },
+  { key: "lubricacion_cadena", label: "Lubricación de la cadena", help: "Cadena seca, exceso de lubricante o aplicación adecuada." },
+  { key: "cubiertas", label: "Cubiertas", help: "Presión adecuada, desgaste y cortes visibles." },
+  { key: "frenos", label: "Frenos", help: "Funcionamiento y desgaste visible." },
+  { key: "cambios", label: "Cambios", help: "Precisión y funcionamiento." },
+  { key: "calas_pedales", label: "Calas y pedales", help: "Desgaste, fijación, tornillos y funcionamiento del anclaje y desanclaje. No aplica si no usa pedales automáticos." },
+  { key: "estado_estructural", label: "Estado estructural", help: "Daños visibles, ruidos anormales y holguras." },
+  { key: "autonomia", label: "Autonomía en mantenimiento", help: "Conocimientos y hábitos de cuidado y controles básicos." },
+] as const;
+type BikeKey = typeof BIKE_DIMS[number]["key"];
+type BikeStatus = "correcto" | "mejorar" | "atencion" | "no_evaluado" | "no_aplica";
+type BikeSnapshot = Partial<Record<BikeKey, { estado: BikeStatus; pendiente: boolean }>>;
+const BIKE_STATES: { value: BikeStatus; label: string; active: string }[] = [
+  { value: "correcto", label: "Correcto", active: "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+  { value: "mejorar", label: "A mejorar", active: "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  { value: "atencion", label: "Requiere atención", active: "border-red-500 bg-red-500/10 text-red-600 dark:text-red-400" },
+  { value: "no_evaluado", label: "No evaluado", active: "border-muted-foreground/50 bg-muted text-muted-foreground" },
+  { value: "no_aplica", label: "No aplica", active: "border-muted-foreground/50 bg-muted text-muted-foreground" },
+];
+const bikeLabel = (s: BikeStatus) => BIKE_STATES.find(x => x.value === s)?.label ?? s;
+
+
 export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?: boolean }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -150,6 +174,34 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   const [convertingNotaId, setConvertingNotaId] = useState<string | null>(null);
   const [convertCoachSec, setConvertCoachSec] = useState<Record<string, string>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [bikePrev, setBikePrev] = useState<BikeSnapshot>({});
+  const [bikeDraft, setBikeDraft] = useState<Partial<Record<BikeKey, BikeStatus>>>({});
+  const [bikeFollow, setBikeFollow] = useState<Partial<Record<BikeKey, boolean>>>({});
+  const [bikeObs, setBikeObs] = useState("");
+  const [bikeLoading, setBikeLoading] = useState(false);
+  const [bikeError, setBikeError] = useState(false);
+  const panelRequest = useRef(0);
+
+  const bikeChanged = Object.values(bikeDraft).some(v => v !== "no_evaluado") || !!bikeObs.trim();
+  const bikeNeedsObs = BIKE_DIMS.some(d => bikeDraft[d.key] === "atencion" ||
+    (bikeDraft[d.key] === "no_aplica" && bikePrev[d.key]?.pendiente));
+  const bikeNext: BikeSnapshot = { ...bikePrev };
+  const bikeLines: string[] = [];
+  for (const d of BIKE_DIMS) {
+    const estado = bikeDraft[d.key];
+    if (!estado || estado === "no_evaluado") continue;
+    const pendiente = estado === "atencion" ||
+      (estado === "mejorar" && (!!bikePrev[d.key]?.pendiente || !!bikeFollow[d.key]));
+    bikeNext[d.key] = { estado, pendiente };
+    const cerrado = !!bikePrev[d.key]?.pendiente && !pendiente;
+    bikeLines.push(d.label + ": " + bikeLabel(estado) +
+      (pendiente ? " (seguimiento pendiente)" : cerrado ? " (seguimiento resuelto)" : ""));
+  }
+  const bikeText = bikeChanged ? ["Estado y mantenimiento de la bicicleta", ...bikeLines,
+    bikeObs.trim() ? "Observaciones: " + bikeObs.trim() : ""].filter(Boolean).join("\n") : "";
+  const combinedNote = [notaNueva.trim(), bikeText].filter(Boolean).join("\n\n");
+  const bikePendingCount = Object.values(bikeNext).filter(v => v?.pendiente).length;
+
 
   useEffect(() => {
     (async () => {
@@ -336,13 +388,32 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     setNotaNueva("");
     setNotaEnviarFeedback(false);
     setNotaCoachSec("");
-    const { data } = await supabase
-      .from("alumno_evaluaciones_coach_notas")
-      .select("*")
-      .eq("alumno_id", a.id)
-      .order("created_at", { ascending: false })
-      .limit(20);
-    setNotas((data || []) as Nota[]);
+    setPreviewOpen(false);
+    setNotas([]);
+    setBikePrev({});
+    setBikeDraft({});
+    setBikeFollow({});
+    setBikeObs("");
+    setBikeError(false);
+    setBikeLoading(true);
+    const request = ++panelRequest.current;
+    const [history, lastBike] = await Promise.all([
+      supabase.from("alumno_evaluaciones_coach_notas").select("*")
+        .eq("alumno_id", a.id).order("created_at", { ascending: false }).limit(20),
+      supabase.from("alumno_evaluaciones_coach_notas").select("snapshot_scores")
+        .eq("alumno_id", a.id).contains("snapshot_scores", { bicicleta_version: 1 })
+        .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (request !== panelRequest.current) return;
+    setNotas((history.data || []) as Nota[]);
+    if (lastBike.error) {
+      setBikeError(true);
+      toast.error("No se pudo cargar el último chequeo de bicicleta");
+    } else {
+      const snapshot = (lastBike.data?.snapshot_scores as any)?.bicicleta;
+      if (snapshot && typeof snapshot === "object") setBikePrev(snapshot as BikeSnapshot);
+    }
+    setBikeLoading(false);
   };
 
   const setField = (k: keyof Evaluacion, v: any) => {
@@ -350,7 +421,11 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   };
 
   const handleSave = async () => {
-    if (!form || !openAlumno) return;
+    if (!form || !openAlumno || bikeLoading) return;
+    if (bikeChanged && (bikeError || (bikeNeedsObs && !bikeObs.trim()))) {
+      toast.error("Completá la observación del estado de la bicicleta antes de guardar");
+      return;
+    }
     setSaving(true);
     try {
       const payload: any = {
@@ -376,10 +451,11 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
       if (error) throw error;
 
       // Timeline nota
-      if (notaNueva.trim().length > 0) {
+      if (combinedNote.length > 0) {
         const snap = {
           postura: form.postura, cadencia: form.cadencia, manejo: form.manejo, potencia: form.potencia,
           fisico: form.fisico, constancia: form.constancia, actitud: form.actitud, progreso: form.progreso,
+          ...(bikeChanged ? { bicicleta_version: 1, bicicleta: bikeNext } : {}),
         };
         const { data: notaIns, error: nErr } = await supabase
           .from("alumno_evaluaciones_coach_notas")
@@ -387,7 +463,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             alumno_id: form.alumno_id,
             coach_id: coachId,
             autor_nombre: coachNombre || (adminMode ? "Admin" : null),
-            nota: notaNueva.trim(),
+            nota: combinedNote,
             snapshot_scores: snap,
           } as any)
           .select("id, created_at")
@@ -408,8 +484,8 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             .filter(Boolean)
             .join("\n");
           const comentarioFull = detalleLines
-            ? `${notaNueva.trim()}\n\n---DETALLE---\n${detalleLines}`
-            : notaNueva.trim();
+            ? `${combinedNote}\n\n---DETALLE---\n${detalleLines}`
+            : combinedNote;
           const { data: fb, error: fbErr } = await supabase.from("feedback_coach").insert({
             alumno_id: form.alumno_id,
             coach_id: coachId,
@@ -838,6 +914,77 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                 </div>
               </section>
 
+              {/* Estado de la bicicleta: mismo historial y feedback del chequeo */}
+              <section className="space-y-3 rounded-lg border border-border p-3">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Bike className="w-4 h-4 text-primary" /> Estado y mantenimiento de la bicicleta
+                </h3>
+                <p className="text-xs text-muted-foreground">Chequeo visual y funcional básico, opcional. No reemplaza una revisión mecánica. Ningún criterio se presume correcto.</p>
+                {bikeLoading ? <p className="text-xs text-muted-foreground">Cargando último chequeo…</p> : bikeError ? (
+                  <p className="text-xs text-red-500">No se pudo cargar el historial de bicicleta. Cerrá y volvé a abrir la ficha para reintentar.</p>
+                ) : (
+                  <>
+                    <div className="text-xs text-muted-foreground">
+                      {bikePendingCount > 0 ? <span className="font-medium text-amber-600 dark:text-amber-400">{bikePendingCount} seguimiento(s) pendiente(s)</span> : "Sin seguimientos pendientes"}
+                    </div>
+                    {BIKE_DIMS.map(d => {
+                      const previous = bikePrev[d.key];
+                      const selected = bikeDraft[d.key] ?? "no_evaluado";
+                      return (
+                        <div key={d.key} className="space-y-2 border-t border-border/60 pt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-medium">{d.label}</span>
+                            <details className="relative text-xs text-muted-foreground">
+                              <summary className="list-none cursor-pointer rounded p-1" aria-label={"Qué observar: " + d.label}>
+                                <Info className="w-4 h-4" />
+                              </summary>
+                              <div className="absolute right-0 z-20 w-48 max-w-[65vw] rounded-md border border-border bg-popover p-2 shadow-md text-popover-foreground">{d.help}</div>
+                            </details>
+                          </div>
+                          {previous && <p className="text-[11px] text-muted-foreground">Último: {bikeLabel(previous.estado)}{previous.pendiente ? " · Seguimiento pendiente" : ""}</p>}
+                          <div className="flex flex-wrap gap-1.5" role="group" aria-label={d.label}>
+                            {BIKE_STATES.filter(s => s.value !== "no_aplica" || d.key === "calas_pedales").map(s => (
+                              <button type="button" key={s.value}
+                                aria-pressed={selected === s.value}
+                                disabled={saving}
+                                onClick={() => {
+                                  setBikeDraft(prev => ({ ...prev, [d.key]: s.value }));
+                                  if (s.value !== "mejorar") setBikeFollow(prev => ({ ...prev, [d.key]: false }));
+                                }}
+                                className={"min-h-8 px-2 py-1 text-xs rounded-md border transition " +
+                                  (selected === s.value ? s.active : "border-border bg-background text-muted-foreground hover:bg-secondary")}>
+                                {s.label}
+                              </button>
+                            ))}
+                          </div>
+                          {selected === "mejorar" && !previous?.pendiente && (
+                            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <input type="checkbox" className="accent-primary" disabled={saving}
+                                checked={!!bikeFollow[d.key]}
+                                onChange={e => setBikeFollow(prev => ({ ...prev, [d.key]: e.target.checked }))} />
+                              Requiere seguimiento en la próxima clase
+                            </label>
+                          )}
+                          {selected === "atencion" && <p className="text-xs text-red-600 dark:text-red-400">Seguimiento prioritario. Si compromete la seguridad, no continuar hasta la revisión correspondiente.</p>}
+                          {previous?.pendiente && (selected === "correcto" || selected === "no_aplica") && <p className="text-xs text-emerald-600 dark:text-emerald-400">El seguimiento se cerrará al guardar.</p>}
+                        </div>
+                      );
+                    })}
+                    <div className="space-y-1.5">
+                      <label htmlFor="bike-obs" className="text-xs font-medium">Observaciones y recomendaciones {bikeNeedsObs ? "(obligatorio)" : "(opcional)"}</label>
+                      <Textarea id="bike-obs" value={bikeObs} disabled={saving} onChange={e => setBikeObs(e.target.value)} rows={3}
+                        placeholder="Ej.: cadena lubricada pero sucia; revisar desgaste de calas." />
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                      <span>{Object.values(bikeDraft).filter(v => v && v !== "no_evaluado" && v !== "no_aplica").length}/9 evaluados</span>
+                      <span>· {Object.values(bikeDraft).filter(v => v === "correcto").length} correctos</span>
+                      <span>· {Object.values(bikeDraft).filter(v => v === "mejorar").length} a mejorar</span>
+                      <span>· {Object.values(bikeDraft).filter(v => v === "atencion").length} requieren atención</span>
+                    </div>
+                  </>
+                )}
+              </section>
+
               {/* Nota timeline */}
               <section>
                 <h3 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-2">
@@ -850,28 +997,28 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                   rows={3}
                 />
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Se guarda con fecha, autor y snapshot de los puntajes.
+                  Se guarda con fecha, autor y snapshot de los puntajes. Las observaciones de bicicleta también se incorporan al historial.
                 </p>
 
                 <div className="mt-3 rounded-lg border border-border/60 bg-secondary/30 p-3 space-y-2">
-                  <label className={`flex items-start gap-2 ${notaNueva.trim().length > 0 ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
+                  <label className={`flex items-start gap-2 ${combinedNote.length > 0 ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
                     <input
                       type="checkbox"
                       checked={notaEnviarFeedback}
                       onChange={e => setNotaEnviarFeedback(e.target.checked)}
-                      disabled={notaNueva.trim().length === 0}
+                      disabled={combinedNote.length === 0}
                       className="mt-0.5 accent-primary"
                     />
                     <span className="text-[13px] text-foreground leading-snug">
                       Convertir en feedback y enviárselo al alumno por mail
                       <span className="block text-[11px] text-muted-foreground mt-0.5">
-                        {notaNueva.trim().length === 0
-                          ? "Escribí una nota arriba para habilitar el envío."
-                          : "El alumno verá esta nota como feedback firmado por vos."}
+                        {combinedNote.length === 0
+                          ? "Escribí una nota o completá el chequeo de bicicleta para habilitar el envío."
+                          : "El alumno verá la nota y el chequeo de bicicleta de esta actualización como feedback firmado por vos."}
                       </span>
                     </span>
                   </label>
-                  {notaEnviarFeedback && notaNueva.trim().length > 0 && (
+                  {notaEnviarFeedback && combinedNote.length > 0 && (
                     <select
                       value={notaCoachSec}
                       onChange={e => setNotaCoachSec(e.target.value)}
@@ -883,7 +1030,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                       ))}
                     </select>
                   )}
-                  {notaEnviarFeedback && notaNueva.trim().length > 0 && (
+                  {notaEnviarFeedback && combinedNote.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setPreviewOpen(true)}
@@ -897,7 +1044,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
               </section>
 
 
-              <Button className="w-full" onClick={handleSave} disabled={saving}>
+              <Button className="w-full" onClick={handleSave} disabled={saving || bikeLoading || (bikeNeedsObs && !bikeObs.trim())}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : (notaEnviarFeedback ? "Guardar chequeo y enviar por mail" : "Guardar chequeo")}
               </Button>
 
@@ -925,7 +1072,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                         <p className="text-sm text-foreground mt-1 whitespace-pre-wrap">{n.nota}</p>
                         {n.snapshot_scores && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
-                            {Object.entries(n.snapshot_scores).map(([k, v]) => (
+                            {Object.entries(n.snapshot_scores).filter(([k]) => k !== "bicicleta" && k !== "bicicleta_version").map(([k, v]) => (
                               v != null && (
                                 <span key={k} className="text-[10px] bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
                                   {k} {String(v)}
@@ -991,7 +1138,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             const firstName = (openAlumno?.nombre || "").split(" ")[0] || "alumno";
             const secName = otherCoaches.find(c => c.id === notaCoachSec)?.nombre;
             const coachName = [coachNombre || "Tu entrenador", secName].filter(Boolean).join(" y ");
-            const comentario = (notaNueva || "").replace(/</g, "&lt;");
+            const comentario = combinedNote.replace(/&/g, "&amp;").replace(/</g, "&lt;");
             const dimAll = [...TECH_DIMS, ...RENDI_DIMS] as ReadonlyArray<{ key: string; label: string }>;
             const detalleCount = form
               ? dimAll.filter(d => (((form as any)[`${d.key}_nota`] as string | null)?.trim())).length
