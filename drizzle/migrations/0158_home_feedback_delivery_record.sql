@@ -1,0 +1,1 @@
+COMMENT ON TABLE public.coach_feedback_delivery IS 'Delivery and read receipts of coach feedback shown on the student home. Created by 0157_home_feedback_delivery.';

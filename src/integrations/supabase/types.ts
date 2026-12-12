@@ -2388,6 +2388,60 @@ export type Database = {
           },
         ]
       }
+      coach_feedback_delivery: {
+        Row: {
+          alumno_id: string
+          email_message_id: string | null
+          feedback_id: string
+          read_at: string | null
+          sent_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alumno_id: string
+          email_message_id?: string | null
+          feedback_id: string
+          read_at?: string | null
+          sent_at?: string
+        }
+        Update: {
+          alumno_id?: string
+          email_message_id?: string | null
+          feedback_id?: string
+          read_at?: string | null
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_feedback_delivery_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "alumnos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_feedback_delivery_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_identidad_sugerida"
+            referencedColumns: ["alumno_sugerido_id"]
+          },
+          {
+            foreignKeyName: "coach_feedback_delivery_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_saldos_comparacion"
+            referencedColumns: ["alumno_id"]
+          },
+          {
+            foreignKeyName: "coach_feedback_delivery_feedback_id_fkey"
+            columns: ["feedback_id"]
+            isOneToOne: true
+            referencedRelation: "feedback_coach"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_mp_contrapartes: {
         Row: {
           alias: string | null
