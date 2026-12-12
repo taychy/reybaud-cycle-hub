@@ -183,6 +183,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   const [bikeObs, setBikeObs] = useState("");
   const [bikeLoading, setBikeLoading] = useState(false);
   const [bikeError, setBikeError] = useState(false);
+  const [bikeLastAt, setBikeLastAt] = useState<string | null>(null);
   const panelRequest = useRef(0);
 
   const techDims = [...TECH_DIMS, ...RENDI_DIMS];
@@ -420,12 +421,13 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     setBikeFollow({});
     setBikeObs("");
     setBikeError(false);
+    setBikeLastAt(null);
     setBikeLoading(true);
     const request = ++panelRequest.current;
     const [history, lastBike] = await Promise.all([
       supabase.from("alumno_evaluaciones_coach_notas").select("*")
         .eq("alumno_id", a.id).order("created_at", { ascending: false }).limit(20),
-      supabase.from("alumno_evaluaciones_coach_notas").select("snapshot_scores")
+      supabase.from("alumno_evaluaciones_coach_notas").select("snapshot_scores, created_at")
         .eq("alumno_id", a.id).contains("snapshot_scores", { bicicleta_version: 1 })
         .order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
@@ -437,6 +439,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     } else {
       const snapshot = (lastBike.data?.snapshot_scores as any)?.bicicleta;
       if (snapshot && typeof snapshot === "object") setBikePrev(snapshot as BikeSnapshot);
+      setBikeLastAt(lastBike.data?.created_at ?? null);
     }
     setBikeLoading(false);
   };
@@ -449,6 +452,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     if (!form || !openAlumno || !canSave || saving) return;
     setSaving(true);
     try {
+      let savedTech: Evaluacion | null = null;
       if (techChanged) {
       const payload: any = {
         alumno_id: form.alumno_id,
@@ -471,7 +475,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
         .select("*")
         .single();
       if (error) throw error;
-      setEvalsMap(prev => ({ ...prev, [form.alumno_id]: upserted as any }));
+      savedTech = upserted as Evaluacion;
       }
 
       // Timeline nota
@@ -520,6 +524,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
         }
       }
 
+      if (savedTech) setEvalsMap(prev => ({ ...prev, [form.alumno_id]: savedTech! }));
       toast.success(techChanged && bikeChanged ? "Ambos chequeos guardados" :
         techChanged ? "Chequeo técnico guardado" : bikeChanged ? "Chequeo de bicicleta guardado" : "Nota guardada");
       setOpenAlumno(null);
@@ -949,7 +954,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                 <Bike className="w-5 h-5 text-primary shrink-0" />
                 <span className="flex-1 min-w-0">
                   <span className="block font-semibold text-sm">Estado y mantenimiento de la bicicleta</span>
-                  <span className="block text-xs text-muted-foreground">{bikeChanged ? "Cambios sin guardar" : bikeLoading ? "Cargando…" : bikeError ? "Historial no disponible" : bikePendingCount ? bikePendingCount + " seguimiento(s) pendiente(s)" : Object.keys(bikePrev).length ? "Sin seguimientos pendientes" : "Sin chequeo de bicicleta"}</span>
+                  <span className="block text-xs text-muted-foreground">{bikeChanged ? "Cambios sin guardar" : bikeLoading ? "Cargando…" : bikeError ? "Historial no disponible" : bikeLastAt ? "Último: " + new Date(bikeLastAt).toLocaleDateString("es-AR") + (bikePendingCount ? " · " + bikePendingCount + " pendiente(s)" : " · Sin pendientes") : "Sin chequeo de bicicleta"}</span>
                 </span>
                 <ChevronDown className={"w-4 h-4 transition-transform " + (bikeOpen ? "rotate-180" : "")} />
               </button>
