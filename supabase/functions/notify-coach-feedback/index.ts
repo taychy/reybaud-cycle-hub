@@ -88,6 +88,22 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (sendResult.sent) {
+      const { error: receiptError } = await supabase
+        .from("coach_feedback_delivery")
+        .upsert({
+          feedback_id: fb.id,
+          alumno_id: fb.alumno_id,
+          email_message_id: sendResult.messageId,
+        }, { onConflict: "feedback_id", ignoreDuplicates: true });
+      if (receiptError) {
+        console.error("coach-feedback receipt error", receiptError);
+        return new Response(JSON.stringify({ error: "receipt_failed", sent: true }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     return new Response(JSON.stringify({ ok: true, sent: sendResult.sent }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
