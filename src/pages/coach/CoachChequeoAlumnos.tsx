@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, Search, Star, ClipboardCheck, Loader2, AlertTriangle, MessageSquarePlus, Check, Eye, Bike, Info } from "lucide-react";
+import { ArrowLeft, Search, Star, ClipboardCheck, Loader2, AlertTriangle, MessageSquarePlus, Check, Eye, Bike, Info, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { calcularEdad } from "@/lib/dates";
 import {
@@ -174,6 +174,9 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   const [convertingNotaId, setConvertingNotaId] = useState<string | null>(null);
   const [convertCoachSec, setConvertCoachSec] = useState<Record<string, string>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [techOpen, setTechOpen] = useState(false);
+  const [bikeOpen, setBikeOpen] = useState(false);
+  const [techConfirmed, setTechConfirmed] = useState(false);
   const [bikePrev, setBikePrev] = useState<BikeSnapshot>({});
   const [bikeDraft, setBikeDraft] = useState<Partial<Record<BikeKey, BikeStatus>>>({});
   const [bikeFollow, setBikeFollow] = useState<Partial<Record<BikeKey, boolean>>>({});
@@ -182,6 +185,14 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   const [bikeError, setBikeError] = useState(false);
   const panelRequest = useRef(0);
 
+  const techDims = [...TECH_DIMS, ...RENDI_DIMS];
+  const techBase = form ? (evalsMap[form.alumno_id] ?? emptyEval(form.alumno_id)) : null;
+  const changedTechDims = form && techBase ? techDims.filter(d =>
+    form[d.key] !== techBase[d.key] ||
+    (form[`${d.key}_nota`] ?? "") !== (techBase[`${d.key}_nota`] ?? "")
+  ) : [];
+  const techHasValues = !!form && techDims.some(d => form[d.key] != null || !!form[`${d.key}_nota`]?.trim());
+  const techChanged = changedTechDims.length > 0 || (techConfirmed && techHasValues);
   const bikeChanged = Object.values(bikeDraft).some(v => v !== "no_evaluado") || !!bikeObs.trim();
   const bikeNeedsObs = BIKE_DIMS.some(d => bikeDraft[d.key] === "atencion" ||
     (bikeDraft[d.key] === "no_aplica" && bikePrev[d.key]?.pendiente));
@@ -199,7 +210,18 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   }
   const bikeText = bikeChanged ? ["Estado y mantenimiento de la bicicleta", ...bikeLines,
     bikeObs.trim() ? "Observaciones: " + bikeObs.trim() : ""].filter(Boolean).join("\n") : "";
-  const combinedNote = [notaNueva.trim(), bikeText].filter(Boolean).join("\n\n");
+  const techLines = form && techChanged ? (techConfirmed ? techDims : changedTechDims).flatMap(d => {
+    const score = form[d.key];
+    const note = form[`${d.key}_nota`]?.trim();
+    if (score == null && !note) return changedTechDims.some(x => x.key === d.key) ? [d.label + ": Sin evaluación"] : [];
+    return [d.label + (score != null ? ": " + score + "/5" : "") + (note ? " · " + note : "")];
+  }) : [];
+  const techText = techChanged ? ["Nivel técnico y rendimiento", ...techLines].join("\n") : "";
+  const combinedNote = [notaNueva.trim(), techText, bikeText].filter(Boolean).join("\n\n");
+  const saveLabel = techChanged && bikeChanged ? "Guardar ambos chequeos" :
+    techChanged ? "Guardar chequeo técnico" : bikeChanged ? "Guardar chequeo de bicicleta" : "Guardar nota";
+  const canSave = !!combinedNote && (!bikeChanged || (!bikeLoading && !bikeError && (!bikeNeedsObs || !!bikeObs.trim())));
+
   const bikePendingCount = Object.values(bikeNext).filter(v => v?.pendiente).length;
 
 
@@ -389,6 +411,9 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     setNotaEnviarFeedback(false);
     setNotaCoachSec("");
     setPreviewOpen(false);
+    setTechOpen(false);
+    setBikeOpen(false);
+    setTechConfirmed(false);
     setNotas([]);
     setBikePrev({});
     setBikeDraft({});
@@ -421,13 +446,10 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   };
 
   const handleSave = async () => {
-    if (!form || !openAlumno || bikeLoading) return;
-    if (bikeChanged && (bikeError || (bikeNeedsObs && !bikeObs.trim()))) {
-      toast.error("Completá la observación del estado de la bicicleta antes de guardar");
-      return;
-    }
+    if (!form || !openAlumno || !canSave || saving) return;
     setSaving(true);
     try {
+      if (techChanged) {
       const payload: any = {
         alumno_id: form.alumno_id,
         coach_id_ultimo: coachId,
@@ -449,12 +471,17 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
         .select("*")
         .single();
       if (error) throw error;
+      setEvalsMap(prev => ({ ...prev, [form.alumno_id]: upserted as any }));
+      }
 
       // Timeline nota
       if (combinedNote.length > 0) {
         const snap = {
-          postura: form.postura, cadencia: form.cadencia, manejo: form.manejo, potencia: form.potencia,
-          fisico: form.fisico, constancia: form.constancia, actitud: form.actitud, progreso: form.progreso,
+          ...(techChanged ? {
+            postura: form.postura, cadencia: form.cadencia, manejo: form.manejo, potencia: form.potencia,
+            fisico: form.fisico, constancia: form.constancia, actitud: form.actitud, progreso: form.progreso,
+            tecnico_version: 1,
+          } : {}),
           ...(bikeChanged ? { bicicleta_version: 1, bicicleta: bikeNext } : {}),
         };
         const { data: notaIns, error: nErr } = await supabase
@@ -472,25 +499,11 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
 
         // Convertir en feedback + enviar al alumno si el coach lo pidió
         if (notaEnviarFeedback && notaIns) {
-          const dimAll = [...TECH_DIMS, ...RENDI_DIMS] as ReadonlyArray<{ key: string; label: string }>;
-          const detalleLines = dimAll
-            .map(d => {
-              const nota = ((form as any)[`${d.key}_nota`] as string | null)?.trim();
-              const score = (form as any)[d.key] as number | null;
-              if (!nota) return null;
-              const star = score ? ` (${score}★)` : "";
-              return `• ${d.label}${star}: ${nota}`;
-            })
-            .filter(Boolean)
-            .join("\n");
-          const comentarioFull = detalleLines
-            ? `${combinedNote}\n\n---DETALLE---\n${detalleLines}`
-            : combinedNote;
           const { data: fb, error: fbErr } = await supabase.from("feedback_coach").insert({
             alumno_id: form.alumno_id,
             coach_id: coachId,
             coach_id_secundario: notaCoachSec || null,
-            comentario: comentarioFull,
+            comentario: combinedNote,
             tipo: "general",
             fecha: ((notaIns as any).created_at || new Date().toISOString()).split("T")[0],
             origen: "chequeo",
@@ -507,8 +520,8 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
         }
       }
 
-      setEvalsMap(prev => ({ ...prev, [form.alumno_id]: upserted as any }));
-      toast.success("Chequeo guardado");
+      toast.success(techChanged && bikeChanged ? "Ambos chequeos guardados" :
+        techChanged ? "Chequeo técnico guardado" : bikeChanged ? "Chequeo de bicicleta guardado" : "Nota guardada");
       setOpenAlumno(null);
     } catch (e: any) {
       toast.error(e.message || "Error al guardar");
@@ -691,7 +704,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             {totalContables > 0 && (
               <div className="rounded-lg border border-border bg-card/60 px-3 py-2 flex items-center justify-between text-[12px]">
                 <div className="text-muted-foreground">
-                  <span className="text-foreground font-semibold">{chequeados}</span> chequeados
+                  <span className="text-foreground font-semibold">{chequeados}</span> chequeados (técnico)
                   {" · "}
                   <span className="text-foreground font-semibold">{pendientes}</span> pendientes
                 </div>
@@ -736,11 +749,11 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                         </p>
                         {ev?.updated_at ? (
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            Últ. chequeo: {new Date(ev.updated_at).toLocaleDateString("es-AR")}
+                            Últ. chequeo técnico: {new Date(ev.updated_at).toLocaleDateString("es-AR")}
                           </p>
                         ) : (
                           <p className="text-[11px] text-muted-foreground/60 mt-0.5">
-                            Sin chequeo
+                            Sin chequeo técnico
                           </p>
                         )}
                       </div>
@@ -866,6 +879,17 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
 
           {form && (
             <div className="space-y-6 mt-4">
+              <p className="text-xs text-muted-foreground">Abrí el chequeo que quieras realizar. Podés hacer uno o ambos; se guardarán solo los que hayas registrado.</p>
+              <button type="button" aria-expanded={techOpen} aria-controls="chequeo-tecnico" onClick={() => setTechOpen(v => !v)}
+                className="w-full flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-left hover:border-primary/50">
+                <ClipboardCheck className="w-5 h-5 text-primary shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-sm">Nivel técnico y rendimiento</span>
+                  <span className="block text-xs text-muted-foreground">{techChanged ? "Cambios sin guardar" : techBase?.updated_at ? "Último: " + new Date(techBase.updated_at).toLocaleDateString("es-AR") : "Sin chequeo técnico"}</span>
+                </span>
+                <ChevronDown className={"w-4 h-4 transition-transform " + (techOpen ? "rotate-180" : "")} />
+              </button>
+              {techOpen && <div id="chequeo-tecnico" className="space-y-5 rounded-lg border border-border p-3">
               {/* Técnico */}
               <section>
                 <h3 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-3">
@@ -914,11 +938,23 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                 </div>
               </section>
 
+              {techHasValues && <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" className="accent-primary mt-0.5" checked={techConfirmed} onChange={e => setTechConfirmed(e.target.checked)} disabled={saving} />
+                Confirmar los valores actuales como nuevo chequeo técnico, aunque no hayan cambiado.
+              </label>}
+              </div>}
+
+              <button type="button" aria-expanded={bikeOpen} aria-controls="chequeo-bicicleta" onClick={() => setBikeOpen(v => !v)}
+                className="w-full flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-left hover:border-primary/50">
+                <Bike className="w-5 h-5 text-primary shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-sm">Estado y mantenimiento de la bicicleta</span>
+                  <span className="block text-xs text-muted-foreground">{bikeChanged ? "Cambios sin guardar" : bikeLoading ? "Cargando…" : bikeError ? "Historial no disponible" : bikePendingCount ? bikePendingCount + " seguimiento(s) pendiente(s)" : Object.keys(bikePrev).length ? "Sin seguimientos pendientes" : "Sin chequeo de bicicleta"}</span>
+                </span>
+                <ChevronDown className={"w-4 h-4 transition-transform " + (bikeOpen ? "rotate-180" : "")} />
+              </button>
               {/* Estado de la bicicleta: mismo historial y feedback del chequeo */}
-              <section className="space-y-3 rounded-lg border border-border p-3">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <Bike className="w-4 h-4 text-primary" /> Estado y mantenimiento de la bicicleta
-                </h3>
+              {bikeOpen && <section id="chequeo-bicicleta" className="space-y-3 rounded-lg border border-border p-3">
                 <p className="text-xs text-muted-foreground">Chequeo visual y funcional básico, opcional. No reemplaza una revisión mecánica. Ningún criterio se presume correcto.</p>
                 {bikeLoading ? <p className="text-xs text-muted-foreground">Cargando último chequeo…</p> : bikeError ? (
                   <p className="text-xs text-red-500">No se pudo cargar el historial de bicicleta. Cerrá y volvé a abrir la ficha para reintentar.</p>
@@ -983,12 +1019,12 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                     </div>
                   </>
                 )}
-              </section>
+              </section>}
 
               {/* Nota timeline */}
               <section>
                 <h3 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-2">
-                  Nota de esta actualización
+                  Nota general (opcional)
                 </h3>
                 <Textarea
                   placeholder="Ej: mejoró mucho la postura; hoy le costó la cadencia en subida..."
@@ -1013,8 +1049,8 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                       Convertir en feedback y enviárselo al alumno por mail
                       <span className="block text-[11px] text-muted-foreground mt-0.5">
                         {combinedNote.length === 0
-                          ? "Escribí una nota o completá el chequeo de bicicleta para habilitar el envío."
-                          : "El alumno verá la nota y el chequeo de bicicleta de esta actualización como feedback firmado por vos."}
+                          ? "Registrá un chequeo o escribí una nota para habilitar el envío."
+                          : "Se enviará un único feedback con los chequeos registrados en esta actualización y la nota general."}
                       </span>
                     </span>
                   </label>
@@ -1044,8 +1080,8 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
               </section>
 
 
-              <Button className="w-full" onClick={handleSave} disabled={saving || bikeLoading || (bikeNeedsObs && !bikeObs.trim())}>
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : (notaEnviarFeedback ? "Guardar chequeo y enviar por mail" : "Guardar chequeo")}
+              <Button className="w-full" onClick={handleSave} disabled={saving || !canSave}>
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saveLabel + (notaEnviarFeedback ? " y enviar feedback" : "")}
               </Button>
 
               <button
@@ -1072,7 +1108,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                         <p className="text-sm text-foreground mt-1 whitespace-pre-wrap">{n.nota}</p>
                         {n.snapshot_scores && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
-                            {Object.entries(n.snapshot_scores).filter(([k]) => k !== "bicicleta" && k !== "bicicleta_version").map(([k, v]) => (
+                            {Object.entries(n.snapshot_scores).filter(([k]) => k !== "bicicleta" && k !== "bicicleta_version" && k !== "tecnico_version").map(([k, v]) => (
                               v != null && (
                                 <span key={k} className="text-[10px] bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
                                   {k} {String(v)}
@@ -1139,10 +1175,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             const secName = otherCoaches.find(c => c.id === notaCoachSec)?.nombre;
             const coachName = [coachNombre || "Tu entrenador", secName].filter(Boolean).join(" y ");
             const comentario = combinedNote.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-            const dimAll = [...TECH_DIMS, ...RENDI_DIMS] as ReadonlyArray<{ key: string; label: string }>;
-            const detalleCount = form
-              ? dimAll.filter(d => (((form as any)[`${d.key}_nota`] as string | null)?.trim())).length
-              : 0;
+            const detalleCount = 0;
             const to = "alumno@ejemplo.com";
             const subject = `📝 Nuevo feedback de ${coachName}`;
             const detalleHint = detalleCount > 0
