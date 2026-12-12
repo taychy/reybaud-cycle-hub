@@ -1180,14 +1180,9 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             const secName = otherCoaches.find(c => c.id === notaCoachSec)?.nombre;
             const coachName = [coachNombre || "Tu entrenador", secName].filter(Boolean).join(" y ");
             const comentario = combinedNote.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-            const detalleCount = 0;
             const to = "alumno@ejemplo.com";
             const subject = `📝 Nuevo feedback de ${coachName}`;
-            const detalleHint = detalleCount > 0
-              ? `<p style="margin:14px 0 0;color:#666;font-size:13px;text-align:center;">
-                   Tenés <strong>${detalleCount} comentario${detalleCount === 1 ? "" : "s"}</strong> por característica esperándote en la app.
-                 </p>`
-              : "";
+            const detalleHint = "";
             const html = `
               <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background:#fff;">
                 <h2 style="color: #d4820a; margin-bottom: 12px;">📝 Nuevo feedback</h2>
