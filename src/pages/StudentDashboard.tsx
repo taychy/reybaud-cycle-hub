@@ -31,6 +31,7 @@ import HomePendingResultBanner from "@/components/HomePendingResultBanner";
 import FailedRenewalBanner from "@/components/FailedRenewalBanner";
 import PendingAutoRenewalBanner from "@/components/PendingAutoRenewalBanner";
 import HomeTrainingExtras from "@/components/HomeTrainingExtras";
+import HomeFeedbackNotice from "@/components/student/HomeFeedbackNotice";
 import BenefitsHomeCard from "@/components/student/BenefitsHomeCard";
 import HomeSearch from "@/components/student/HomeSearch";
 import logo from "@/assets/logo.png";
@@ -627,6 +628,8 @@ const StudentDashboard = () => {
               onGoToTraining={() => document.getElementById("home-entrenamientos")?.scrollIntoView({ behavior: "smooth", block: "start" })}
             />
 
+            {alumno && <HomeFeedbackNotice key={alumno.id} alumnoId={alumno.id} readOnly={readOnly} />}
+
             {/* Weather */}
             <WeatherBar />
 
@@ -775,7 +778,7 @@ const StudentDashboard = () => {
                   </div>
                 )}
 
-                {/* Feedback del entrenador + objetivos + destacados tienda */}
+                {/* Objetivos + destacados tienda */}
                 {alumno && (
                   <HomeTrainingExtras
                     alumnoId={alumno.id}
