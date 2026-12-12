@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { MainGoalCard } from "@/components/progress/MainGoalCard";
-import { CoachFeedbackCard, type FeedbackRecord } from "@/components/progress/CoachFeedbackCard";
 import { ChevronRight, ShoppingBag } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 import jerseyImg from "@/assets/store/jersey.jpg";
@@ -23,7 +22,6 @@ interface Props {
 
 
 const HomeTrainingExtras = ({ alumnoId, onGoToTienda }: Props) => {
-  const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [featured, setFeatured] = useState<StoreProduct[]>([]);
   const [buyProduct, setBuyProduct] = useState<StoreProduct | null>(null);
   const [alumnoInfo, setAlumnoInfo] = useState<{ nombre?: string; email?: string }>({});
@@ -45,31 +43,6 @@ const HomeTrainingExtras = ({ alumnoId, onGoToTienda }: Props) => {
     if (!alumnoId) return;
 
     (async () => {
-      const { data: fbData } = await supabase
-        .from("feedback_coach")
-        .select("id, fecha, comentario, tipo, coach_id")
-        .eq("alumno_id", alumnoId)
-        .order("fecha", { ascending: false })
-        .limit(3);
-
-      if (fbData && fbData.length > 0) {
-        const coachIds = [...new Set(fbData.map((f) => f.coach_id))];
-        const { data: allCoaches } = await supabase.rpc("get_coaches_public" as any);
-        const coaches = ((allCoaches as any[]) || []).filter((c) => coachIds.includes(c.id));
-
-        setFeedback(
-          fbData.map((f) => ({
-            id: f.id,
-            fecha: f.fecha,
-            comentario: f.comentario,
-            tipo: f.tipo || "general",
-            coach: coaches?.find((c) => c.id === f.coach_id)
-              ? { nombre: coaches.find((c) => c.id === f.coach_id)!.nombre }
-              : null,
-          }))
-        );
-      }
-
       const { data: prodData } = await supabase
         .from("store_products")
         .select("*")
@@ -89,8 +62,6 @@ const HomeTrainingExtras = ({ alumnoId, onGoToTienda }: Props) => {
 
   return (
     <div className="space-y-4">
-      <CoachFeedbackCard feedback={feedback} />
-
       <MainGoalCard alumnoId={alumnoId} />
 
       {/* Featured store products */}
