@@ -12,7 +12,7 @@ import { toast } from "@/hooks/use-toast";
 import TripNativePaymentStatus from "@/components/reservation/TripNativePaymentStatus";
 import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
 import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
-import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
+import { useTripNativeFlow, useTripMpEnabled } from "@/hooks/useTripNativeFlow";
 import { EVENTOS_TRANSFER_INFO } from "@/lib/contactInfo";
 
 const copyText = async (val: string, label: string) => {
@@ -136,6 +136,27 @@ export default function GuestReservationView() {
   // Full and Mini share one capacity group, so one server answer covers both. Unknown stays closed.
   const sanLuisNative = useTripNativeFlow(data?.reservations.find((x) => isSanLuisEvent(x.event_id))?.event_id ?? null);
   const paymentsClosed = (eventId: string) => isSanLuisEvent(eventId) && sanLuisNative !== true;
+  const sanLuisMp = useTripMpEnabled(data?.reservations.find((x) => isSanLuisEvent(x.event_id))?.event_id ?? null);
+  const [mpPaying, setMpPaying] = useState<string | null>(null);
+  const [mpError, setMpError] = useState("");
+  // Mercado Pago on the private link: the server re-checks this link's token against the reservation.
+  const payWithMp = async (reservationId: string, installment: number) => {
+    if (mpPaying || !token) return;
+    setMpPaying(reservationId); setMpError("");
+    try {
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-event-mp-preference`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        body: JSON.stringify({ reservation_id: reservationId, installment_number: installment, access_token: token }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body?.init_point) throw new Error(body?.error || "No pudimos abrir Mercado Pago. Intentá nuevamente o pagá por transferencia.");
+      window.location.href = body.init_point;
+    } catch (e) {
+      setMpError(e instanceof Error ? e.message : "No pudimos abrir Mercado Pago.");
+      setMpPaying(null);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -318,6 +339,20 @@ export default function GuestReservationView() {
                   ))}
                 </div>
               )}
+
+              {(() => {
+                const next = r.installments.find((i) => !["pagada", "condonada"].includes(i.estado) && Number(i.monto) - Number(i.monto_pagado || 0) > 0);
+                if (!isSanLuisEvent(r.event_id) || sanLuisNative !== true || sanLuisMp !== true || !next) return null;
+                if (r.payment_status === "pagado" || ["cancelada", "rechazada", "expirada"].includes(r.reservation_status)) return null;
+                return (
+                  <div className="pt-3 border-t space-y-2">
+                    <Button className="w-full" disabled={!!mpPaying} onClick={() => void payWithMp(r.id, next.numero)}>
+                      {mpPaying === r.id ? "Abriendo Mercado Pago…" : `Pagar con Mercado Pago · ${fmtMoney(Number(next.monto) - Number(next.monto_pagado || 0), r.currency_snapshot)}`}
+                    </Button>
+                    {mpError && <p role="alert" className="text-sm text-destructive">{mpError}</p>}
+                  </div>
+                );
+              })()}
 
               {!paymentsClosed(r.event_id) && r.payment_status !== "pagado" && !isReservaSinDeuda(r.reservation_status) && (
                 <div className="pt-3 border-t space-y-2">

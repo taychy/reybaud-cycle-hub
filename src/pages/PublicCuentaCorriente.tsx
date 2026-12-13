@@ -148,6 +148,7 @@ export default function PublicCuentaCorriente() {
 
       // Resto: flujo previo con MP directo
       const payload: Record<string, unknown> = { ...d.payment_payload };
+      if (d.tipo === "evento_cuota" && token) payload.cc_token = token;
       if (customAmount && customAmount > 0) payload.amount = customAmount;
       const { data: res, error } = await supabase.functions.invoke(TIPO_FN[d.tipo], { body: payload });
       if (error) throw error;

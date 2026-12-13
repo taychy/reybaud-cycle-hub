@@ -43,7 +43,7 @@ function BookingForm({camp,packageId,onSelectionChange,identity,identityLoading,
     if(!mounted.current)return;
     const url=new URL(window.location.href);url.searchParams.set('reserva',access.current.id);url.searchParams.set('camp',camp);url.hash=access.current.secret;window.history.replaceState(null,'',url);setReceipt(result);
   }catch(e){setError(e instanceof Error?e.message:'No pudimos crear la reserva. Tus datos siguen cargados.');}finally{locked.current=false;setBusy(false);}};
-  if(receipt)return <div className="space-y-3"><TripAssistedReceipt receipt={receipt} onRefresh={()=>void refresh()} privateLink={window.location.href} allowPay/>{error&&<p role="alert" className="text-destructive">{error}</p>}</div>;
+  if(receipt)return <div className="space-y-3"><TripAssistedReceipt receipt={receipt} onRefresh={()=>void refresh()} privateLink={window.location.href} allowPay payAuth={access.current?{booking_id:access.current.id,secret:access.current.secret}:undefined}/>{error&&<p role="alert" className="text-destructive">{error}</p>}</div>;
   return <form onSubmit={submit} className="space-y-6" aria-label="Reserva pendiente de seña"><fieldset disabled={busy} className="space-y-6">
     <div className="border-b border-border pb-4 space-y-2">
       <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{sanLuisCamps[camp].label} · {sanLuisCamps[camp].dates} de 2027</p><p className="text-sm">{selected?.label} · {sanLuisCamps[camp].nights} noches</p></div><Button type="button" variant="ghost" onClick={()=>setChoosing(v=>!v)} aria-expanded={choosing} aria-controls="tsa-selection"><Pencil className="h-4 w-4"/>Cambiar</Button></div>

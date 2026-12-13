@@ -8,11 +8,65 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, "Content-Type": "application/json" },
 });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Reuses the existing access rules: owner session, admin, reservation/participant link token, booking secret, recovery code or account-statement link. Fails closed. */
+async function callerMayPay(req: Request, body: any, reservation: any, db: any): Promise<boolean> {
+  try {
+    const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (bearer && bearer.split(".").length === 3) {
+      const { data: u } = await db.auth.getUser(bearer);
+      const user = u?.user;
+      if (user?.id) {
+        const [{ data: isAdmin }, { data: isSuper }] = await Promise.all([
+          db.rpc("has_role", { _user_id: user.id, _role: "admin" }),
+          db.rpc("is_super_admin", { _user_id: user.id }),
+        ]);
+        if (isAdmin === true || isSuper === true) return true;
+        if (reservation.alumno_id) {
+          const { data: a } = await db.from("alumnos").select("user_id, email").eq("id", reservation.alumno_id).maybeSingle();
+          if (a && (a.user_id === user.id || (a.email && user.email && String(a.email).toLowerCase() === String(user.email).toLowerCase()))) return true;
+        }
+      }
+    }
+    const token = typeof body?.access_token === "string" ? body.access_token : "";
+    if (token.length >= 32) {
+      if (reservation.access_token && reservation.access_token === token) return true;
+      if (reservation.external_participant_id) {
+        const { data: x } = await db.from("event_external_participants").select("access_token").eq("id", reservation.external_participant_id).maybeSingle();
+        if (x?.access_token && x.access_token === token) return true;
+      }
+    }
+    const secret = typeof body?.secret === "string" ? body.secret : "";
+    if (/^[a-f0-9]{64}$/.test(secret)) {
+      if (typeof body?.booking_id === "string" && UUID.test(body.booking_id)) {
+        const { data: receipt, error } = await db.rpc("get_trip_assisted_booking", { p_booking_id: body.booking_id, p_secret: secret });
+        if (!error && Array.isArray(receipt?.reservations) && receipt.reservations.some((x: any) => x?.id === reservation.id)) return true;
+      } else {
+        const { data: receipt, error } = await db.rpc("get_trip_participant_receipt", { p_reservation_id: reservation.id, p_secret: secret });
+        if (!error && Array.isArray(receipt?.reservations) && receipt.reservations.some((x: any) => x?.id === reservation.id)) return true;
+      }
+    }
+    const cc = typeof body?.cc_token === "string" ? body.cc_token : "";
+    if (UUID.test(cc) && reservation.alumno_id) {
+      const { data: statement, error } = await db.rpc("get_cuenta_publica", { p_token: cc });
+      if (!error && (statement as any)?.valid === true) {
+        const { data: t } = await db.from("cuenta_corriente_tokens").select("alumno_id").eq("token", cc).maybeSingle();
+        if (t?.alumno_id && t.alumno_id === reservation.alumno_id) return true;
+      }
+    }
+  } catch (e) {
+    console.error("[create-event-mp-preference] auth", (e as Error).message);
+  }
+  return false;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { reservation_id, amount: amountOverride, installment_number } = await req.json();
+    const body = await req.json();
+    const { reservation_id, amount: amountOverride, installment_number } = body;
     if (!reservation_id) return json({ error: "Falta reservation_id" }, 400);
 
     const supabaseAdmin = createClient(
@@ -22,7 +76,7 @@ Deno.serve(async (req) => {
 
     const { data: reservation, error: resErr } = await supabaseAdmin
       .from("event_reservations")
-      .select("id, alumno_id, event_id, amount_total, amount_paid, balance_due, price_snapshot, currency_snapshot, moneda, terminos_pendientes, reservation_status, cancelled_at")
+      .select("id, alumno_id, external_participant_id, access_token, event_id, amount_total, amount_paid, balance_due, price_snapshot, currency_snapshot, moneda, terminos_pendientes, reservation_status, cancelled_at")
       .eq("id", reservation_id)
       .single();
     if (resErr || !reservation) return json({ error: "Reserva no encontrada" }, 404);
@@ -32,6 +86,10 @@ Deno.serve(async (req) => {
     const { data: nativeFlow, error: nativeFlowError } = controlledTrip ? await supabaseAdmin.rpc("trip_native_flow_enabled", { p_event_id: reservation.event_id }) : { data: false, error: null };
     if (nativeFlowError) return json({ error: "No se pudo verificar la habilitación del viaje. No se inició ningún cobro." }, 503);
     if (controlledTrip && nativeFlow !== true) return json({ error: "Cobro cerrado: faltan datos acreditados del seguro, ficha del prestador y verificación integral de seña y cuenta corriente.", code: "controlled_trip_payment_closed" }, 409);
+    // Controlled trips: only the reservation's own participant (session, private link or booking secret) or admin may start a charge.
+    if (controlledTrip && !(await callerMayPay(req, body, reservation, supabaseAdmin))) {
+      return json({ error: "No pudimos verificar tu acceso a esta reserva. Ingresá con tu cuenta o abrí tu enlace privado. No se inició ningún cobro.", code: "payment_not_authorized" }, 403);
+    }
     if (controlledTrip && ((reservation as any).cancelled_at || ["cancelada", "rechazada", "expirada"].includes(String((reservation as any).reservation_status)))) {
       return json({ error: "Esta reserva está cancelada. No se inició ningún cobro.", code: "reservation_cancelled" }, 409);
     }

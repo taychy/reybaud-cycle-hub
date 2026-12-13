@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
 
     const { data: r } = await sb
       .from("event_reservations")
-      .select("id, alumno_id, external_participant_id, event_id, amount_total, balance_due, currency_snapshot, moneda, confirmation_payment_email_sent_at, confirmation_payment_email_attempts")
+      .select("id, alumno_id, external_participant_id, event_id, amount_total, amount_paid, reservation_status, balance_due, currency_snapshot, moneda, confirmation_payment_email_sent_at, confirmation_payment_email_attempts")
       .eq("id", reservation_id)
       .single();
     if (!r) return new Response(JSON.stringify({ error: "Reservation not found" }), { status: 404, headers: corsHeaders });
@@ -175,14 +175,14 @@ Deno.serve(async (req) => {
 
     // Pago total obligatorio: la reserva fue aceptada pero el lugar se confirma al acreditarse el 100%.
     const fullPaymentRequired = (ev as any)?.metadata?.full_payment_required === true;
-    const subject = fullPaymentRequired
+    let subject = fullPaymentRequired
       ? `Tu reserva fue aceptada — completá el pago total`
       : `Tu reserva fue confirmada — coordinemos la seña`;
     const headline = fullPaymentRequired ? "Tu reserva fue aceptada" : "¡Tu reserva está confirmada!";
     const intro = fullPaymentRequired
       ? `Por la cercanía del viaje, las reservas nuevas se abonan en un solo pago del 100% del paquete, sin seña ni cuotas. Tu lugar queda confirmado cuando se acredita el pago.`
       : `ya quedaste anotado en <strong>${ev?.title || "el evento"}</strong>.`;
-    const html = `
+    let html = `
 <div style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;background:#fff;color:#111;padding:24px">
   <h1 style="font-size:22px;margin:0 0 8px;color:#0a0a0a">${headline}</h1>
   <p style="margin:0 0 16px;color:#444">Hola <strong>${nombre || "ciclista"}</strong>, ${fullPaymentRequired ? `recibimos tu reserva para <strong>${ev?.title || "el evento"}</strong>. ${intro}` : intro}</p>
@@ -222,8 +222,49 @@ Deno.serve(async (req) => {
   <p style="font-size:11px;color:#9ca3af;margin:0">Reybaud Ciclismo · <a href="${unsubUrl}" style="color:#9ca3af">Cancelar suscripción</a></p>
 </div>`;
 
-    const text = fullPaymentRequired ? `Tu reserva fue aceptada. Pago total a realizar: ${fmtMoney(amount, currency)} (sin seña ni cuotas). Tu lugar queda confirmado cuando se acredita el pago.\n\nPagar ahora: ${primaryPayUrl}\nAvisar efectivo: ${cashUrl}\nVer reserva: ${viewUrl}` : `Tu reserva fue confirmada. Próximo pago sugerido: ${fmtMoney(amount, currency)}.\n\nPagar ahora: ${primaryPayUrl}\nAvisar efectivo: ${cashUrl}\nVer reserva: ${viewUrl}${installmentsTableText}`;
+    let text = fullPaymentRequired ? `Tu reserva fue aceptada. Pago total a realizar: ${fmtMoney(amount, currency)} (sin seña ni cuotas). Tu lugar queda confirmado cuando se acredita el pago.\n\nPagar ahora: ${primaryPayUrl}\nAvisar efectivo: ${cashUrl}\nVer reserva: ${viewUrl}` : `Tu reserva fue confirmada. Próximo pago sugerido: ${fmtMoney(amount, currency)}.\n\nPagar ahora: ${primaryPayUrl}\nAvisar efectivo: ${cashUrl}\nVer reserva: ${viewUrl}${installmentsTableText}`;
 
+
+    // Confirmación automática por seña acreditada: informa lo recibido y la próxima cuota, sin pedir otro pago.
+    let depositCredited = false;
+    if (body?.from_notification_event) {
+      const { data: notif } = await sb.from("admin_notification_events").select("payload, reservation_id").eq("id", body.from_notification_event).maybeSingle();
+      depositCredited = notif?.reservation_id === reservation_id && (notif?.payload as any)?.reason === "sena_acreditada";
+    }
+    if (depositCredited) {
+      if (r.reservation_status !== "confirmada" || Number(r.amount_paid || 0) <= 0) {
+        return new Response(JSON.stringify({ ok: true, skipped: "not_confirmed_by_deposit" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const next = (installments || []).find((i: any) =>
+        !["pagada", "condonada"].includes(String(i.status)) && Number(i.balance_due ?? i.amount ?? 0) > 0);
+      let link = r.alumno_id ? viewUrl : "";
+      if (!link && r.external_participant_id) {
+        const { data: ep } = await sb.from("event_external_participants").select("access_token").eq("id", r.external_participant_id).maybeSingle();
+        if (ep?.access_token) link = `${APP_DOMAIN}/mi-reserva/${ep.access_token}`;
+      }
+      const paidTxt = fmtMoney(Number(r.amount_paid || 0), currency);
+      const nextTxt = next
+        ? `${next.label || `Cuota ${next.installment_number}`}: ${fmtMoney(Number(next.balance_due ?? next.amount ?? 0), next.currency || currency)}${next.due_date ? ` · vence ${fmtDate(next.due_date)}` : ""}`
+        : "";
+      subject = `Recibimos tu seña — tu reserva está confirmada`;
+      html = `
+<div style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;background:#fff;color:#111;padding:24px">
+  <h1 style="font-size:22px;margin:0 0 8px;color:#0a0a0a">¡Tu reserva está confirmada!</h1>
+  <p style="margin:0 0 16px;color:#444">Hola <strong>${nombre || "ciclista"}</strong>, recibimos tu pago y tu lugar en <strong>${ev?.title || "el evento"}</strong> quedó confirmado. Por ahora no tenés que hacer ningún otro pago.</p>
+  <div style="border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:16px 0">
+    <p style="margin:0;color:#6b7280;font-size:12px">Acreditado hasta hoy</p>
+    <p style="margin:4px 0 0;font-size:24px;font-weight:700;color:#16a34a">${paidTxt}</p>
+    ${next ? `<p style="margin:12px 0 0;color:#6b7280;font-size:12px">Próxima cuota</p><p style="margin:4px 0 0;font-size:15px;font-weight:600;color:#111">${nextTxt}</p>` : `<p style="margin:12px 0 0;color:#111;font-size:14px">No quedan cuotas pendientes.</p>`}
+  </div>
+  ${link ? `<a href="${link}" style="display:block;background:#ea580c;color:#fff;text-decoration:none;text-align:center;padding:14px;border-radius:10px;font-weight:600">Ver mi reserva</a>` : ""}
+  ${installmentsTableHtml}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  <p style="font-size:11px;color:#9ca3af;margin:0">Reybaud Ciclismo · <a href="${unsubUrl}" style="color:#9ca3af">Cancelar suscripción</a></p>
+</div>`;
+      text = `Recibimos tu pago y tu reserva en ${ev?.title || "el evento"} quedó confirmada. Por ahora no tenés que hacer ningún otro pago.\n\nAcreditado hasta hoy: ${paidTxt}${next ? `\nPróxima cuota: ${nextTxt}` : "\nNo quedan cuotas pendientes."}${link ? `\n\nVer mi reserva: ${link}` : ""}${installmentsTableText}`;
+    }
 
     const messageId = force
       ? `confirm-pay-${reservation_id}-${Date.now()}`

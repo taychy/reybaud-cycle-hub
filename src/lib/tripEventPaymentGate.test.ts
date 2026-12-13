@@ -1,11 +1,13 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';import vm from 'node:vm';import ts from 'typescript';
-function handler(controlled:boolean){let serve:(req:Request)=>Promise<Response>=async()=>new Response();const fetch=vi.fn();const writes:any[]=[];
- const client={from:(table:string)=>{const q:any={select:()=>q,eq:()=>q,single:()=>q,maybeSingle:()=>q,insert:(data:any)=>{writes.push(data);return q;},then:(done:any)=>Promise.resolve({data:table==='event_reservations'?{id:'r',event_id:'e',terminos_pendientes:true}:table==='trip_capacity_events'?(controlled?{event_id:'e'}:null):null,error:null}).then(done)};return q;}};
+function handler(controlled:boolean,native=false,body:Record<string,unknown>={}){let serve:(req:Request)=>Promise<Response>=async()=>new Response();const fetch=vi.fn();const writes:any[]=[];
+ const client={rpc:()=>Promise.resolve({data:native,error:null}),from:(table:string)=>{const q:any={select:()=>q,eq:()=>q,single:()=>q,maybeSingle:()=>q,insert:(data:any)=>{writes.push(data);return q;},then:(done:any)=>Promise.resolve({data:table==='event_reservations'?{id:'r',event_id:'e',terminos_pendientes:true,access_token:'t'.repeat(32)}:table==='trip_capacity_events'?(controlled?{event_id:'e'}:null):null,error:null}).then(done)};return q;}};
  const source=readFileSync('supabase/functions/create-event-mp-preference/index.ts','utf8').replace(/^import .*?;\s*$/gm,'');
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText,{Deno:{env:{get:()=>''},serve:(fn:any)=>{serve=fn;}},createClient:()=>client,fetch,Response,Request,console,corsHeaders:{'Access-Control-Allow-Origin':'*'}});
- return {run:()=>serve(new Request('https://example.invalid',{method:'POST',body:JSON.stringify({reservation_id:'r'})})),fetch,writes};}
+ return {run:()=>serve(new Request('https://example.invalid',{method:'POST',body:JSON.stringify({reservation_id:'r',...body})})),fetch,writes};}
 describe('Cobro controlado de viajes',()=>{
  it('San Luis bloquea antes de iniciar intención o contactar pasarela',async()=>{const h=handler(true);const r=await h.run();expect(r.status).toBe(409);expect(await r.json()).toMatchObject({code:'controlled_trip_payment_closed'});expect(h.fetch).not.toHaveBeenCalled();expect(h.writes).toEqual([]);});
+ it('viaje controlado habilitado: sin prueba de acceso a la reserva no inicia cobro',async()=>{for(const body of [{},{access_token:'x'.repeat(32)},{secret:'a'.repeat(64)}]){const h=handler(true,true,body);const r=await h.run();expect(r.status).toBe(403);expect(await r.json()).toMatchObject({code:'payment_not_authorized'});expect(h.fetch).not.toHaveBeenCalled();expect(h.writes).toEqual([]);}});
+ it('viaje controlado habilitado: el enlace privado de la propia reserva pasa al siguiente control',async()=>{const h=handler(true,true,{access_token:'t'.repeat(32)});const r=await h.run();expect(r.status).toBe(409);expect(await r.json()).toMatchObject({code:'terms_pending'});expect(h.fetch).not.toHaveBeenCalled();});
  it('otros eventos conservan su bloqueo nativo por condiciones pendientes',async()=>{const h=handler(false);const r=await h.run();expect(r.status).toBe(409);expect(await r.json()).toMatchObject({code:'terms_pending'});expect(h.fetch).not.toHaveBeenCalled();});
 });

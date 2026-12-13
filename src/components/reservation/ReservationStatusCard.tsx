@@ -15,6 +15,12 @@ import {
   CircleDot, Loader2, Landmark, BedDouble, Users,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+
+/** Session proof for Mercado Pago charges: controlled trips only start a charge for the reservation's owner. */
+const mpAuthHeader = async (): Promise<Record<string, string>> => {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ? { Authorization: `Bearer ${data.session.access_token}` } : {};
+};
 import ReportPaymentDrawer from "./ReportPaymentDrawer";
 import PayByTransferDrawer from "./PayByTransferDrawer";
 import { parsePaymentPolicy } from "@/lib/eventPaymentPolicy";
@@ -709,6 +715,7 @@ const StandardReservationStatusCard = ({
         headers: {
           "Content-Type": "application/json",
           apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+          ...(await mpAuthHeader()),
         },
         body: JSON.stringify({
           reservation_id: reservation.id,
@@ -1043,6 +1050,7 @@ const StandardReservationStatusCard = ({
                     headers: {
                       "Content-Type": "application/json",
                       apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+                      ...(await mpAuthHeader()),
                     },
                     body: JSON.stringify({
                       reservation_id: reservation.id,

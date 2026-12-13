@@ -84,6 +84,18 @@ Deno.serve(async (req) => {
     const rateToEvent = eventAmount / paidArs;
     const today = new Date().toISOString().slice(0, 10);
     const payStatus = mpStatus === "approved" ? "validado" : "rechazado";
+    // Receiving account: the real MP movement first; otherwise the webhook's account only when its own
+    // credential is the one that just read this payment. Unknown stays empty (billing review), never a default.
+    let cuentaMpId: string | null = null;
+    const { data: movs } = await supabaseAdmin.from("mp_account_movements").select("cuenta_mp_id")
+      .eq("mp_payment_id", String(payment.id)).not("cuenta_mp_id", "is", null).limit(5);
+    const movCuentas = [...new Set((movs || []).map((m: any) => m.cuenta_mp_id))];
+    if (movCuentas.length === 1) cuentaMpId = movCuentas[0] as string;
+    if (!cuentaMpId && movCuentas.length === 0 && cuentaId && UUID_RE.test(cuentaId)) {
+      const { data: c } = await supabaseAdmin.from("cuentas_mp").select("id, secret_name_token").eq("id", cuentaId).maybeSingle();
+      const own = c?.secret_name_token ? Deno.env.get(c.secret_name_token) : null;
+      if (c?.id && own && own === accessToken) cuentaMpId = c.id;
+    }
     const paymentRow = {
       reservation_id: reservationId,
       alumno_id: reservation.alumno_id,
@@ -102,6 +114,7 @@ Deno.serve(async (req) => {
       notes: `Pago Mercado Pago en ARS (${mpStatus}). Cotización Reybaud venta: ${snapshotFx || (paidArs / eventAmount)}`,
       status: payStatus,
       installment_number: installmentNumber,
+      ...(cuentaMpId ? { cuenta_mp_id: cuentaMpId } : {}),
     } as any;
 
     let rpId: string | null = existing?.id ?? null;
