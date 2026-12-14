@@ -18953,6 +18953,7 @@ export type Database = {
       trip_capacity_groups: {
         Row: {
           group_key: string
+          max_extra_place_units: number
           places_per_room: number
           pool_id: string
           room_count: number
@@ -18960,12 +18961,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           group_key: string
+          max_extra_place_units?: number
           places_per_room: number
           pool_id: string
           room_count: number
         }
         Update: {
           group_key?: string
+          max_extra_place_units?: number
           places_per_room?: number
           pool_id?: string
           room_count?: number
@@ -22706,6 +22709,16 @@ export type Database = {
           p_reservation_id: string
         }
         Returns: Json
+      }
+      admin_set_shared_trip_room_extra_place: {
+        Args: {
+          p_enable: boolean
+          p_hotel_authorized?: boolean
+          p_participants_agree?: boolean
+          p_reason: string
+          p_room_id: string
+        }
+        Returns: undefined
       }
       admin_set_trip_native_flow: {
         Args: { p_enabled: boolean; p_note: string; p_pool_id: string }

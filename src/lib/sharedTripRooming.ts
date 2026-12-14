@@ -1,6 +1,6 @@
 export interface SharedRoom { id: string; name: string; real_name?: string | null; capacity: number; group_key: string }
 export interface SharedParticipant { id: string; name: string; event: string; package: string; group_key: string; check_in: string; check_out: string; room_id: string | null; companions: string[] }
-export interface SharedRooming { shared: boolean; pool_id?: string; nights: string[]; rooms: SharedRoom[]; participants: SharedParticipant[]; groups: { group_key: string; room_count: number; places_per_room: number }[] }
+export interface SharedRooming { shared: boolean; pool_id?: string; nights: string[]; rooms: SharedRoom[]; participants: SharedParticipant[]; groups: { group_key: string; room_count: number; places_per_room: number; max_extra_place_units?: number }[] }
 
 // Literal ISO dates; checkout is exclusive. Rooming never derives sellable places.
 export const staysOnNight = (person: SharedParticipant, night: string) => person.check_in <= night && person.check_out > night;
@@ -9,6 +9,22 @@ export function roomNightOccupancy(roomId: string, night: string, participants: 
 }
 export function canAssignSharedRoom(room: SharedRoom, person: SharedParticipant, data: SharedRooming) {
   return room.group_key === person.group_key && data.nights.filter(n => staysOnNight(person, n)).every(n => roomNightOccupancy(room.id, n, data.participants, person.id) < room.capacity);
+}
+/** Confirmed places of the unit's lodging group; the commercial figure, never raised by an exception. */
+export const roomBasePlaces = (room: SharedRoom, data: SharedRooming) => data.groups.find(g => g.group_key === room.group_key)?.places_per_room ?? room.capacity;
+/** Unit holding one extra physical place by audited administrative exception. */
+export const hasExtraPlace = (room: SharedRoom, data: SharedRooming) => room.capacity > roomBasePlaces(room, data);
+/** Physical beds across units, exceptions included. Informational only: sellable places come from the pool, never from this. */
+export const physicalPlaces = (data: SharedRooming) => data.rooms.reduce((n, r) => n + r.capacity, 0);
+/**
+ * What the manager may offer for a unit: enable the extra place (group allows it and its allowance is unused),
+ * revert it, or explain why reverting is blocked (some night holds more people than the base places). The server rechecks.
+ */
+export function extraPlaceAction(room: SharedRoom, data: SharedRooming): 'enable' | 'revert' | 'revert_blocked' | null {
+  const allowed = data.groups.find(g => g.group_key === room.group_key)?.max_extra_place_units ?? 0;
+  if (hasExtraPlace(room, data)) return roomPeakOccupancy(room, data) > roomBasePlaces(room, data) ? 'revert_blocked' : 'revert';
+  if (allowed < 1) return null;
+  return data.rooms.filter(r => r.group_key === room.group_key && r.id !== room.id && hasExtraPlace(r, data)).length < allowed ? 'enable' : null;
 }
 /** Real name or number once known; otherwise the internal provisional code. */
 export const sharedRoomLabel = (room: SharedRoom) => room.real_name?.trim() || room.name;

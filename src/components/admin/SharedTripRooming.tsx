@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { assistedRpc } from '@/lib/tripAssistedSale';
 import {
-  assignableParticipants, assignableRooms, matchesParticipantSearch, roomNightOccupancy, roomPeakOccupancy, sharedCapacitySummary,
+  assignableParticipants, assignableRooms, extraPlaceAction, hasExtraPlace, matchesParticipantSearch, physicalPlaces, roomBasePlaces, roomNightOccupancy, roomPeakOccupancy, sharedCapacitySummary,
   sharedGroupLabel, sharedRoomAuditNote, sharedRoomLabel, type SharedParticipant, type SharedRoom, type SharedRooming,
 } from '@/lib/sharedTripRooming';
 import { supabase } from '@/integrations/supabase/client';
@@ -10,6 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertCircle, Check, Home, Loader2, Pencil, RefreshCw, Search, Users, X } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import MetricCard from './LodgingMetricCard';
 
 /** Pool total and unlinked request holds, read with the admin's own permissions; any failure hides availability instead of guessing. */
@@ -40,6 +43,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
+  const [extra, setExtra] = useState<{ room: SharedRoom; enable: boolean; base: number; reason: string; hotel: boolean; agree: boolean } | null>(null);
   const seq = useRef(0);
   const lock = useRef(false);
 
@@ -78,6 +82,12 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
     if (await run('admin_rename_shared_trip_room', { p_room_id: editing.id, p_name: editing.value })) setEditing(null);
   };
 
+  const extraReady = !!extra && extra.reason.trim().length >= 10 && (!extra.enable || (extra.hotel && extra.agree));
+  const saveExtra = async () => {
+    if (!extra || !extraReady) return;
+    if (await run('admin_set_shared_trip_room_extra_place', { p_room_id: extra.room.id, p_enable: extra.enable, p_reason: extra.reason.trim(), p_hotel_authorized: extra.enable && extra.hotel, p_participants_agree: extra.enable && extra.agree })) setExtra(null);
+  };
+
   const roomOption = (h: SharedRoom, d: SharedRooming) => `${sharedRoomLabel(h)} (${roomPeakOccupancy(h, d)}/${h.capacity})`;
 
   const renderRoom = (h: SharedRoom, d: SharedRooming) => {
@@ -85,6 +95,9 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
     const peak = roomPeakOccupancy(h, d);
     const candidates = readOnly ? [] : assignableParticipants(h, d);
     const isEditing = editing?.id === h.id;
+    const base = roomBasePlaces(h, d);
+    const extraAction = readOnly ? null : extraPlaceAction(h, d);
+    const openExtra = (enable: boolean) => setExtra({ room: h, enable, base, reason: '', hotel: false, agree: false });
     return (
       <div key={h.id} data-testid={`room-${h.id}`} className={`rounded-lg border p-3 space-y-2 bg-background ${peak >= h.capacity ? 'border-emerald-500/40' : 'border-border'}`}>
         <div className="flex items-start justify-between gap-2">
@@ -108,6 +121,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
           </div>
           <Badge variant="outline" className={`text-[10px] shrink-0 ${peak >= h.capacity ? 'text-emerald-500 border-emerald-500/40' : ''}`}>{peak}/{h.capacity}</Badge>
         </div>
+        {hasExtraPlace(h, d) && <p className="text-[11px] text-amber-500">Excepción: {h.capacity} plazas físicas en esta unidad. Para la venta sigue contando {base}.</p>}
         <div className="flex flex-wrap gap-1" aria-label="Ocupación por noche">
           {d.nights.map(n => {
             const o = roomNightOccupancy(h.id, n, d.participants);
@@ -141,6 +155,9 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
             <SelectContent>{candidates.map(p => <SelectItem key={p.id} value={p.id}>{p.name} · {p.event} · {stayLabel(p)}{p.room_id ? ` (hoy en ${sharedRoomLabel(d.rooms.find(r => r.id === p.room_id)!)})` : ''}</SelectItem>)}</SelectContent>
           </Select>
         )}
+        {extraAction === 'enable' && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => openExtra(true)}>Habilitar {base + 1} plazas por excepción…</Button>}
+        {extraAction === 'revert' && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => openExtra(false)}>Volver a {base} plazas…</Button>}
+        {extraAction === 'revert_blocked' && <p className="text-[11px] text-muted-foreground">Para volver a {base} plazas, primero trasladá o quitá a una persona: alguna noche tiene más de {base} ocupantes.</p>}
       </div>
     );
   };
@@ -148,6 +165,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
   const sum = data?.shared ? sharedCapacitySummary(data, cap.total, cap.held) : null;
   const unassigned = data?.shared ? data.participants.filter(p => !p.room_id) : [];
   const shown = unassigned.filter(p => matchesParticipantSearch(p, search));
+  const extraUnits = data?.shared ? data.rooms.filter(r => hasExtraPlace(r, data)) : [];
   const groupKeys = data?.shared ? [...new Set([...data.groups.map(g => g.group_key), ...data.rooms.map(r => r.group_key)])] : [];
 
   return (
@@ -169,6 +187,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
           </div>
           {sum.total == null && <p role="alert" className="text-sm text-destructive">No se pudo leer el total de plazas; no se muestra disponibilidad.</p>}
           <p className="text-xs text-muted-foreground">{sum.byEvent.map(e => `${e.event}: ${e.reserved}`).join(' · ') || 'Sin reservas vigentes'}{sum.held > 0 ? ` · ${sum.held} plazas retenidas por solicitudes en revisión` : ''}. Una unidad sin asignar no es una plaza libre: las plazas se descuentan al reservar, no al asignar habitación.</p>
+          {extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Capacidad física: {physicalPlaces(data)} camas, por {extraUnits.length} unidad con una plaza adicional por excepción ({extraUnits.map(sharedRoomLabel).join(', ')}). Plazas de venta: {sum.total ?? '—'}, sin cambios; la plaza adicional no se ofrece ni abre cupo.</p>}
           <details className="rounded-lg border border-border">
             <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Detalle por tipo y por noche</summary>
             <div className="px-3 pb-3 space-y-3">
@@ -230,6 +249,35 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
         })}
         <p className="text-[11px] text-muted-foreground">Los códigos internos son provisionales y no corresponden a números del hotel; cuando se conozca el nombre o número real, cargalo con el lápiz de cada unidad. No se agregan unidades ni plazas al inventario confirmado.</p>
       </>}
+      <Dialog open={!!extra} onOpenChange={o => { if (!o && !busy) setExtra(null); }}>
+        {extra && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{extra.enable ? `Habilitar ${extra.base + 1} plazas en ${sharedRoomLabel(extra.room)}` : `Volver ${sharedRoomLabel(extra.room)} a ${extra.base} plazas`}</DialogTitle>
+              <DialogDescription>
+                {extra.enable
+                  ? `Excepción para una sola unidad. Solo cambia cuántas personas se pueden ubicar en ella: no agrega plazas de venta, no cambia paquetes, precios ni cupos, y no asigna a nadie.`
+                  : `La unidad vuelve a su capacidad confirmada. Solo se permite si ninguna noche tiene más de ${extra.base} ocupantes.`}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="extra-reason" className="text-sm font-medium">Motivo (obligatorio)</label>
+                <Textarea id="extra-reason" value={extra.reason} maxLength={500} disabled={busy} placeholder="Ej.: grupo de cuatro que pidió compartir cabaña; hotel confirmó por mail del …" onChange={e => setExtra({ ...extra, reason: e.target.value })} />
+              </div>
+              {extra.enable && <>
+                <label className="flex items-start gap-2 text-sm"><Checkbox checked={extra.hotel} disabled={busy} onCheckedChange={v => setExtra({ ...extra, hotel: v === true })} aria-label="El hotel autorizó la plaza adicional" /><span>Confirmo que el hotel autorizó {extra.base + 1} personas en esta unidad.</span></label>
+                <label className="flex items-start gap-2 text-sm"><Checkbox checked={extra.agree} disabled={busy} onCheckedChange={v => setExtra({ ...extra, agree: v === true })} aria-label="Los participantes acuerdan compartir" /><span>Confirmo que las {extra.base + 1} personas acordaron compartirla.</span></label>
+                <p className="text-xs text-muted-foreground">Queda registrado como declaración tuya, con tu usuario, fecha y motivo. El sistema no verifica ninguna de las dos cosas.</p>
+              </>}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setExtra(null)}>Cancelar</Button>
+              <Button disabled={busy || !extraReady} onClick={() => void saveExtra()}>{extra.enable ? 'Habilitar excepción' : 'Volver a la capacidad confirmada'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </section>
   );
 }
