@@ -2,6 +2,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from "npm:pdf-lib@1.17.1";
 import QRCode from "npm:qrcode@1.5.3";
+import { lineasFactura, type LineaFactura } from "../_shared/refacturacion.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -85,7 +86,16 @@ Deno.serve(async (req) => {
     // Build auto concept
     const concepto = await buildConcepto(supabase, factura);
 
-    const pdfBytes = await renderInvoicePdf({ factura, emisor, alumno, concepto });
+    // Factura de reemplazo por refacturación: dos renglones con su importe.
+    let items: unknown = null;
+    if (factura.referencia_tipo === "refacturacion" && factura.referencia_id) {
+      const { data: ref } = await supabase.from("factura_refacturaciones")
+        .select("items").eq("id", factura.referencia_id).eq("factura_reemplazo_id", factura.id).maybeSingle();
+      items = ref?.items ?? null;
+    }
+    const lineas = lineasFactura({ concepto, monto: Number(factura.monto || 0), items });
+
+    const pdfBytes = await renderInvoicePdf({ factura, emisor, alumno, lineas });
 
     const path = `${factura_id}.pdf`;
     const { error: upErr } = await supabase.storage.from(BUCKET)
@@ -142,9 +152,9 @@ async function buildConcepto(supabase: any, factura: any): Promise<string> {
 }
 
 async function renderInvoicePdf(args: {
-  factura: any; emisor: any; alumno: any; concepto: string;
+  factura: any; emisor: any; alumno: any; lineas: LineaFactura[];
 }): Promise<Uint8Array> {
-  const { factura, emisor, alumno, concepto } = args;
+  const { factura, emisor, alumno, lineas } = args;
 
   const doc = await PDFDocument.create();
   const page = doc.addPage([595.28, 841.89]); // A4 portrait
@@ -240,14 +250,17 @@ async function renderInvoicePdf(args: {
   drawText(page, "Subtotal", W - margin - 70, y - 13, bold, 9, TEXT_DARK);
   y -= 18;
 
-  // row
-  y -= 22;
+  // rows (uno por renglón; la refacturación muestra sus dos ítems)
   const moneda = factura.moneda || "ARS";
   const monto = Number(factura.monto || 0);
-  drawWrapped(page, concepto, margin + 8, y, font, 10, TEXT_DARK, W - 2 * margin - 220);
-  drawText(page, "1", W - margin - 200, y, font, 10, TEXT_DARK);
-  drawText(page, formatMoney(monto, moneda), W - margin - 140, y, font, 10, TEXT_DARK);
-  drawText(page, formatMoney(monto, moneda), W - margin - 70, y, font, 10, TEXT_DARK);
+  for (const linea of lineas) {
+    y -= 22;
+    const endY = drawWrapped(page, linea.descripcion, margin + 8, y, font, 10, TEXT_DARK, W - 2 * margin - 220);
+    drawText(page, "1", W - margin - 200, y, font, 10, TEXT_DARK);
+    drawText(page, formatMoney(linea.importe, moneda), W - margin - 140, y, font, 10, TEXT_DARK);
+    drawText(page, formatMoney(linea.importe, moneda), W - margin - 70, y, font, 10, TEXT_DARK);
+    y = endY;
+  }
 
   y -= 22;
   page.drawLine({ start: { x: margin, y }, end: { x: W - margin, y }, color: LINE, thickness: 0.5 });
@@ -314,7 +327,7 @@ function drawText(page: PDFPage, text: string, x: number, y: number, font: PDFFo
   page.drawText(text, { x, y, size, font, color });
 }
 
-function drawWrapped(page: PDFPage, text: string, x: number, y: number, font: PDFFont, size: number, color: any, maxWidth: number) {
+function drawWrapped(page: PDFPage, text: string, x: number, y: number, font: PDFFont, size: number, color: any, maxWidth: number): number {
   const words = text.split(" ");
   let line = "";
   let curY = y;
@@ -327,6 +340,7 @@ function drawWrapped(page: PDFPage, text: string, x: number, y: number, font: PD
     } else { line = test; }
   }
   if (line) drawText(page, line, x, curY, font, size, color);
+  return curY;
 }
 
 function formatMoney(n: number, moneda: string): string {

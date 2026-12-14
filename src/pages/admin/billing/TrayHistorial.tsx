@@ -4,12 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, RefreshCw, Loader2, Download, Mail, CheckCircle2, RotateCcw, AlertTriangle } from "lucide-react";
+import { Search, RefreshCw, Loader2, Download, Mail, CheckCircle2, RotateCcw, AlertTriangle, Split } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/currency";
 import { AMOUNT_FILTER_OPTIONS, amountRange, type AmountFilter } from "@/lib/billingAmountFilter";
 import { emittedPeriodFilter, invoiceNumberPattern, parseInvoiceNumberSearch, type BillingPeriod } from "@/lib/billingPeriod";
 import { CreditNoteModal, type CreditNoteInvoice } from "./CreditNoteModal";
+import { RefacturacionModal, type RefacturacionPlan, type RefacturacionReemplazo } from "./RefacturacionModal";
+import { centavosDe, pasoRefacturacion } from "@/lib/refacturacion";
 
 const PAGE_SIZE = 50;
 const COLS =
@@ -52,6 +54,13 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
   const [monto, setMonto] = useState<AmountFilter>("todos");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [creditInvoice, setCreditInvoice] = useState<Row | null>(null);
+  const [refactInvoice, setRefactInvoice] = useState<Row | null>(null);
+  // Refacturaciones por factura original y por factura de reemplazo, más el estado de la otra punta.
+  const [refact, setRefact] = useState<{
+    byOrigen: Record<string, RefacturacionPlan>;
+    byReemplazo: Record<string, RefacturacionPlan>;
+    facturas: Record<string, RefacturacionReemplazo>;
+  }>({ byOrigen: {}, byReemplazo: {}, facturas: {} });
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 350);
@@ -100,30 +109,76 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
     return grouped;
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const fetchRefact = useCallback(async (invoiceIds: string[]) => {
+    const empty = { byOrigen: {}, byReemplazo: {}, facturas: {} } as typeof refact;
+    if (invoiceIds.length === 0) return empty;
+    const list = invoiceIds.join(",");
+    const { data, error } = await supabase
+      .from("factura_refacturaciones" as any)
+      .select("id, factura_origen_id, nota_credito_id, factura_reemplazo_id, items, total_centavos, nc_idempotency_key")
+      .or(`factura_origen_id.in.(${list}),factura_reemplazo_id.in.(${list})`);
+    if (error) throw error;
+    const plans = ((data as any[]) || []) as RefacturacionPlan[];
+    plans.forEach((p) => {
+      empty.byOrigen[p.factura_origen_id] = p;
+      if (p.factura_reemplazo_id) empty.byReemplazo[p.factura_reemplazo_id] = p;
+    });
+    const otherIds = Array.from(new Set(plans.flatMap((p) => [p.factura_origen_id, p.factura_reemplazo_id]).filter(Boolean))) as string[];
+    if (otherIds.length > 0) {
+      const { data: fs, error: fErr } = await supabase
+        .from("facturas").select("id, estado, cae, numero_comprobante, error_detalle").in("id", otherIds);
+      if (fErr) throw fErr;
+      ((fs as any[]) || []).forEach((f) => { empty.facturas[f.id] = f; });
+    }
+    return empty;
+  }, []);
+
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     try {
       const page = await fetchPage(0);
-      const notes = await fetchCreditNotes(page.map((r) => r.id));
+      const ids = page.map((r) => r.id);
+      const [notes, plans] = await Promise.all([fetchCreditNotes(ids), fetchRefact(ids)]);
       setRows(page);
       setCreditNotes(notes);
+      setRefact(plans);
       setHasMore(page.length === PAGE_SIZE);
     } catch (e: any) {
       toast({ title: "Error al cargar historial", description: e.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [fetchPage, fetchCreditNotes]);
+  }, [fetchPage, fetchCreditNotes, fetchRefact]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Tras un paso de refacturación: releer solo esa factura, sin perder la lista ni la paginación.
+  const refreshInvoice = useCallback(async (id: string) => {
+    try {
+      const [notes, plans] = await Promise.all([fetchCreditNotes([id]), fetchRefact([id])]);
+      setCreditNotes((prev) => ({ ...prev, [id]: notes[id] || [] }));
+      setRefact((prev) => {
+        const byOrigen = { ...prev.byOrigen, ...plans.byOrigen };
+        return { byOrigen, byReemplazo: { ...prev.byReemplazo, ...plans.byReemplazo }, facturas: { ...prev.facturas, ...plans.facturas } };
+      });
+    } catch (e: any) {
+      toast({ title: "No se pudo actualizar la factura", description: e.message, variant: "destructive" });
+    }
+  }, [fetchCreditNotes, fetchRefact]);
 
   const loadMore = async () => {
     setLoadingMore(true);
     try {
       const page = await fetchPage(rows.length);
-      const notes = await fetchCreditNotes(page.map((r) => r.id));
+      const ids = page.map((r) => r.id);
+      const [notes, plans] = await Promise.all([fetchCreditNotes(ids), fetchRefact(ids)]);
       setRows((prev) => [...prev, ...page]);
       setCreditNotes((prev) => ({ ...prev, ...notes }));
+      setRefact((prev) => ({
+        byOrigen: { ...prev.byOrigen, ...plans.byOrigen },
+        byReemplazo: { ...prev.byReemplazo, ...plans.byReemplazo },
+        facturas: { ...prev.facturas, ...plans.facturas },
+      }));
       setHasMore(page.length === PAGE_SIZE);
     } catch (e: any) {
       toast({ title: "Error al cargar más facturas", description: e.message, variant: "destructive" });
@@ -183,7 +238,7 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
             {AMOUNT_FILTER_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
+        <Button variant="ghost" size="sm" onClick={() => load()} disabled={loading}>
           <RefreshCw className={`w-4 h-4 mr-1 ${loading ? "animate-spin" : ""}`} /> Actualizar
         </Button>
       </div>
@@ -204,6 +259,12 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
             const acreditado = activeCreditAmount(f.id);
             const disponible = Math.max(0, Math.round((Number(f.monto) - acreditado) * 100) / 100);
             const canCredit = [1, 6, 11].includes(Number(f.tipo_comprobante)) && Boolean(f.emisor_id) && disponible > 0;
+            const plan = refact.byOrigen[f.id];
+            const reemplazo = plan?.factura_reemplazo_id ? refact.facturas[plan.factura_reemplazo_id] : null;
+            const paso = pasoRefacturacion({ totalCentavos: centavosDe(f.monto), planGuardado: Boolean(plan), notas: notes, reemplazo });
+            const canRefact = [1, 6, 11].includes(Number(f.tipo_comprobante)) && Boolean(f.emisor_id)
+              && (f.moneda || "ARS") === "ARS" && Boolean(f.numero_comprobante) && paso !== "bloqueada_parcial";
+            const reemplazaA = refact.byReemplazo[f.id] ? refact.facturas[refact.byReemplazo[f.id].factura_origen_id] : null;
 
             return (
               <div key={f.id} className="rounded-xl border border-border bg-card p-4 space-y-3">
@@ -220,6 +281,11 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
                       {f.segmento && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground">
                           {SEGMENTO_LABEL[f.segmento] || f.segmento}
+                        </span>
+                      )}
+                      {refact.byReemplazo[f.id] && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                          Reemplaza a {reemplazaA?.numero_comprobante ? `N° ${reemplazaA.numero_comprobante}` : "una factura anterior"}
                         </span>
                       )}
                     </div>
@@ -247,6 +313,15 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
                     >
                       <RotateCcw className="w-4 h-4 mr-1" /> Nota de crédito
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRefactInvoice(f)}
+                      disabled={!canRefact}
+                      title={paso === "bloqueada_parcial" ? "Tiene una nota de crédito parcial: requiere nota de crédito total" : "Reemplazar por una factura con dos ítems"}
+                    >
+                      <Split className="w-4 h-4 mr-1" /> {plan ? "Refacturación" : "Refacturar"}
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => handleDownload(f.id)} disabled={busyId === f.id + ":pdf"}>
                       {busyId === f.id + ":pdf" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                     </Button>
@@ -255,6 +330,21 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
                     </Button>
                   </div>
                 </div>
+
+                {plan && (
+                  <div className="border-t border-border/60 pt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-medium">Refacturación en dos ítems</span>
+                    <Badge variant="outline" className="text-[10px]">
+                      {paso === "completa" ? "Reemplazo emitido"
+                        : paso === "emitir_reemplazo" ? (reemplazo ? "Reemplazo pendiente de emisión" : "Nota de crédito autorizada · falta el reemplazo")
+                        : paso === "reemplazo_en_proceso" ? "Reemplazo en proceso"
+                        : paso === "nc_en_proceso" ? "Nota de crédito en proceso"
+                        : paso === "bloqueada_parcial" ? "Bloqueada por nota de crédito parcial"
+                        : "Preparada · sin emitir"}
+                    </Badge>
+                    {reemplazo?.numero_comprobante && <span className="text-muted-foreground">Nueva factura N° {reemplazo.numero_comprobante}</span>}
+                  </div>
+                )}
 
                 {notes.length > 0 && (
                   <div className="border-t border-border/60 pt-2 space-y-1.5">
@@ -297,6 +387,16 @@ export function TrayHistorial({ emisores, period }: { emisores: { id: string; no
         factura={creditInvoice}
         acreditado={creditInvoice ? activeCreditAmount(creditInvoice.id) : 0}
         onCompleted={load}
+      />
+      <RefacturacionModal
+        open={Boolean(refactInvoice)}
+        onOpenChange={(open) => !open && setRefactInvoice(null)}
+        factura={refactInvoice}
+        plan={refactInvoice ? refact.byOrigen[refactInvoice.id] || null : null}
+        notas={refactInvoice ? creditNotes[refactInvoice.id] || [] : []}
+        reemplazo={refactInvoice && refact.byOrigen[refactInvoice.id]?.factura_reemplazo_id
+          ? refact.facturas[refact.byOrigen[refactInvoice.id].factura_reemplazo_id as string] || null : null}
+        onChanged={() => (refactInvoice ? refreshInvoice(refactInvoice.id) : undefined)}
       />
     </div>
   );
