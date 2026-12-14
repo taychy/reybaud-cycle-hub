@@ -208,6 +208,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   const [gearDraft, setGearDraft] = useState<GearDraft>(emptyGear);
   const [gearLastAt, setGearLastAt] = useState<string | null>(null);
   const [gearPrev, setGearPrev] = useState<Partial<GearDraft>>({});
+  const [helmetPrevPending, setHelmetPrevPending] = useState({ vigencia: false, desgaste: false });
   const [gearLoading, setGearLoading] = useState(false);
   const [gearError, setGearError] = useState(false);
   const [bikeIdentity, setBikeIdentity] = useState<BikeIdentity>(emptyBikeIdentity);
@@ -236,7 +237,17 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
   const gear = { ...gearDraft, cascoMarca: gearDraft.cascoMarca.trim(), cascoModelo: gearDraft.cascoModelo.trim(),
     cascoNota: gearDraft.cascoNota.trim(), lentesNota: gearDraft.lentesNota.trim(), indumentariaNota: gearDraft.indumentariaNota.trim() };
   const gearChanged = Object.values(gear).some(v => v !== "" && v !== null);
+  // Conservar la última información conocida sin presentar datos anteriores como evaluados hoy.
+  const gearNext: Partial<GearDraft> = { ...gearPrev };
+  for (const key of Object.keys(gear) as (keyof GearDraft)[]) {
+    const value = gear[key];
+    if (value !== "" && value !== null) Object.assign(gearNext, { [key]: value });
+  }
   const helmetAlert = gear.cascoVigencia === "vencido" || gear.cascoDesgaste === 1;
+  const helmetPending = {
+    vigencia: gear.cascoVigencia === "vencido" || (helmetPrevPending.vigencia && gear.cascoVigencia !== "vigente"),
+    desgaste: gear.cascoDesgaste === 1 || (helmetPrevPending.desgaste && !(gear.cascoDesgaste != null && gear.cascoDesgaste >= 4)),
+  };
   const gearLines = [
     gear.cascoMarca && "Marca del casco: " + gear.cascoMarca,
     gear.cascoModelo && "Modelo del casco: " + gear.cascoModelo,
@@ -477,6 +488,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     setGearOpen(false);
     setGearDraft(emptyGear());
     setGearPrev({});
+    setHelmetPrevPending({ vigencia: false, desgaste: false });
     setGearLastAt(null);
     setGearError(false);
     setGearLoading(true);
@@ -527,6 +539,8 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
     } else {
       const previous = (lastGear.data?.snapshot_scores as any)?.equipamiento;
       if (previous && typeof previous === "object") setGearPrev(previous);
+      const pending = (lastGear.data?.snapshot_scores as any)?.casco_pendiente;
+      setHelmetPrevPending({ vigencia: pending?.vigencia === true || previous?.cascoVigencia === "vencido", desgaste: pending?.desgaste === true || previous?.cascoDesgaste === 1 });
       setGearLastAt(lastGear.data?.created_at ?? null);
     }
     setGearLoading(false);
@@ -575,7 +589,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
             tecnico_version: 1,
           } : {}),
           ...(bikeChanged ? { bicicleta_version: 1, bicicleta: bikeNext, bicicleta_identificacion: cleanBikeIdentity } : {}),
-          ...(gearChanged ? { equipamiento_version: 1, equipamiento: gear } : {}),
+          ...(gearChanged ? { equipamiento_version: 1, equipamiento: gearNext, equipamiento_evaluado: gear, casco_pendiente: helmetPending } : {}),
         };
         const { data: notaIns, error: nErr } = await supabase
           .from("alumno_evaluaciones_coach_notas")
@@ -1135,7 +1149,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                 <Shirt className="w-5 h-5 text-primary shrink-0" />
                 <span className="flex-1 min-w-0">
                   <span className="block font-semibold text-sm">Indumentaria y equipamiento</span>
-                  <span className="block text-xs text-muted-foreground">{gearChanged ? "Cambios sin guardar" : gearLoading ? "Cargando…" : gearError ? "Historial no disponible" : gearLastAt ? "Último: " + new Date(gearLastAt).toLocaleDateString("es-AR") : "Sin chequeo de indumentaria"}</span>
+                  <span className="block text-xs text-muted-foreground">{gearChanged ? "Cambios sin guardar" : gearLoading ? "Cargando…" : gearError ? "Historial no disponible" : gearLastAt ? "Último: " + new Date(gearLastAt).toLocaleDateString("es-AR") + ((helmetPending.vigencia || helmetPending.desgaste) ? " · Casco pendiente" : "") : "Sin chequeo de indumentaria"}</span>
                 </span>
                 <ChevronDown className={"w-4 h-4 transition-transform " + (gearOpen ? "rotate-180" : "")} />
               </button>
@@ -1166,6 +1180,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                     <p className="text-[11px] text-muted-foreground">1: reemplazar · 2: desgaste avanzado · 3: moderado · 4: buen estado · 5: excelente.</p>
                     <Input className="h-8 text-xs" aria-label="Comentario del casco" value={gearDraft.cascoNota} disabled={saving} onChange={e => setGearDraft(p => ({ ...p, cascoNota: e.target.value }))} placeholder="Comentario (opcional)" />
                     {helmetAlert && <p className="text-xs text-red-600 dark:text-red-400">Reemplazar el casco antes de continuar pedaleando.</p>}
+                    {!helmetAlert && (helmetPending.vigencia || helmetPending.desgaste) && <p className="text-xs text-red-600 dark:text-red-400">Seguimiento de casco pendiente. Verificá que el problema se haya resuelto antes de continuar pedaleando.</p>}
                     <p className="text-[11px] text-muted-foreground">Un casco con impactos o daños que comprometan la seguridad debe reemplazarse independientemente de la puntuación.</p>
                   </div>
                   <div className="space-y-2 border-t border-border/60 pt-3">
@@ -1274,7 +1289,7 @@ export default function CoachChequeoAlumnos({ adminMode = false }: { adminMode?:
                         <p className="text-sm text-foreground mt-1 whitespace-pre-wrap">{n.nota}</p>
                         {n.snapshot_scores && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
-                            {Object.entries(n.snapshot_scores).filter(([k]) => !["bicicleta", "bicicleta_version", "bicicleta_identificacion", "tecnico_version", "equipamiento", "equipamiento_version"].includes(k)).map(([k, v]) => (
+                            {Object.entries(n.snapshot_scores).filter(([k]) => !["bicicleta", "bicicleta_version", "bicicleta_identificacion", "tecnico_version", "equipamiento", "equipamiento_version", "equipamiento_evaluado", "casco_pendiente"].includes(k)).map(([k, v]) => (
                               v != null && (
                                 <span key={k} className="text-[10px] bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
                                   {k} {String(v)}
