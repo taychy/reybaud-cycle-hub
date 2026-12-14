@@ -8,7 +8,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => {
     then: (resolve: any) => Promise.resolve({ data: [] }).then(resolve) };
   return query;
 } } }));
-vi.mock("./useBillingCounts", () => ({ useBillingCounts: () => ({ pendientes: 0, problemas: 0, emitidasMes: 0 }) }));
+vi.mock("./useBillingCounts", () => ({ useBillingCounts: () => ({ pendientes: 0, problemas: 0, emitidasPeriodo: 0 }) }));
 vi.mock("./ManualInvoiceButton", () => ({ ManualInvoiceButton: () => null }));
 vi.mock("./TrayPendientes", () => ({ TrayPendientes: () => <div>cola</div> }));
 vi.mock("./TrayProblemas", () => ({ TrayProblemas: () => <div>problemas</div> }));

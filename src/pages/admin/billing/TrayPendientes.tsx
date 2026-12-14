@@ -38,6 +38,7 @@ const PREFLIGHT_UI: Record<string, { label: string; blocking: boolean }> = {
   tipo_inconsistente: { label: "Tipo de documento inconsistente", blocking: false },
 };
 
+import type { BillingPeriod } from "@/lib/billingPeriod";
 const PAGE_SIZE = 50;
 
 type SourceKind = "suscripcion" | "reservation_payment" | "store_order" | "store_preorder";
@@ -91,7 +92,8 @@ interface ColaRow {
   reinclusion_at: string | null;
 }
 
-export function TrayPendientes({ onChanged, refreshKey = 0 }: { onChanged?: () => void; refreshKey?: number }) {
+export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChanged?: () => void; refreshKey?: number; period?: BillingPeriod }) {
+  const periodStart = period?.startIso, periodEnd = period?.endIso;
   const [params, setParams] = useSearchParams();
   const { search, origen, estado: queueFilter } = readBillingNavigation(params);
   const setFilter = (key: "q" | "origen" | "estado", value: string) =>
@@ -130,6 +132,7 @@ export function TrayPendientes({ onChanged, refreshKey = 0 }: { onChanged?: () =
         .order("pagado_at", { ascending: false })
         .range(from, from + size - 1);
 
+      if (periodStart && periodEnd) q = q.gte("pagado_at", periodStart).lt("pagado_at", periodEnd);
       if (origen !== "todos") q = q.in("source", GROUP_SOURCES[origen]);
       if (debounced) q = q.or(`cliente_nombre.ilike.%${debounced}%,concepto.ilike.%${debounced}%`);
 
@@ -151,12 +154,12 @@ export function TrayPendientes({ onChanged, refreshKey = 0 }: { onChanged?: () =
       }
       return base;
     },
-    [origen, debounced, queueFilter],
+    [origen, debounced, queueFilter, periodStart, periodEnd],
   );
 
   const load = useCallback(async () => {
     const request = ++generation.current;
-    const filterKey = JSON.stringify([origen, debounced, queueFilter]);
+    const filterKey = JSON.stringify([origen, debounced, queueFilter, periodStart, periodEnd]);
     const reset = previousFilter.current !== filterKey;
     previousFilter.current = filterKey;
     if (reset) pages.current = 1;
@@ -418,7 +421,7 @@ export function TrayPendientes({ onChanged, refreshKey = 0 }: { onChanged?: () =
       {loading ? (
         <p className="text-sm text-muted-foreground text-center py-8">Cargando cobros...</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-8">{queueFilter === "excluida" ? "No hay cobros excluidos de facturación." : "No hay cobros pendientes de facturar."}</p>
+        <p className="text-sm text-muted-foreground text-center py-8">{queueFilter === "excluida" ? "No hay cobros excluidos de facturación" : "No hay cobros pendientes de facturar"}{period ? ` cobrados en ${period.label}. Probá con otro período.` : "."}</p>
       ) : (
         <div className="space-y-2">
           {rows.map((r) => {

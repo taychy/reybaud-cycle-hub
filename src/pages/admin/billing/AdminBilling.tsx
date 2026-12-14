@@ -10,6 +10,8 @@ import { TrayProblemas } from "./TrayProblemas";
 import { TrayHistorial } from "./TrayHistorial";
 import { FiscalComprobantesLab } from "./FiscalComprobantesLab";
 import { useBillingCounts } from "./useBillingCounts";
+import { BillingPeriodSelect } from "./BillingPeriodSelect";
+import { readBillingPeriod, writeBillingPeriod } from "@/lib/billingPeriod";
 import { listenForBillingReturn, readBillingNavigation, updateBillingNavigation } from "@/lib/billingTrayNavigation";
 
 interface Emisor {
@@ -45,7 +47,8 @@ export default function AdminBilling() {
   const { tab } = readBillingNavigation(params);
   const [emisores, setEmisores] = useState<Emisor[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
-  const counts = useBillingCounts(refreshKey);
+  const period = readBillingPeriod(params);
+  const counts = useBillingCounts(refreshKey, period);
 
   useEffect(() => {
     let active = true;
@@ -79,10 +82,12 @@ export default function AdminBilling() {
         </div>
       </div>
 
+      <BillingPeriodSelect period={period} onChange={(next) => setParams((current) => writeBillingPeriod(current, next), { replace: true })} />
+
       <div className="flex flex-wrap gap-2">
         <Indicator label="Pendientes de facturar" value={counts.pendientes} loading={counts.loading} icon={Clock} tone="bg-orange-500/10 text-orange-500" />
         <Indicator label="Con problemas" value={counts.problemas} loading={counts.loading} icon={AlertTriangle} tone="bg-red-500/10 text-red-500" />
-        <Indicator label="Emitidas este mes" value={counts.emitidasMes} loading={counts.loading} icon={CheckCircle2} tone="bg-emerald-500/10 text-emerald-500" />
+        <Indicator label="Emitidas del período" value={counts.emitidasPeriodo} loading={counts.loading} icon={CheckCircle2} tone="bg-emerald-500/10 text-emerald-500" />
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setParams((current) => updateBillingNavigation(current, "tab", v), { replace: true })} className="space-y-4">
@@ -94,13 +99,13 @@ export default function AdminBilling() {
         </TabsList>
 
         <TabsContent value="pendientes" className="mt-0">
-          {tab === "pendientes" && <TrayPendientes onChanged={onChanged} refreshKey={refreshKey} />}
+          {tab === "pendientes" && <TrayPendientes onChanged={onChanged} refreshKey={refreshKey} period={period} />}
         </TabsContent>
         <TabsContent value="problemas" className="mt-0">
-          {tab === "problemas" && <TrayProblemas emisores={emisores} onChanged={onChanged} />}
+          {tab === "problemas" && <TrayProblemas emisores={emisores} onChanged={onChanged} period={period} />}
         </TabsContent>
         <TabsContent value="historial" className="mt-0">
-          {tab === "historial" && <TrayHistorial emisores={emisores} />}
+          {tab === "historial" && <TrayHistorial emisores={emisores} period={period} />}
         </TabsContent>
         <TabsContent value="fiscal-beta" className="mt-0">
           {tab === "fiscal-beta" && <FiscalComprobantesLab />}

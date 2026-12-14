@@ -8,6 +8,7 @@ import { Search, RefreshCw, Loader2, Download, Mail, CheckCircle2, RotateCcw, Al
 import { toast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/currency";
 import { AMOUNT_FILTER_OPTIONS, amountRange, type AmountFilter } from "@/lib/billingAmountFilter";
+import { emittedPeriodFilter, invoiceNumberPattern, parseInvoiceNumberSearch, type BillingPeriod } from "@/lib/billingPeriod";
 import { CreditNoteModal, type CreditNoteInvoice } from "./CreditNoteModal";
 
 const PAGE_SIZE = 50;
@@ -38,7 +39,8 @@ interface CreditRow {
 
 const SEGMENTO_LABEL: Record<string, string> = { escuela: "Escuela", viajes: "Viajes", tienda: "Tienda" };
 
-export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fiscal: string }[] }) {
+export function TrayHistorial({ emisores, period }: { emisores: { id: string; nombre_fiscal: string }[]; period?: BillingPeriod }) {
+  const periodKey = period?.key;
   const [rows, setRows] = useState<Row[]>([]);
   const [creditNotes, setCreditNotes] = useState<Record<string, CreditRow[]>>({});
   const [loading, setLoading] = useState(true);
@@ -66,7 +68,10 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
         .order("created_at", { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
       if (origen !== "todos") q = q.eq("segmento", origen);
-      if (debounced) q = q.ilike("cliente_nombre", `%${debounced}%`);
+      if (period) q = q.or(emittedPeriodFilter(period));
+      const numberSearch = parseInvoiceNumberSearch(debounced);
+      if (numberSearch) q = q.like("numero_comprobante", invoiceNumberPattern(numberSearch));
+      else if (debounced) q = q.ilike("cliente_nombre", `%${debounced}%`);
       const range = amountRange(monto);
       if (range.gte !== undefined) q = q.gte("monto", range.gte);
       if (range.lt !== undefined) q = q.lt("monto", range.lt);
@@ -74,7 +79,8 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
       if (error) throw error;
       return ((data as any[]) || []).map((r) => ({ ...r, monto: Number(r.monto || 0) })) as Row[];
     },
-    [origen, debounced, monto],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [origen, debounced, monto, periodKey],
   );
 
   const fetchCreditNotes = useCallback(async (invoiceIds: string[]) => {
@@ -160,7 +166,7 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Buscar cliente..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+          <Input placeholder="Buscar cliente o N° de factura" aria-label="Buscar cliente o número de factura" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <Select value={origen} onValueChange={(v: any) => setOrigen(v)}>
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
@@ -185,7 +191,9 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
       {loading ? (
         <p className="text-sm text-muted-foreground text-center py-8">Cargando historial...</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-8">{debounced || origen !== "todos" || monto !== "todos" ? "No hay facturas emitidas con estos filtros." : "Todavía no hay facturas emitidas."}</p>
+        <p className="text-sm text-muted-foreground text-center py-8">{period
+            ? `No hay facturas emitidas en ${period.label}${debounced || origen !== "todos" || monto !== "todos" ? " con estos filtros" : ""}. Probá con otro período.`
+            : debounced || origen !== "todos" || monto !== "todos" ? "No hay facturas emitidas con estos filtros." : "Todavía no hay facturas emitidas."}</p>
       ) : (
         <div className="space-y-2">
           {rows.map((f) => {
