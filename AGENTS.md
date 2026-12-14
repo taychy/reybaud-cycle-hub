@@ -45,5 +45,3 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
-
-- Shared-pool trips: package availability and package change (get_package_available_spots, breakdown, preview/apply_package_change) read capacity only from `_trip_request_capacity` (same engine as intake, source reservation excluded); the change is admin-only inside apply_package_change, which sets the transactional mark the native guard requires, blocks manual price and ambiguous plans, never touches paid installments or accepted terms, and releases only an incompatible unit with audit. Why: one capacity source, no artificial rooms per package, no unaudited contract edits.
