@@ -105,9 +105,40 @@ const buildCoachWaMessage = (opts: {
   coachNombre: string;
   fecha: string;       // YYYY-MM-DD
   hora: string;        // HH:MM
+  horaFin: string;     // HH:MM
+  servicioNombre: string;
   sedeNombre: string;
   mapsLink: string | null;
 }): string => {
+  const normalized = (value: string) => value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (normalized(opts.servicioNombre) === "clase evaluatoria" && normalized(opts.sedeNombre) === "villa nueva") {
+    const [year, month, day] = opts.fecha.split("-").map(Number);
+    const weekday = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("es-AR", { weekday: "long", timeZone: "UTC" });
+    const date = `${weekday} ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
+    return `¡Hola, ${opts.alumnoNombre}! ¿Cómo estás? Soy ${opts.coachNombre}, profe de Ciclismo Reybaud. ¡Un gusto saludarte!
+
+Te escribo para confirmar tu *clase evaluatoria*.
+
+📅 ${date}
+🕗 De ${opts.hora} a ${opts.horaFin} hs.
+📍 Punto de encuentro:
+https://share.google/Uyk25oIZbmuMjXDbr
+
+*¿En qué consiste la clase evaluatoria?*
+Es una clase de 60 minutos en la que vamos a conocerte, evaluar tu nivel técnico y físico, y definir el grupo y la modalidad de entrenamiento más adecuados para vos.
+
+*¿Qué necesitás llevar?*
+• Bicicleta en buenas condiciones.
+• Casco y lentes.
+• Zapatillas para pedalear.
+• Caramañola con agua.
+
+Cualquier duda que tengas, escribime.
+
+¡Nos vemos!
+${opts.coachNombre}
+Ciclismo Reybaud`;
+  }
   const cuando = whenLabelAR(opts.fecha);
   const sede = opts.sedeNombre || "la sede";
   const esParqueSarmiento = sede.toLowerCase().includes("sarmiento");
@@ -366,6 +397,8 @@ Deno.serve(async (req) => {
         coachNombre: (recipientName || "").split(" ")[0] || recipientName || "tu profe",
         fecha: r.fecha as string,
         hora: fmtHora(r.hora_inicio as string),
+        horaFin: fmtHora(r.hora_fin as string),
+        servicioNombre,
         sedeNombre,
         mapsLink,
       });

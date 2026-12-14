@@ -85,4 +85,31 @@ describe('Alojamiento compartido Full/Mini', () => {
     expect(screen.queryByLabelText(/Asignar unidad a/)).toBeNull();
     expect(screen.queryByLabelText(/Editar nombre real/)).toBeNull();
   });
+
+  it('plaza adicional por excepción: exige motivo y las dos confirmaciones, y no cambia las plazas de venta', async () => {
+    const cab = (id: string, capacity = 3) => ({ id, name: `INTERNO · cabana_3_plazas · ${id} (provisional)`, capacity, group_key: 'cabana_3_plazas' });
+    const groups = rooming.groups.map(g => g.group_key === 'cabana_3_plazas' ? { ...g, max_extra_place_units: 1 } : g);
+    const before = { ...rooming, groups, rooms: [...rooming.rooms, cab('c1'), cab('c2')] };
+    rpc.mockReset(); rpc.mockResolvedValue(before);
+    const view = render(<SharedTripRooming eventId="e" />);
+    expect(within(await screen.findByTestId('room-r1')).queryByText(/por excepción/)).toBeNull(); // dobles: sin excepción posible
+    expect(screen.queryByLabelText('Capacidad física con excepción')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('room-c1')).getByRole('button', { name: /Habilitar 4 plazas por excepción/ }));
+    const save = screen.getByRole('button', { name: 'Habilitar excepción' });
+    fireEvent.change(screen.getByLabelText('Motivo (obligatorio)'), { target: { value: 'Grupo de cuatro, hotel confirmó' } });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('El hotel autorizó la plaza adicional'));
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Los participantes acuerdan compartir'));
+    expect(save).toBeEnabled();
+    rpc.mockResolvedValue({ ...before, rooms: [...rooming.rooms, cab('c1', 4), cab('c2')] });
+    fireEvent.click(save);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_set_shared_trip_room_extra_place', { p_room_id: 'c1', p_enable: true, p_reason: 'Grupo de cuatro, hotel confirmó', p_hotel_authorized: true, p_participants_agree: true }));
+    const note = await screen.findByLabelText('Capacidad física con excepción');
+    expect(note.textContent).toMatch(/Plazas de venta: 39, sin cambios/);
+    expect(within(screen.getByTestId('room-c1')).getByRole('button', { name: /Volver a 3 plazas/ })).toBeInTheDocument();
+    expect(within(screen.getByTestId('room-c2')).queryByRole('button', { name: /por excepción/ })).toBeNull(); // una sola
+    expect(within(screen.getByLabelText('Plazas del inventario compartido')).getByText('Cabaña triple').closest('tr')!.textContent).toMatch(/^Cabaña triple39/);
+    view.unmount();
+  });
 });
