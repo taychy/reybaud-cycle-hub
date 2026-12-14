@@ -1149,6 +1149,13 @@
       "when": 1797262326937,
       "tag": "0163_shared_trip_room_real_name",
       "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1797264527638,
+      "tag": "0164_shared_pool_package_change",
+      "breakpoints": true
     }
   ]
 }

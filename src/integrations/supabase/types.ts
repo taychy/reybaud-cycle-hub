@@ -22147,6 +22147,10 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: boolean
       }
+      _trip_request_capacity: {
+        Args: { p_event_id: string; p_exclude: string; p_package_id: string }
+        Returns: Json
+      }
       _turnera_calcular_movimiento: {
         Args: { p_servicio_id: string }
         Returns: Record<string, unknown>
