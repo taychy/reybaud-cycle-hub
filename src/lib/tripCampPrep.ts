@@ -40,8 +40,11 @@ export function isCampPrepUnavailable(error: unknown) {
   return /could not find the function|does not exist|PGRST202/i.test(m);
 }
 
-export const getCampPrep = async (reservationId: string) =>
-  campPrepSchema.parse(await assistedRpc('get_my_trip_camp_prep', { p_reservation_id: reservationId }));
+/** With the individual private-link token the same engine runs through the guest entry points; the server re-checks the token against the reservation. */
+const prepRpc = (name: string, guestName: string, args: Record<string, unknown>, accessToken?: string) =>
+  accessToken ? assistedRpc(guestName, { p_token: accessToken, ...args }) : assistedRpc(name, args);
+export const getCampPrep = async (reservationId: string, accessToken?: string) =>
+  campPrepSchema.parse(await prepRpc('get_my_trip_camp_prep', 'guest_get_trip_camp_prep', { p_reservation_id: reservationId }, accessToken));
 
 /** Only whitelisted, non-empty fields; the extra-night flag only when the camp offers it. */
 export function buildCampPrepPayload(fields: CampPrepFields, extraNightOffered: boolean) {
@@ -54,16 +57,16 @@ export function buildCampPrepPayload(fields: CampPrepFields, extraNightOffered: 
   return out;
 }
 
-export const saveCampPrep = async (reservationId: string, payload: Record<string, unknown>) =>
-  campPrepSchema.parse(await assistedRpc('save_my_trip_camp_prep', { p_reservation_id: reservationId, p_data: payload }));
+export const saveCampPrep = async (reservationId: string, payload: Record<string, unknown>, accessToken?: string) =>
+  campPrepSchema.parse(await prepRpc('save_my_trip_camp_prep', 'guest_save_trip_camp_prep', { p_reservation_id: reservationId, p_data: payload }, accessToken));
 
 /** The shown price travels back so the server rejects a changed or manipulated price. */
-export const requestCampExtra = async (reservationId: string, extra: CampExtra, cantidad: number, serviceDate: string | null) =>
-  campPrepSchema.parse(await assistedRpc('request_my_trip_camp_extra', {
+export const requestCampExtra = async (reservationId: string, extra: CampExtra, cantidad: number, serviceDate: string | null, accessToken?: string) =>
+  campPrepSchema.parse(await prepRpc('request_my_trip_camp_extra', 'guest_request_trip_camp_extra', {
     p_reservation_id: reservationId, p_addon_id: extra.id, p_cantidad: cantidad, p_expected_price: extra.precio, p_service_date: serviceDate,
-  }));
-export const withdrawCampExtra = async (reservationId: string, requestId: string) =>
-  campPrepSchema.parse(await assistedRpc('withdraw_my_trip_camp_extra', { p_reservation_id: reservationId, p_request_id: requestId }));
+  }, accessToken));
+export const withdrawCampExtra = async (reservationId: string, requestId: string, accessToken?: string) =>
+  campPrepSchema.parse(await prepRpc('withdraw_my_trip_camp_extra', 'guest_withdraw_trip_camp_extra', { p_reservation_id: reservationId, p_request_id: requestId }, accessToken));
 
 const ACTIVE = new Set(['solicitada', 'confirmada', 'cargada']);
 export const isActiveRequest = (r: Pick<CampRequest, 'status'>) => ACTIVE.has(r.status);

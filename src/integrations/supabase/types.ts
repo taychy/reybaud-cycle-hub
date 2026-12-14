@@ -6785,8 +6785,9 @@ export type Database = {
           terminos_version_aceptada: string | null
           tipo_vinculo: string | null
           updated_at: string
+          _trip_camp_token_ok: boolean | null
         }
-        ComputedFields: never
+        ComputedFields: "_trip_camp_token_ok"
         Insert: {
           accepted_terms?: boolean
           access_token?: string
@@ -18751,7 +18752,7 @@ export type Database = {
           event_id: string
           id: string
           meal_slot: string | null
-          requested_by: string
+          requested_by: string | null
           reservation_addon_id: string | null
           reservation_id: string
           service_date: string | null
@@ -18774,7 +18775,7 @@ export type Database = {
           event_id: string
           id?: string
           meal_slot?: string | null
-          requested_by: string
+          requested_by?: string | null
           reservation_addon_id?: string | null
           reservation_id: string
           service_date?: string | null
@@ -18796,7 +18797,7 @@ export type Database = {
           event_id?: string
           id?: string
           meal_slot?: string | null
-          requested_by?: string
+          requested_by?: string | null
           reservation_addon_id?: string | null
           reservation_id?: string
           service_date?: string | null
@@ -22091,6 +22092,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _trip_camp_token_ok: {
+        Args: {
+          r: Omit<
+            Database["public"]["Tables"]["event_reservations"]["Row"],
+            Database["public"]["Tables"]["event_reservations"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       _trip_day_access: {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: boolean
@@ -24367,6 +24377,33 @@ export type Database = {
       }
       get_waitlist_template_public: { Args: { p_slug: string }; Returns: Json }
       grupo_rank: { Args: { p_grupo: string }; Returns: number }
+      guest_get_trip_camp_prep: {
+        Args: { p_reservation_id: string; p_token: string }
+        Returns: Json
+      }
+      guest_request_trip_camp_extra: {
+        Args: {
+          p_addon_id: string
+          p_cantidad: number
+          p_expected_price: number
+          p_reservation_id: string
+          p_service_date?: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      guest_save_trip_camp_prep: {
+        Args: { p_data: Json; p_reservation_id: string; p_token: string }
+        Returns: Json
+      }
+      guest_withdraw_trip_camp_extra: {
+        Args: {
+          p_request_id: string
+          p_reservation_id: string
+          p_token: string
+        }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

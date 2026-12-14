@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import EventRoadbook from "@/components/reservation/EventRoadbook";
 import { toast } from "@/hooks/use-toast";
 import TripNativePaymentStatus from "@/components/reservation/TripNativePaymentStatus";
+import TripCampPrep from "@/components/reservation/TripCampPrep";
 import TripConsumerRequestControls from "@/components/reservation/TripConsumerRequestControls";
 import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
 import { useTripNativeFlow, useTripMpEnabled } from "@/hooks/useTripNativeFlow";
@@ -442,6 +443,12 @@ export default function GuestReservationView() {
                     <Upload className="w-4 h-4 mr-2" />
                     {uploadingId === r.id ? "Subiendo..." : "Enviar comprobante"}
                   </Button>
+                </div>
+              )}
+
+              {isSanLuisEvent(r.event_id) && token && (
+                <div className="pt-3 border-t">
+                  <TripCampPrep reservationId={r.id} accessToken={token} />
                 </div>
               )}
             </CardContent>

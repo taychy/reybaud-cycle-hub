@@ -55,4 +55,19 @@ describe('Preparar mi camp · titular', () => {
     expect(screen.queryByRole('button', { name: 'Guardar mi ficha' })).toBeNull();
     expect(m.ask).not.toHaveBeenCalled(); expect(m.save).not.toHaveBeenCalled();
   });
+  it('en enlace privado de externo pasa el token al leer y guardar, y oculta la ficha si el servidor rechaza el acceso', async () => {
+    const tok = 'a'.repeat(32);
+    m.get.mockResolvedValue(base()); m.save.mockResolvedValue(base());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(<QueryClientProvider client={qc}><TripCampPrep reservationId={R} accessToken={tok} /></QueryClientProvider>);
+    await screen.findByText('Preparar mi camp');
+    expect(m.get).toHaveBeenCalledWith(R, tok);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar mi ficha' }));
+    await waitFor(() => expect(m.save).toHaveBeenCalledWith(R, {}, tok));
+    unmount();
+    m.get.mockRejectedValue(new Error('No autorizado'));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TripCampPrep reservationId={R} accessToken={tok} /></QueryClientProvider>);
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Preparar mi camp')).toBeNull();
+  });
 });

@@ -1135,6 +1135,13 @@
       "when": 1797124452029,
       "tag": "0161_trip_native_confirm_on_deposit_email",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1797261893958,
+      "tag": "0162_trip_camp_prep_guest_token",
+      "breakpoints": true
     }
   ]
 }

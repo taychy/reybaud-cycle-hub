@@ -13,30 +13,33 @@ import {
 const fmt = (n: number, c: string) => formatPrice(n, c as never);
 const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text-sm';
 
-/** Individual camp preparation for the signed-in holder of ONE assisted reservation. */
-export default function TripCampPrep({ reservationId }: { reservationId: string }) {
+/** Individual camp preparation for the holder of ONE assisted reservation: signed in, or an external participant on their own private link (accessToken). */
+export default function TripCampPrep({ reservationId, accessToken }: { reservationId: string; accessToken?: string }) {
   const qc = useQueryClient();
-  const key = ['trip-camp-prep', reservationId];
-  const query = useQuery({ queryKey: key, queryFn: () => getCampPrep(reservationId), retry: false });
+  const tk: [string] | [] = accessToken ? [accessToken] : [];
+  const key = ['trip-camp-prep', reservationId, accessToken ? 'guest' : 'owner'];
+  const query = useQuery({ queryKey: key, queryFn: () => getCampPrep(reservationId, ...tk), retry: false });
   const [fields, setFields] = useState<CampPrepFields>({});
   const [message, setMessage] = useState('');
   useEffect(() => { if (query.data) setFields(query.data.prep as CampPrepFields); }, [query.data]);
   const done = (text: string) => (data: CampPrep) => { qc.setQueryData(key, data); setMessage(text); };
   const failed = (fallback: string) => (e: Error) => { setMessage(e.message || fallback); void query.refetch(); };
   const save = useMutation({
-    mutationFn: () => saveCampPrep(reservationId, buildCampPrepPayload(fields, !!query.data?.extra_night_date)),
+    mutationFn: () => saveCampPrep(reservationId, buildCampPrepPayload(fields, !!query.data?.extra_night_date), ...tk),
     onSuccess: done('Ficha guardada.'), onError: (e: Error) => setMessage(e.message || 'No pudimos guardar.'),
   });
   const ask = useMutation({
-    mutationFn: (v: { item: CampExtra; qty: number; date: string | null }) => requestCampExtra(reservationId, v.item, v.qty, v.date),
+    mutationFn: (v: { item: CampExtra; qty: number; date: string | null }) => requestCampExtra(reservationId, v.item, v.qty, v.date, ...tk),
     onSuccess: done('Pedido enviado. No suma a tu saldo: administración confirma disponibilidad.'), onError: failed('No pudimos enviar el pedido.'),
   });
   const withdraw = useMutation({
-    mutationFn: (requestId: string) => withdrawCampExtra(reservationId, requestId),
+    mutationFn: (requestId: string) => withdrawCampExtra(reservationId, requestId, ...tk),
     onSuccess: done('Pedido retirado.'), onError: failed('No pudimos retirar el pedido.'),
   });
 
   if (query.isLoading) return <p role="status" className="text-sm">Cargando “Preparar mi camp”…</p>;
+  // On a private link the form only exists for trips and reservations the server scopes to this link.
+  if (query.error && accessToken && /no autorizado/i.test((query.error as Error).message ?? '')) return null;
   if (query.error) return <section aria-label="Preparar mi camp" className="border border-border rounded-lg p-4 text-sm">
     <h3 className="text-xl mb-1">Preparar mi camp</h3>
     <p>{isCampPrepUnavailable(query.error) ? 'Muy pronto vas a poder completar tu ficha del camp desde acá.' : 'No pudimos abrir tu ficha. Si la reserva no está a tu nombre, consultá a administración.'}</p>
