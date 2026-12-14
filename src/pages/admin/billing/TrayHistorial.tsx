@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Search, RefreshCw, Loader2, Download, Mail, CheckCircle2, RotateCcw, AlertTriangle } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/currency";
+import { AMOUNT_FILTER_OPTIONS, amountRange, type AmountFilter } from "@/lib/billingAmountFilter";
 import { CreditNoteModal, type CreditNoteInvoice } from "./CreditNoteModal";
 
 const PAGE_SIZE = 50;
@@ -46,6 +47,7 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [origen, setOrigen] = useState<"todos" | "escuela" | "viajes" | "tienda">("todos");
+  const [monto, setMonto] = useState<AmountFilter>("todos");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [creditInvoice, setCreditInvoice] = useState<Row | null>(null);
 
@@ -65,11 +67,14 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
         .range(from, from + PAGE_SIZE - 1);
       if (origen !== "todos") q = q.eq("segmento", origen);
       if (debounced) q = q.ilike("cliente_nombre", `%${debounced}%`);
+      const range = amountRange(monto);
+      if (range.gte !== undefined) q = q.gte("monto", range.gte);
+      if (range.lt !== undefined) q = q.lt("monto", range.lt);
       const { data, error } = await q;
       if (error) throw error;
       return ((data as any[]) || []).map((r) => ({ ...r, monto: Number(r.monto || 0) })) as Row[];
     },
-    [origen, debounced],
+    [origen, debounced, monto],
   );
 
   const fetchCreditNotes = useCallback(async (invoiceIds: string[]) => {
@@ -166,6 +171,12 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
             <SelectItem value="tienda">Tienda</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={monto} onValueChange={(v) => setMonto(v as AmountFilter)}>
+          <SelectTrigger className="w-full sm:w-64" aria-label="Filtrar por monto"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {AMOUNT_FILTER_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
           <RefreshCw className={`w-4 h-4 mr-1 ${loading ? "animate-spin" : ""}`} /> Actualizar
         </Button>
@@ -174,7 +185,7 @@ export function TrayHistorial({ emisores }: { emisores: { id: string; nombre_fis
       {loading ? (
         <p className="text-sm text-muted-foreground text-center py-8">Cargando historial...</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-8">Todavía no hay facturas emitidas.</p>
+        <p className="text-sm text-muted-foreground text-center py-8">{debounced || origen !== "todos" || monto !== "todos" ? "No hay facturas emitidas con estos filtros." : "Todavía no hay facturas emitidas."}</p>
       ) : (
         <div className="space-y-2">
           {rows.map((f) => {
