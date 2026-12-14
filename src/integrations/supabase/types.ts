@@ -7093,6 +7093,7 @@ export type Database = {
           id: string
           internal_provisional: boolean
           nombre: string
+          nombre_real: string | null
           notas: string | null
           package_id: string | null
           sort_order: number
@@ -7110,6 +7111,7 @@ export type Database = {
           id?: string
           internal_provisional?: boolean
           nombre: string
+          nombre_real?: string | null
           notas?: string | null
           package_id?: string | null
           sort_order?: number
@@ -7126,6 +7128,7 @@ export type Database = {
           id?: string
           internal_provisional?: boolean
           nombre?: string
+          nombre_real?: string | null
           notas?: string | null
           package_id?: string | null
           sort_order?: number
@@ -22507,6 +22510,10 @@ export type Database = {
           p_subscription_reviewed: boolean
         }
         Returns: boolean
+      }
+      admin_rename_shared_trip_room: {
+        Args: { p_name: string; p_room_id: string }
+        Returns: undefined
       }
       admin_renew_reservation_terms_link: {
         Args: { p_reservation_id: string }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/tripAssistedSale', () => ({ assistedRpc: rpc }));
@@ -32,8 +32,57 @@ describe('Alojamiento compartido Full/Mini', () => {
     expect(within(box).getByText(/Una unidad sin asignar no es una plaza libre/)).toBeInTheDocument();
     const doble = within(box).getByText('Doble').closest('tr')!;
     expect(doble.textContent).toBe('Doble10202180 de 1');
-    expect(screen.getAllByText(/códigos provisionales/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/códigos internos son provisionales/i)).toBeInTheDocument();
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith('admin_shared_trip_rooming', { p_event_id: 'e' });
+  });
+
+  const placed = { ...rooming, rooms: [...rooming.rooms, { id: 'r2', name: 'INTERNO · hotel_doble · 02 (provisional)', real_name: 'Habitación 204', capacity: 2, group_key: 'hotel_doble' }], participants: [{ ...rooming.participants[0], room_id: 'r1' }, rooming.participants[1]] };
+
+  it('centra la vista en unidades y permite asignar sin texto manual', async () => {
+    rpc.mockReset(); rpc.mockResolvedValue(placed);
+    render(<SharedTripRooming eventId="e" />);
+    const card = await screen.findByTestId('room-r1');
+    expect(within(card).getByText('Ana Full')).toBeInTheDocument();
+    expect(within(card).getByText('1/2')).toBeInTheDocument();
+    expect(within(card).getByText('18/01 · 1/2')).toBeInTheDocument();
+    expect(within(screen.getByTestId('room-r2')).getByText('Habitación 204')).toBeInTheDocument();
+    const pending = screen.getByLabelText('Participantes sin unidad');
+    expect(within(pending).getByText('Beto Mini')).toBeInTheDocument();
+    expect(within(pending).getByLabelText('Asignar unidad a Beto Mini')).toBeEnabled();
+    expect(within(card).getByLabelText(/Agregar participante a/)).toBeEnabled();
+    expect(screen.queryByLabelText(/Constancia de revisión manual/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Buscar participante'), { target: { value: 'zzz' } });
+    expect(within(pending).queryByText('Beto Mini')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Buscar participante'), { target: { value: 'mini doble' } });
+    expect(within(pending).getByText('Beto Mini')).toBeInTheDocument();
+  });
+
+  it('quita a un ocupante con nota automática que no afirma comprobaciones', async () => {
+    rpc.mockReset(); rpc.mockResolvedValue(placed);
+    render(<SharedTripRooming eventId="e" />);
+    fireEvent.click(await screen.findByLabelText('Quitar a Ana Full'));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_assign_shared_trip_room', expect.objectContaining({ p_reservation_id: 'a', p_room_id: null })));
+    const note = rpc.mock.calls.find(c => c[0] === 'admin_assign_shared_trip_room')![1].p_note as string;
+    expect(note).toMatch(/^Operación administrativa.*retiro de INTERNO · hotel_doble · 01/);
+    expect(note).toMatch(/Sin constancia de verificación de compañeros ni de consentimiento/);
+  });
+
+  it('guarda el nombre real por el circuito acotado, sin tocar plazas', async () => {
+    rpc.mockReset(); rpc.mockResolvedValue(placed);
+    render(<SharedTripRooming eventId="e" />);
+    fireEvent.click(await screen.findByLabelText('Editar nombre real de INTERNO · hotel_doble · 01 (provisional)'));
+    fireEvent.change(screen.getByLabelText('Nombre o número real de la unidad'), { target: { value: 'Habitación 101' } });
+    fireEvent.click(screen.getByLabelText('Guardar nombre'));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_rename_shared_trip_room', { p_room_id: 'r1', p_name: 'Habitación 101' }));
+  });
+
+  it('en solo lectura no ofrece ninguna acción', async () => {
+    rpc.mockReset(); rpc.mockResolvedValue(placed);
+    render(<SharedTripRooming eventId="e" readOnly />);
+    await screen.findByTestId('room-r1');
+    expect(screen.queryByLabelText('Quitar a Ana Full')).toBeNull();
+    expect(screen.queryByLabelText(/Asignar unidad a/)).toBeNull();
+    expect(screen.queryByLabelText(/Editar nombre real/)).toBeNull();
   });
 });

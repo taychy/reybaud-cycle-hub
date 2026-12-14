@@ -1,5 +1,6 @@
 import SharedRoomAssignmentPanel from "./SharedRoomAssignmentPanel";
 import SharedTripRooming from "./SharedTripRooming";
+import MetricCard from "./LodgingMetricCard";
 /**
  * Gestión de alojamiento por evento:
  *   • Definir habitaciones/cabañas físicas (nombre, capacidad, género, paquete)
@@ -1331,25 +1332,5 @@ const EventLodgingManager = ({ open, onOpenChange, eventId, eventTitle }: Props)
     </Dialog>
   );
 };
-
-const MetricCard = ({
-  label,
-  value,
-  color,
-  icon,
-}: {
-  label: string;
-  value: number;
-  color?: string;
-  icon?: React.ReactNode;
-}) => (
-  <div className="rounded-lg border border-border bg-card p-2.5 text-center">
-    <div className={`flex items-center justify-center gap-1 ${color || "text-foreground"}`}>
-      {icon}
-      <span className="text-lg font-bold font-heading">{value}</span>
-    </div>
-    <div className="text-[10px] text-muted-foreground uppercase tracking-wide">{label}</div>
-  </div>
-);
 
 export default EventLodgingManager;

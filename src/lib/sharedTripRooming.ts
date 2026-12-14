@@ -1,4 +1,4 @@
-export interface SharedRoom { id: string; name: string; capacity: number; group_key: string }
+export interface SharedRoom { id: string; name: string; real_name?: string | null; capacity: number; group_key: string }
 export interface SharedParticipant { id: string; name: string; event: string; package: string; group_key: string; check_in: string; check_out: string; room_id: string | null; companions: string[] }
 export interface SharedRooming { shared: boolean; pool_id?: string; nights: string[]; rooms: SharedRoom[]; participants: SharedParticipant[]; groups: { group_key: string; room_count: number; places_per_room: number }[] }
 
@@ -10,6 +10,25 @@ export function roomNightOccupancy(roomId: string, night: string, participants: 
 export function canAssignSharedRoom(room: SharedRoom, person: SharedParticipant, data: SharedRooming) {
   return room.group_key === person.group_key && data.nights.filter(n => staysOnNight(person, n)).every(n => roomNightOccupancy(room.id, n, data.participants, person.id) < room.capacity);
 }
+/** Real name or number once known; otherwise the internal provisional code. */
+export const sharedRoomLabel = (room: SharedRoom) => room.real_name?.trim() || room.name;
+/** Units a person may be placed in or moved to: same lodging group and room on every night of the stay. The server rechecks under lock. */
+export const assignableRooms = (person: SharedParticipant, data: SharedRooming) => data.rooms.filter(r => r.id !== person.room_id && canAssignSharedRoom(r, person, data));
+/** People who may be added to a unit (unassigned first, then those who would be moved from another unit). */
+export const assignableParticipants = (room: SharedRoom, data: SharedRooming) =>
+  data.participants.filter(p => p.room_id !== room.id && canAssignSharedRoom(room, p, data)).sort((a, b) => Number(!!a.room_id) - Number(!!b.room_id) || a.name.localeCompare(b.name));
+/** Peak occupancy of a unit across the nights of the pool. */
+export const roomPeakOccupancy = (room: SharedRoom, data: SharedRooming) => Math.max(0, ...data.nights.map(n => roomNightOccupancy(room.id, n, data.participants)));
+/**
+ * Automatic audit note for the assignment RPC. It records only what happened (an administrative operation from the
+ * lodging manager) and states that no companion or consent check is on record; it never claims a review took place.
+ */
+export function sharedRoomAuditNote(from: SharedRoom | undefined, to: SharedRoom | undefined) {
+  const what = from && to ? `traslado de ${from.name} a ${to.name}` : to ? `asignación a ${to.name}` : `retiro de ${from?.name ?? 'su unidad'}`;
+  return `Operación administrativa desde el gestor de alojamiento: ${what}. Sin constancia de verificación de compañeros ni de consentimiento.`;
+}
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const matchesParticipantSearch = (p: SharedParticipant, query: string) => fold(query).split(/\s+/).filter(Boolean).every(w => fold(`${p.name} ${p.event} ${p.package}`).includes(w));
 export const sharedGroupLabel = (key: string) => key === 'hotel_individual' ? 'Individual' : key === 'hotel_doble' ? 'Doble' : key === 'cabana_3_plazas' ? 'Cabaña triple' : key;
 /**
  * Sold places vs physical units, kept apart: a place is taken by an active reservation (or a request hold),

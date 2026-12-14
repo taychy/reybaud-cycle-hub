@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { assistedRpc } from '@/lib/tripAssistedSale';
-import { canAssignSharedRoom, roomNightOccupancy, sharedCapacitySummary, sharedGroupLabel, type SharedRooming } from '@/lib/sharedTripRooming';
+import {
+  assignableParticipants, assignableRooms, matchesParticipantSearch, roomNightOccupancy, roomPeakOccupancy, sharedCapacitySummary,
+  sharedGroupLabel, sharedRoomAuditNote, sharedRoomLabel, type SharedParticipant, type SharedRoom, type SharedRooming,
+} from '@/lib/sharedTripRooming';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RefreshCw, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, Home, Loader2, Pencil, RefreshCw, Search, Users, X } from 'lucide-react';
+import MetricCard from './LodgingMetricCard';
 
 /** Pool total and unlinked request holds, read with the admin's own permissions; any failure hides availability instead of guessing. */
 async function loadCapacity(poolId?: string): Promise<{ total: number | null; held: number }> {
@@ -25,26 +29,207 @@ async function loadCapacity(poolId?: string): Promise<{ total: number | null; he
   return { total: pool.data.total_capacity, held: rows.filter(r => !linked.has(r.request_id)).reduce((n, r) => n + (r.people_count || 0), 0) };
 }
 
+const fullDate = (d: string) => d.split('-').reverse().join('/');
+const shortDate = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const stayLabel = (p: SharedParticipant) => `${shortDate(p.check_in)} – ${shortDate(p.check_out)}`;
+
 export default function SharedTripRooming({ eventId, readOnly = false }: { eventId: string; readOnly?: boolean }) {
-  const [data,setData]=useState<SharedRooming|null>(null); const [cap,setCap]=useState<{total:number|null;held:number}>({total:null,held:0}); const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const [note,setNote]=useState(''); const seq=useRef(0); const lock=useRef(false);
-  const load=async()=>{const id=++seq.current; setError(''); try { const result=await assistedRpc('admin_shared_trip_rooming',{p_event_id:eventId}) as SharedRooming; if(id!==seq.current)return; setData(result); setCap(await loadCapacity(result.pool_id)); } catch { if(id===seq.current){setData(null);setError('Alojamiento compartido pendiente de habilitación. No se modificó ninguna habitación.');} } };
-  useEffect(()=>{setData(null);void load();return()=>{seq.current++;};},[eventId]);
-  const run=async(name:string,args:Record<string,unknown>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await assistedRpc(name,args);await load();}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar');}finally{lock.current=false;setBusy(false);}};
-  return <section className="space-y-4" aria-label="Alojamiento físico compartido"><div className="flex items-center justify-between gap-3"><h3 className="text-xl">Full y Mini · alojamiento compartido</h3><Button variant="outline" size="icon" aria-label="Actualizar alojamiento" disabled={busy} onClick={()=>void load()}><RefreshCw className="h-4 w-4"/></Button></div>
-    <p className="text-sm text-muted-foreground">Códigos provisionales internos, no números del hotel. La asignación es manual; no crea reservas, compañeros ni plazas de venta.</p>
-    {error&&<p role="alert" className="text-destructive text-sm">{error}</p>}
-    {!data&&!error&&<Loader2 className="h-5 w-5 animate-spin"/>}
-    {data?.shared&&<>{(()=>{const sum=sharedCapacitySummary(data,cap.total,cap.held);return <div className="space-y-3" aria-label="Plazas del inventario compartido">
-      <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-md border border-border p-2"><p className="text-2xl font-semibold">{sum.total??'—'}</p><p className="text-xs text-muted-foreground">Plazas compartidas Full + Mini</p></div><div className="rounded-md border border-border p-2"><p className="text-2xl font-semibold">{sum.reserved}</p><p className="text-xs text-muted-foreground">Reservadas (vendidas o pendientes de seña)</p></div><div className="rounded-md border border-border p-2"><p className="text-2xl font-semibold">{sum.free??'—'}</p><p className="text-xs text-muted-foreground">Disponibles para vender</p></div></div>
-      {sum.total==null&&<p role="alert" className="text-sm text-destructive">No se pudo leer el total de plazas; no se muestra disponibilidad.</p>}
-      <p className="text-xs text-muted-foreground">{sum.byEvent.map(e=>`${e.event}: ${e.reserved}`).join(' · ')||'Sin reservas vigentes'}{sum.held>0?` · ${sum.held} plazas retenidas por solicitudes en revisión`:''}. Una unidad sin asignar no es una plaza libre: las plazas se descuentan al reservar, no al asignar habitación.</p>
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="p-2">Tipo</th><th className="p-2">Unidades</th><th className="p-2">Plazas</th><th className="p-2">Reservadas</th><th className="p-2">Libres</th><th className="p-2">Unidades con asignación</th></tr></thead><tbody>{sum.groups.map(g=><tr className="border-t border-border" key={g.group_key}><td className="p-2">{sharedGroupLabel(g.group_key)}</td><td className="p-2">{g.units}</td><td className="p-2">{g.places}</td><td className="p-2">{g.reserved}</td><td className="p-2">{g.free}</td><td className="p-2">{g.unitsAssigned} de {g.unitsAssigned+g.unitsUnassigned}</td></tr>)}</tbody></table></div>
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Noche</th><th className="p-2 text-left">Plazas reservadas</th><th className="p-2 text-left">Plazas libres</th><th className="p-2 text-left">Sin habitación asignada</th></tr></thead><tbody>{sum.perNight.map(n=><tr className="border-t border-border" key={n.night}><td className="p-2">{n.night.split('-').reverse().join('/')}</td><td className="p-2">{n.reserved}</td><td className="p-2">{n.free??'—'}</td><td className="p-2">{n.unassigned}</td></tr>)}</tbody></table></div>
-    </div>;})()}
-    <h4 className="font-semibold">Unidades internas (códigos provisionales) · ocupación por noche</h4>
-    {data.rooms.length===0?<div className="space-y-3"><p className="text-sm">No hay unidades físicas preparadas. El inventario comercial permanece intacto.</p>{!readOnly&&<Button variant="outline" disabled={busy} onClick={()=>{if(window.confirm('¿Preparar una sola distribución interna del inventario confirmado, sin asignar personas?'))void run('admin_prepare_shared_trip_rooms',{p_event_id:eventId});}}>Preparar códigos internos del inventario confirmado</Button>}</div>:<div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="text-left p-2">Unidad interna</th>{data.nights.map(n=><th className="p-2" key={n}>{n.split('-').reverse().join('/')}</th>)}</tr></thead><tbody>{data.rooms.map(h=><tr className="border-t border-border" key={h.id}><td className="p-2">{h.name}</td>{data.nights.map(n=><td className="text-center p-2" key={n}>{roomNightOccupancy(h.id,n,data.participants)} / {h.capacity}</td>)}</tr>)}</tbody></table></div>}
-    {!readOnly&&<div className="space-y-2"><Label htmlFor="shared-room-note">Constancia de revisión manual de habitación y compañeros *</Label><Textarea id="shared-room-note" value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></div>}
-    {data.participants.length===0?<p className="text-sm text-muted-foreground">No hay participantes vigentes.</p>:data.participants.map(p=><article className="border-t border-border py-3 space-y-2" key={p.id}><h4 className="font-semibold">{p.name}</h4><p className="text-sm text-muted-foreground">{p.event} · {p.package} · {p.check_in.split('-').reverse().join('/')} – {p.check_out.split('-').reverse().join('/')}</p><p className="text-sm">Compañeros en la unidad: {data.participants.filter(x=>p.room_id&&x.room_id===p.room_id&&x.id!==p.id).map(x=>x.name).join(' · ')||'Sin compañeros asignados'}</p>{p.companions.length>0&&<p className="text-xs text-muted-foreground">Solicitudes aceptadas: {p.companions.join(' · ')}</p>}
-    {readOnly?<p className="text-sm">{data.rooms.find(h=>h.id===p.room_id)?.name||'Pendiente'}</p>:<Select value={p.room_id??'unassigned'} disabled={busy||note.trim().length<5} onValueChange={v=>void run('admin_assign_shared_trip_room',{p_reservation_id:p.id,p_room_id:v==='unassigned'?null:v,p_note:note})}><SelectTrigger className="w-full"><SelectValue placeholder="Asignar unidad interna"/></SelectTrigger><SelectContent><SelectItem value="unassigned">Sin asignación</SelectItem>{data.rooms.filter(h=>h.id===p.room_id||canAssignSharedRoom(h,p,data)).map(h=><SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>)}</SelectContent></Select>}</article>)}</>}
-  </section>;
+  const [data, setData] = useState<SharedRooming | null>(null);
+  const [cap, setCap] = useState<{ total: number | null; held: number }>({ total: null, held: 0 });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
+  const seq = useRef(0);
+  const lock = useRef(false);
+
+  const load = async () => {
+    const id = ++seq.current;
+    setError('');
+    try {
+      const result = await assistedRpc('admin_shared_trip_rooming', { p_event_id: eventId }) as SharedRooming;
+      if (id !== seq.current) return;
+      setData(result);
+      setCap(await loadCapacity(result.pool_id));
+    } catch {
+      if (id === seq.current) { setData(null); setError('Alojamiento compartido pendiente de habilitación. No se modificó ninguna habitación.'); }
+    }
+  };
+  useEffect(() => { setData(null); void load(); return () => { seq.current++; }; }, [eventId]);
+
+  const run = async (name: string, args: Record<string, unknown>) => {
+    if (lock.current) return false;
+    lock.current = true; setBusy(true); setError('');
+    try { await assistedRpc(name, args); await load(); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar'); return false; }
+    finally { lock.current = false; setBusy(false); }
+  };
+
+  /** Assign, move (roomId set) or remove (roomId null). The server rechecks permission, package group, overlaps and capacity. */
+  const place = (p: SharedParticipant, roomId: string | null) => {
+    if (!data) return;
+    const from = data.rooms.find(r => r.id === p.room_id);
+    const to = roomId ? data.rooms.find(r => r.id === roomId) : undefined;
+    if (roomId ? !to : !from) return;
+    void run('admin_assign_shared_trip_room', { p_reservation_id: p.id, p_room_id: roomId, p_note: sharedRoomAuditNote(from, to) });
+  };
+  const saveName = async () => {
+    if (!editing) return;
+    if (await run('admin_rename_shared_trip_room', { p_room_id: editing.id, p_name: editing.value })) setEditing(null);
+  };
+
+  const roomOption = (h: SharedRoom, d: SharedRooming) => `${sharedRoomLabel(h)} (${roomPeakOccupancy(h, d)}/${h.capacity})`;
+
+  const renderRoom = (h: SharedRoom, d: SharedRooming) => {
+    const occupants = d.participants.filter(p => p.room_id === h.id);
+    const peak = roomPeakOccupancy(h, d);
+    const candidates = readOnly ? [] : assignableParticipants(h, d);
+    const isEditing = editing?.id === h.id;
+    return (
+      <div key={h.id} data-testid={`room-${h.id}`} className={`rounded-lg border p-3 space-y-2 bg-background ${peak >= h.capacity ? 'border-emerald-500/40' : 'border-border'}`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            {isEditing ? (
+              <div className="flex items-center gap-1">
+                <Input aria-label="Nombre o número real de la unidad" value={editing.value} maxLength={60} disabled={busy} autoFocus className="h-8"
+                  placeholder="Ej.: Habitación 204"
+                  onChange={e => setEditing({ id: h.id, value: e.target.value })}
+                  onKeyDown={e => { if (e.key === 'Enter') void saveName(); if (e.key === 'Escape') setEditing(null); }} />
+                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Guardar nombre" disabled={busy} onClick={() => void saveName()}><Check className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Cancelar edición" disabled={busy} onClick={() => setEditing(null)}><X className="h-4 w-4" /></Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1">
+                <p className="font-semibold text-sm truncate">{sharedRoomLabel(h)}</p>
+                {!readOnly && <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label={`Editar nombre real de ${h.name}`} disabled={busy} onClick={() => setEditing({ id: h.id, value: h.real_name ?? '' })}><Pencil className="h-3 w-3" /></Button>}
+              </div>
+            )}
+            {h.real_name?.trim() && !isEditing && <p className="text-[10px] text-muted-foreground truncate">{h.name}</p>}
+          </div>
+          <Badge variant="outline" className={`text-[10px] shrink-0 ${peak >= h.capacity ? 'text-emerald-500 border-emerald-500/40' : ''}`}>{peak}/{h.capacity}</Badge>
+        </div>
+        <div className="flex flex-wrap gap-1" aria-label="Ocupación por noche">
+          {d.nights.map(n => {
+            const o = roomNightOccupancy(h.id, n, d.participants);
+            return <span key={n} title={`Noche del ${fullDate(n)}: ${o} de ${h.capacity}`} className={`rounded px-1 py-0.5 text-[10px] border ${o >= h.capacity ? 'border-emerald-500/40 text-emerald-500' : o > 0 ? 'border-primary/40 text-primary' : 'border-border text-muted-foreground'}`}>{shortDate(n)} · {o}/{h.capacity}</span>;
+          })}
+        </div>
+        {occupants.length === 0 ? <p className="text-xs text-muted-foreground">Sin ocupantes</p> : occupants.map(p => {
+          const others = readOnly ? [] : assignableRooms(p, d);
+          return (
+            <div key={p.id} className="rounded border border-border bg-card/50 p-2 space-y-1">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 text-xs">
+                  <p className="font-medium truncate">{p.name}</p>
+                  <p className="text-muted-foreground">{p.event} · {stayLabel(p)}</p>
+                  {p.companions.length > 0 && <p className="text-muted-foreground">Pidió compartir con: {p.companions.join(' · ')}</p>}
+                </div>
+                {!readOnly && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive shrink-0" aria-label={`Quitar a ${p.name}`} disabled={busy} onClick={() => place(p, null)}><X className="h-3 w-3 mr-1" />Quitar</Button>}
+              </div>
+              {!readOnly && others.length > 0 && (
+                <Select value="" disabled={busy} onValueChange={v => place(p, v)}>
+                  <SelectTrigger className="h-7 text-xs" aria-label={`Trasladar a ${p.name}`}><SelectValue placeholder="Trasladar a otra unidad…" /></SelectTrigger>
+                  <SelectContent>{others.map(r => <SelectItem key={r.id} value={r.id}>{roomOption(r, d)}</SelectItem>)}</SelectContent>
+                </Select>
+              )}
+            </div>
+          );
+        })}
+        {!readOnly && candidates.length > 0 && (
+          <Select value="" disabled={busy} onValueChange={v => { const p = d.participants.find(x => x.id === v); if (p) place(p, h.id); }}>
+            <SelectTrigger className="h-8 text-xs" aria-label={`Agregar participante a ${h.name}`}><SelectValue placeholder="Agregar participante…" /></SelectTrigger>
+            <SelectContent>{candidates.map(p => <SelectItem key={p.id} value={p.id}>{p.name} · {p.event} · {stayLabel(p)}{p.room_id ? ` (hoy en ${sharedRoomLabel(d.rooms.find(r => r.id === p.room_id)!)})` : ''}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+      </div>
+    );
+  };
+
+  const sum = data?.shared ? sharedCapacitySummary(data, cap.total, cap.held) : null;
+  const unassigned = data?.shared ? data.participants.filter(p => !p.room_id) : [];
+  const shown = unassigned.filter(p => matchesParticipantSearch(p, search));
+  const groupKeys = data?.shared ? [...new Set([...data.groups.map(g => g.group_key), ...data.rooms.map(r => r.group_key)])] : [];
+
+  return (
+    <section className="space-y-4" aria-label="Alojamiento físico compartido">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-xl">Full y Mini · alojamiento compartido</h3>
+        <Button variant="outline" size="icon" aria-label="Actualizar alojamiento" disabled={busy} onClick={() => void load()}><RefreshCw className="h-4 w-4" /></Button>
+      </div>
+      {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+      {!data && !error && <Loader2 className="h-5 w-5 animate-spin" />}
+      {data?.shared && sum && <>
+        <div className="space-y-2" aria-label="Plazas del inventario compartido">
+          <div className="grid grid-cols-3 md:grid-cols-5 gap-2">
+            <MetricCard label="Plazas Full + Mini" value={sum.total ?? '—'} icon={<Home className="w-4 h-4" />} />
+            <MetricCard label="Reservadas" value={sum.reserved} icon={<Users className="w-4 h-4" />} />
+            <MetricCard label="Disponibles para vender" value={sum.free ?? '—'} color="text-primary" />
+            <MetricCard label="Con unidad" value={data.participants.length - unassigned.length} color="text-emerald-500" />
+            <MetricCard label="Sin unidad" value={unassigned.length} color={unassigned.length > 0 ? 'text-destructive' : 'text-emerald-500'} />
+          </div>
+          {sum.total == null && <p role="alert" className="text-sm text-destructive">No se pudo leer el total de plazas; no se muestra disponibilidad.</p>}
+          <p className="text-xs text-muted-foreground">{sum.byEvent.map(e => `${e.event}: ${e.reserved}`).join(' · ') || 'Sin reservas vigentes'}{sum.held > 0 ? ` · ${sum.held} plazas retenidas por solicitudes en revisión` : ''}. Una unidad sin asignar no es una plaza libre: las plazas se descuentan al reservar, no al asignar habitación.</p>
+          <details className="rounded-lg border border-border">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Detalle por tipo y por noche</summary>
+            <div className="px-3 pb-3 space-y-3">
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="p-2">Tipo</th><th className="p-2">Unidades</th><th className="p-2">Plazas</th><th className="p-2">Reservadas</th><th className="p-2">Libres</th><th className="p-2">Unidades con asignación</th></tr></thead><tbody>{sum.groups.map(g => <tr className="border-t border-border" key={g.group_key}><td className="p-2">{sharedGroupLabel(g.group_key)}</td><td className="p-2">{g.units}</td><td className="p-2">{g.places}</td><td className="p-2">{g.reserved}</td><td className="p-2">{g.free}</td><td className="p-2">{g.unitsAssigned} de {g.unitsAssigned + g.unitsUnassigned}</td></tr>)}</tbody></table></div>
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Noche</th><th className="p-2 text-left">Plazas reservadas</th><th className="p-2 text-left">Plazas libres</th><th className="p-2 text-left">Sin habitación asignada</th></tr></thead><tbody>{sum.perNight.map(n => <tr className="border-t border-border" key={n.night}><td className="p-2">{fullDate(n.night)}</td><td className="p-2">{n.reserved}</td><td className="p-2">{n.free ?? '—'}</td><td className="p-2">{n.unassigned}</td></tr>)}</tbody></table></div>
+            </div>
+          </details>
+        </div>
+
+        {!readOnly && <p className="text-xs text-muted-foreground">Cada asignación, traslado o retiro se guarda al instante y queda en el historial como operación administrativa a tu nombre. No deja constancia de verificación de compañeros ni de consentimiento, y no cambia reservas, paquetes ni plazas de venta.</p>}
+
+        {data.participants.length === 0 ? <p className="text-sm text-muted-foreground">No hay participantes vigentes.</p> : unassigned.length > 0 && (
+          <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 space-y-2" aria-label="Participantes sin unidad">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-destructive font-semibold text-sm"><AlertCircle className="w-4 h-4" />Participantes sin unidad ({unassigned.length})</div>
+              <div className="relative w-full sm:w-64"><Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar participante" placeholder="Buscar por nombre, camp o paquete" value={search} onChange={e => setSearch(e.target.value)} className="h-8 pl-8 text-xs" /></div>
+            </div>
+            <div className="max-h-72 overflow-y-auto space-y-1.5">
+              {shown.length === 0 ? <p className="text-xs text-muted-foreground">Ningún participante coincide con la búsqueda.</p> : shown.map(p => {
+                const rooms = readOnly ? [] : assignableRooms(p, data);
+                return (
+                  <div key={p.id} className="rounded border border-destructive/30 bg-background p-2 flex flex-wrap items-center gap-2 justify-between">
+                    <div className="text-xs min-w-0">
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-muted-foreground"> · {p.event} · {p.package} · {stayLabel(p)}</span>
+                      {p.companions.length > 0 && <span className="block text-muted-foreground">Pidió compartir con: {p.companions.join(' · ')}</span>}
+                    </div>
+                    {!readOnly && (
+                      <Select value="" disabled={busy} onValueChange={v => place(p, v)}>
+                        <SelectTrigger className="h-7 text-xs w-full sm:w-64" aria-label={`Asignar unidad a ${p.name}`}><SelectValue placeholder="Asignar unidad…" /></SelectTrigger>
+                        <SelectContent>{rooms.length === 0 ? <SelectItem value="_none" disabled>No hay unidades disponibles</SelectItem> : rooms.map(r => <SelectItem key={r.id} value={r.id}>{roomOption(r, data)}</SelectItem>)}</SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {data.rooms.length === 0 ? (
+          <div className="space-y-3">
+            <p className="text-sm">No hay unidades físicas preparadas. El inventario comercial permanece intacto.</p>
+            {!readOnly && <Button variant="outline" disabled={busy} onClick={() => { if (window.confirm('¿Preparar una sola distribución interna del inventario confirmado, sin asignar personas?')) void run('admin_prepare_shared_trip_rooms', { p_event_id: eventId }); }}>Preparar códigos internos del inventario confirmado</Button>}
+          </div>
+        ) : groupKeys.map(key => {
+          const rooms = data.rooms.filter(r => r.group_key === key);
+          const g = sum.groups.find(x => x.group_key === key);
+          if (rooms.length === 0) return null;
+          return (
+            <div key={key} className="rounded-xl border border-border bg-card/50 p-4 space-y-3" aria-label={`Unidades ${sharedGroupLabel(key)}`}>
+              <div>
+                <h4 className="font-heading font-bold text-sm uppercase tracking-wide flex items-center gap-2">{sharedGroupLabel(key)}<Badge variant="outline" className="text-[10px] text-primary border-primary/40">Full + Mini</Badge></h4>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{rooms.length} unidad(es){g ? ` · ${g.places} plaza(s) · ${g.reserved} reservada(s) · ${g.free} libre(s) · ${g.unitsAssigned} unidad(es) con ocupantes` : ''}</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">{rooms.map(h => renderRoom(h, data))}</div>
+            </div>
+          );
+        })}
+        <p className="text-[11px] text-muted-foreground">Los códigos internos son provisionales y no corresponden a números del hotel; cuando se conozca el nombre o número real, cargalo con el lápiz de cada unidad. No se agregan unidades ni plazas al inventario confirmado.</p>
+      </>}
+    </section>
+  );
 }
