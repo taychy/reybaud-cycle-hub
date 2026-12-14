@@ -29,6 +29,7 @@ import TripConsumerRequestsPanel from "@/components/admin/TripConsumerRequestsPa
 import SanLuis2027ContractDraftPanel from "@/components/admin/SanLuis2027ContractDraftPanel";
 import SanLuisEnrollmentRequestsPanel from "@/components/admin/SanLuisEnrollmentRequestsPanel";
 import TripAssistedSalesPanel from "@/components/admin/TripAssistedSalesPanel";
+import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
 import TripCampExtrasAdminPanel from "@/components/admin/TripCampExtrasAdminPanel";
 
 interface EventRow {
@@ -68,6 +69,7 @@ export default function AdminEventWaitlist() {
   const { id } = useParams<{ id: string }>();
   const isMaratona = id === "78a739f4-9b06-47af-bc6d-d8a1705e2477";
   const isSanLuis = isSanLuisEvent(id);
+  const sanLuisNative = useTripNativeFlow(isSanLuis ? id : null);
   const { toast } = useToast();
 
   const [event, setEvent] = useState<EventRow | null>(null);
@@ -267,11 +269,11 @@ export default function AdminEventWaitlist() {
         </div>
       </div>
 
-      <Tabs defaultValue={isSanLuis ? "ventas" : "anotados"} className="space-y-4">
+      <Tabs key={isSanLuis && sanLuisNative === false ? "asistida" : "estandar"} defaultValue={isSanLuis && sanLuisNative === false ? "ventas" : "anotados"} className="space-y-4">
         <TabsList className={isMaratona || isSanLuis ? 'flex h-auto w-full flex-wrap justify-start gap-1' : undefined}>
           <TabsTrigger value="anotados">{isMaratona ? 'Solicitudes de reserva' : 'Anotados'} ({entries.length})</TabsTrigger>
           {isMaratona&&<TabsTrigger value="apertura">Apertura segura</TabsTrigger>}
-          {isSanLuis&&<TabsTrigger value="ventas">Reservas · acreditar seña</TabsTrigger>}
+          {isSanLuis&&<TabsTrigger value="ventas">{sanLuisNative === false ? 'Reservas · acreditar seña' : 'Enlaces e historial'}</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="extras">Extras del camp</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="solicitudes">Solicitudes de inscripción</TabsTrigger>}
           {isSanLuis&&<TabsTrigger value="contrato">Condiciones de inscripción y reserva</TabsTrigger>}

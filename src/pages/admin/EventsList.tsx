@@ -70,7 +70,7 @@ import EventForm, {
 } from "@/components/admin/EventForm";
 import AdminEventReservations from "@/components/admin/AdminEventReservations";
 import { isContactEvent } from "@/lib/contactEvent";
-import TripAssistedSalesPanel from "@/components/admin/TripAssistedSalesPanel";
+import { TripAssistedGestionSlot } from "@/components/admin/TripAssistedSalesPanel";
 import EventAnnouncementsManager from "@/components/admin/EventAnnouncementsManager";
 import EventSurveyManager from "@/components/admin/EventSurveyManager";
 import EventRsvpDashboard from "@/components/admin/EventRsvpDashboard";
@@ -747,7 +747,7 @@ const EventsList = () => {
               <TabsContent value="gestion" className="pt-4">
                 <div className="space-y-6">
                   {reservationsEvent.metadata?.assisted_sale?.enabled === true && (
-                    <TripAssistedSalesPanel key={reservationsEvent.id} eventId={reservationsEvent.id} />
+                    <TripAssistedGestionSlot key={reservationsEvent.id} slot="primary" eventId={reservationsEvent.id} />
                   )}
                   <DatePollReport eventId={reservationsEvent.id} />
                   {reservationsEvent.metadata?.rsvp_enabled === true ? (
@@ -767,6 +767,9 @@ const EventsList = () => {
                     eventStatus={reservationsEvent.status}
                     eventPaymentMode={(reservationsEvent as any).payment_mode || "cuotas"}
                   />
+                  )}
+                  {reservationsEvent.metadata?.assisted_sale?.enabled === true && (
+                    <TripAssistedGestionSlot key={`h-${reservationsEvent.id}`} slot="secondary" eventId={reservationsEvent.id} />
                   )}
                   {!isContactEvent(reservationsEvent.metadata) && <>
                   <div className="border-t border-border pt-6">
