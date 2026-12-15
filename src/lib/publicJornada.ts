@@ -14,7 +14,7 @@ export const arrivalOption = (mode: unknown) => ARRIVAL_OPTIONS.find(o => o.valu
 export const arrivalMissing = (requiresArrival: boolean | undefined, response: string, mode: unknown) =>
   !!requiresArrival && response === "voy" && !arrivalOption(mode);
 /** Seats are shared: counts by mode only describe confirmed people, never separate quotas. */
-export function arrivalCounts(attendees: { response: string; arrival_mode?: string | null }[]) {
+export function arrivalCounts(attendees: { response?: string; arrival_mode?: string | null }[]) {
   const going = attendees.filter(a => a.response === "voy");
   return { bici: going.filter(a => a.arrival_mode === "bici").length, auto: going.filter(a => a.arrival_mode === "auto").length, total: going.length };
 }
