@@ -63,14 +63,15 @@ test("19/12: confirmar exige elegir cómo llegás y no guarda sin esa elección"
   expect(screen.queryByText(/SALE/)).toBeNull();
 });
 test.each([["Voy pedaleando desde Parque Sarmiento", "bici", /Regreso en bici de 12:00 a 13:00/], ["Voy en auto directo a Scott San Isidro", "auto", /sin rodada/]])("19/12: %s guarda la modalidad y los datos opcionales en su registro propio", async (label, mode, detail) => {
-  rpc.mockImplementationOnce(() => ok(tech)).mockImplementationOnce(() => ok({ ...tech, confirmed: 1, own: { ...own, arrival_mode: mode, device: "Garmin Edge 540" } }));
+  rpc.mockImplementationOnce(() => ok(tech)).mockImplementationOnce(() => ok({ ...tech, confirmed: 1, own: { ...own, arrival_mode: mode, device: "Garmin · Edge 540" } }));
   mountTech(); const confirm = await screen.findByRole("button", { name: "Confirmar mi lugar" }); fill();
   fireEvent.click(screen.getByRole("radio", { name: new RegExp(label) }));
-  fireEvent.change(screen.getByLabelText(/Dispositivo/), { target: { value: "Garmin Edge 540" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Garmin" }));
+  fireEvent.change(screen.getByLabelText("Modelo (opcional)"), { target: { value: "Edge 540" } });
   fireEvent.click(confirm);
   await screen.findByRole("button", { name: "Modificar mi respuesta" });
   expect(rpc.mock.calls[1][0]).toBe("submit_public_jornada_details");
-  expect(rpc.mock.calls[1][1]).toMatchObject({ p_slug: "scott-19-diciembre", p_response: "voy", p_arrival_mode: mode, p_device: "Garmin Edge 540", p_sensors: null });
+  expect(rpc.mock.calls[1][1]).toMatchObject({ p_slug: "scott-19-diciembre", p_response: "voy", p_arrival_mode: mode, p_device: "Garmin · Edge 540", p_sensors: null });
   expect(screen.getByText(detail)).toBeTruthy();
   expect(localStorage.getItem("jornada-access:scott-19-diciembre")).toMatch(/^[a-f0-9]{64}$/);
   expect(localStorage.getItem("jornada-access:scott-28-noviembre")).toBeNull();
@@ -82,4 +83,22 @@ test("19/12: No voy no exige modalidad", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Confirmar que no voy" }));
   await screen.findByRole("button", { name: "Modificar mi respuesta" });
   expect(rpc.mock.calls[1][1]).toMatchObject({ p_response: "no_voy", p_arrival_mode: null });
+});
+test("diciembre: exige forma de llegar y guarda marca, modelo y sensores", async () => {
+  const dec = { ...status, date: "2026-12-19", requires_arrival: true };
+  rpc.mockImplementationOnce(() => ok(dec)).mockImplementationOnce(() => ok({ ...dec, confirmed: 1, own: { ...own, arrival_mode: "auto" } }));
+  render(<MemoryRouter><PublicJornada fixedSlug="scott-19-diciembre" /></MemoryRouter>);
+  const confirm = await screen.findByRole("button", { name: "Confirmar mi lugar" });
+  fill(); fireEvent.click(confirm);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Elegí cómo llegás");
+  expect(rpc.mock.calls.every(call => call[0] === "get_public_jornada")).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: /Voy en auto/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Garmin" }));
+  fireEvent.change(screen.getByLabelText("Modelo (opcional)"), { target: { value: "Edge 540" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Potencia" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Cadencia" }));
+  fireEvent.click(confirm);
+  await screen.findByRole("button", { name: "Modificar mi respuesta" });
+  const call = rpc.mock.calls.find(c => c[0] === "submit_public_jornada_details");
+  expect(call?.[1]).toMatchObject({ p_slug: "scott-19-diciembre", p_arrival_mode: "auto", p_device: "Garmin · Edge 540", p_sensors: "Cadencia, Potencia", p_setup_goal: null });
 });

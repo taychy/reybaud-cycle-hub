@@ -18,6 +18,42 @@ export function arrivalCounts(attendees: { response?: string; arrival_mode?: str
   const going = attendees.filter(a => a.response === "voy");
   return { bici: going.filter(a => a.arrival_mode === "bici").length, auto: going.filter(a => a.arrival_mode === "auto").length, total: going.length };
 }
+export const NO_DEVICE = "No tengo";
+export const DEVICE_BRANDS = ["Garmin", "Wahoo", "Bryton", "iGPSPORT", "Magene", "Otro", NO_DEVICE] as const;
+const DEVICE_SEP = " · ";
+/** Device is stored as one text: "Marca", "Marca · modelo" or "No tengo" (which never carries a model). */
+export function composeDevice(brand: string, model = "") {
+  if (!(DEVICE_BRANDS as readonly string[]).includes(brand)) return "";
+  return brand === NO_DEVICE || !model.trim() ? brand : `${brand}${DEVICE_SEP}${model}`;
+}
+export function parseDevice(device: string | null | undefined) {
+  const text = device ?? "";
+  const [brand, ...rest] = text.split(DEVICE_SEP);
+  if ((DEVICE_BRANDS as readonly string[]).includes(brand)) return { brand, model: rest.join(DEVICE_SEP) };
+  return { brand: text.trim() ? "Otro" : "", model: text };
+}
+export const NO_SENSOR = "Ninguno";
+export const SENSOR_OPTIONS = ["Frecuencia cardíaca", "Cadencia", "Velocidad", "Potencia", NO_SENSOR] as const;
+export const parseSensors = (sensors: string | null | undefined) =>
+  SENSOR_OPTIONS.filter(o => (sensors ?? "").split(",").map(x => x.trim()).includes(o)) as string[];
+/** Multi-selection where "Ninguno" excludes the rest and vice versa. */
+export function toggleSensor(sensors: string | null | undefined, sensor: string) {
+  const current = parseSensors(sensors);
+  const next = current.includes(sensor) ? current.filter(x => x !== sensor)
+    : sensor === NO_SENSOR ? [NO_SENSOR] : [...current.filter(x => x !== NO_SENSOR), sensor];
+  return SENSOR_OPTIONS.filter(o => next.includes(o)).join(", ");
+}
+export type JornadaReportRow = { first_name?: string; last_name?: string; phone?: string; response?: string; alumno_id?: string | null; arrival_mode?: string | null; device?: string | null; sensors?: string | null; setup_goal?: string | null };
+/** "todas" keeps every answer; a mode keeps only confirmed people arriving that way. */
+export const filterByArrival = <T extends { response?: string; arrival_mode?: string | null }>(rows: T[], mode: string) =>
+  mode === "bici" || mode === "auto" ? rows.filter(r => r.response === "voy" && r.arrival_mode === mode) : rows;
+export function jornadaCsv(rows: JornadaReportRow[]) {
+  // Leading apostrophe stops spreadsheets from running a typed text as a formula.
+  const cell = (v: unknown) => { const t = String(v ?? ""); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
+  const lines = rows.map(a => [a.first_name, a.last_name, a.phone, a.response === "voy" ? "Confirmado" : "No voy / cancelado", a.alumno_id ? "Alumno" : "Público",
+    arrivalOption(a.arrival_mode)?.short ?? "", a.device, a.sensors, a.setup_goal].map(cell).join(";"));
+  return "\uFEFF" + ['"Nombre";"Apellido";"WhatsApp";"Estado";"Origen";"Cómo llega";"Dispositivo";"Sensores";"Quiere configurar"', ...lines].join("\r\n");
+}
 export function normalizeJornadaPhone(raw: string): string {
   if (raw.length > 40 || !/^\+?[0-9 ().-]+$/.test(raw)) return "";
   let phone = raw.replace(/\D/g, "").replace(/^00/, "");

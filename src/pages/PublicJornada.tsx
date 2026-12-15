@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Bike, CalendarDays, CheckCircle2, Clock3, MapPin, Smartphone, Wrench } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
-import { ARRIVAL_OPTIONS, arrivalMissing, arrivalOption, SCOTT_DEC_JORNADA_SLUG, createJornadaToken, jornadaError, jornadaFormSchema, SCOTT_JORNADA_SLUG, type JornadaOwn, type JornadaStatus } from "@/lib/publicJornada";
+import { ARRIVAL_OPTIONS, arrivalMissing, arrivalOption, composeDevice, DEVICE_BRANDS, NO_DEVICE, parseDevice, parseSensors, SENSOR_OPTIONS, toggleSensor, SCOTT_DEC_JORNADA_SLUG, createJornadaToken, jornadaError, jornadaFormSchema, SCOTT_JORNADA_SLUG, type JornadaOwn, type JornadaStatus } from "@/lib/publicJornada";
 
 const emptyForm: JornadaOwn = { first_name: "", last_name: "", phone: "", response: "voy" };
 
@@ -96,6 +96,8 @@ export default function PublicJornada({ fixedSlug }: { fixedSlug?: string } = {}
   };
   const submit = (event: FormEvent) => { event.preventDefault(); void save(form.response); };
   const ownArrival = arrivalOption(status?.own?.arrival_mode);
+  const device = parseDevice(form.device);
+  const sensors = parseSensors(form.sensors);
   const saved = !!status?.own && !editing;
   const full = !!status && status.confirmed >= status.capacity;
   const closed = !!status && !status.is_open;
@@ -171,8 +173,23 @@ export default function PublicJornada({ fixedSlug }: { fixedSlug?: string } = {}
               </button>)}
             </div>
           </fieldset>
-          <div><Label htmlFor="jornada-device">Dispositivo: marca y modelo (opcional)</Label><Input id="jornada-device" maxLength={120} placeholder="Ej.: Garmin Edge 540" value={form.device ?? ""} onChange={e => setForm({ ...form, device: e.target.value })} /></div>
-          <div><Label htmlFor="jornada-sensors">Sensores (opcional)</Label><Input id="jornada-sensors" maxLength={200} placeholder="Ej.: banda cardíaca, cadencia, potenciómetro" value={form.sensors ?? ""} onChange={e => setForm({ ...form, sensors: e.target.value })} /></div>
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">Tu ciclocomputador <span className="font-normal text-muted-foreground">(opcional)</span></legend>
+            <div role="radiogroup" aria-label="Marca del dispositivo" className="flex flex-wrap gap-2">
+              {DEVICE_BRANDS.map(brand => <Button key={brand} type="button" size="sm" role="radio" aria-checked={device.brand === brand} disabled={busy}
+                variant={device.brand === brand ? "default" : "outline"}
+                onClick={() => setForm({ ...form, device: device.brand === brand ? "" : composeDevice(brand, device.model) })}>{brand}</Button>)}
+            </div>
+            {device.brand && device.brand !== NO_DEVICE && <div><Label htmlFor="jornada-model">Modelo (opcional)</Label><Input id="jornada-model" maxLength={100} placeholder="Ej.: Edge 540" value={device.model} onChange={e => setForm({ ...form, device: composeDevice(device.brand, e.target.value) })} /></div>}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">Sensores que tenés <span className="font-normal text-muted-foreground">(opcional, podés elegir varios)</span></legend>
+            <div className="flex flex-wrap gap-2">
+              {SENSOR_OPTIONS.map(sensor => <Button key={sensor} type="button" size="sm" role="checkbox" aria-checked={sensors.includes(sensor)} disabled={busy}
+                variant={sensors.includes(sensor) ? "default" : "outline"}
+                onClick={() => setForm({ ...form, sensors: toggleSensor(form.sensors, sensor) })}>{sensor}</Button>)}
+            </div>
+          </fieldset>
           <div><Label htmlFor="jornada-goal">¿Qué querés configurar? (opcional)</Label><Textarea id="jornada-goal" maxLength={500} rows={3} value={form.setup_goal ?? ""} onChange={e => setForm({ ...form, setup_goal: e.target.value })} /></div>
         </>}
         <Button type="submit" className="w-full h-14 text-lg" disabled={busy || (form.response === "voy" && (full || closed) && status.own?.response !== "voy")}>{busy ? "Guardando…" : form.response === "voy" ? "Confirmar mi lugar" : "Confirmar que no voy"}</Button>
