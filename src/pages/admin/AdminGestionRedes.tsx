@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Instagram, Facebook, CheckCircle2, XCircle, ExternalLink, Image as ImageIcon } from "lucide-react";
+import { Instagram, Facebook, CheckCircle2, XCircle, ExternalLink, Download, Image as ImageIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface Tarea {
@@ -43,6 +43,26 @@ export default function AdminGestionRedes() {
   };
 
   useEffect(() => { load(); }, [tab]);
+
+  const descargarFoto = async (t: Tarea) => {
+    if (!t.foto_url) return;
+    try {
+      const response = await fetch(t.foto_url);
+      if (!response.ok) throw new Error("No se pudo descargar la foto");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      a.href = url;
+      a.download = `Reybaud-${t.fecha_clase || "foto"}-${t.id}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast({ title: "No se pudo descargar la foto", description: "Intentá abrirla tocando la imagen.", variant: "destructive" });
+    }
+  };
 
   const marcarPublicada = async (t: Tarea, red: string) => {
     const link = links[t.id] || null;
@@ -128,6 +148,11 @@ export default function AdminGestionRedes() {
                     )}
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {t.foto_url && (
+                      <Button size="sm" variant="outline" className="w-full" onClick={() => descargarFoto(t)}>
+                        <Download className="w-4 h-4 mr-2" /> Descargar foto
+                      </Button>
+                    )}
                     {t.notas && <p className="text-xs text-muted-foreground italic">"{t.notas}"</p>}
 
                     {tab === "pendiente" && (
