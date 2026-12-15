@@ -1170,6 +1170,13 @@
       "when": 1797272619169,
       "tag": "0166_factura_refacturacion_dos_items",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1797349288077,
+      "tag": "0167_public_jornada_arrival_mode",
+      "breakpoints": true
     }
   ]
 }

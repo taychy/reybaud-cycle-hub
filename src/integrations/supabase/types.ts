@@ -12536,38 +12536,50 @@ export type Database = {
       public_jornada_attendees: {
         Row: {
           alumno_id: string | null
+          arrival_mode: string | null
           created_at: string
+          device: string | null
           first_name: string
           id: string
           jornada_id: string
           last_name: string
           phone: string
           response: string
+          sensors: string | null
+          setup_goal: string | null
           token_hash: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           alumno_id?: string | null
+          arrival_mode?: string | null
           created_at?: string
+          device?: string | null
           first_name: string
           id?: string
           jornada_id: string
           last_name: string
           phone: string
           response: string
+          sensors?: string | null
+          setup_goal?: string | null
           token_hash: string
           updated_at?: string
         }
         Update: {
           alumno_id?: string | null
+          arrival_mode?: string | null
           created_at?: string
+          device?: string | null
           first_name?: string
           id?: string
           jornada_id?: string
           last_name?: string
           phone?: string
           response?: string
+          sensors?: string | null
+          setup_goal?: string | null
           token_hash?: string
           updated_at?: string
         }
@@ -12609,6 +12621,7 @@ export type Database = {
           created_at: string
           id: string
           is_open: boolean
+          requires_arrival: boolean
           slug: string
           title: string
         }
@@ -12619,6 +12632,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_open?: boolean
+          requires_arrival?: boolean
           slug: string
           title: string
         }
@@ -12628,6 +12642,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_open?: boolean
+          requires_arrival?: boolean
           slug?: string
           title?: string
         }
@@ -25893,6 +25908,21 @@ export type Database = {
           p_last_name: string
           p_phone: string
           p_response: string
+          p_slug: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      submit_public_jornada_details: {
+        Args: {
+          p_arrival_mode: string
+          p_device?: string
+          p_first_name: string
+          p_last_name: string
+          p_phone: string
+          p_response: string
+          p_sensors?: string
+          p_setup_goal?: string
           p_slug: string
           p_token: string
         }
