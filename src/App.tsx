@@ -191,6 +191,7 @@ const App = () => (
           <Route path="/confirmar-asistencia/:token" element={<EventRsvp />} />
           <Route path="/preferencia-fechas/:token" element={<DatePollVote />} />
           <Route path="/scott-28-noviembre" element={<PublicJornada />} />
+          <Route path="/scott-19-diciembre" element={<PublicJornada fixedSlug="scott-19-diciembre" />} />
           <Route path="/jornada/:slug" element={<PublicJornada />} />
           <Route path="/eventos/:eventId/confirmar" element={<PublicEventRsvpEntry />} />
           <Route path="/eventos/:eventId/fotos" element={<EventPhotosUpload />} />

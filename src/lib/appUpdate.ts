@@ -13,7 +13,7 @@ export const isRsvpLinkPath = (pathname: string) =>
   /^\/confirmar-asistencia\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(pathname);
 export const isRsvpEventEntryPath = (pathname: string) =>
   /^\/eventos\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/confirmar\/?$/i.test(pathname);
-export const isPublicJornadaPath = (pathname: string) => /^\/scott-28-noviembre\/?$/.test(pathname);
+export const isPublicJornadaPath = (pathname: string) => /^\/scott-(?:28-noviembre|19-diciembre)\/?$/.test(pathname);
 
 // Landings públicas de eventos: siempre se abren con la versión vigente.
 // No incluye pagos, admin, lista de espera ni subrutas de reserva.

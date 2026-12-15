@@ -14,3 +14,13 @@ describe("public attendance validation", () => {
     expect(jornadaFormSchema.safeParse({ ...valid, phone: "abc5491160026623" }).success).toBe(false);
   });
 });
+import { arrivalCounts as _counts, arrivalMissing as _missing } from "./publicJornada";
+import { it as _it, expect as _expect } from "vitest";
+_it("la modalidad es obligatoria solo para confirmar y los conteos comparten cupo", () => {
+  _expect(_missing(true, "voy", null)).toBe(true);
+  _expect(_missing(true, "voy", "otra")).toBe(true);
+  _expect(_missing(true, "voy", "auto")).toBe(false);
+  _expect(_missing(true, "no_voy", null)).toBe(false);
+  _expect(_missing(false, "voy", null)).toBe(false);
+  _expect(_counts([{ response: "voy", arrival_mode: "bici" }, { response: "voy", arrival_mode: "auto" }, { response: "no_voy", arrival_mode: "auto" }, { response: "voy", arrival_mode: "bici" }])).toEqual({ bici: 2, auto: 1, total: 3 });
+});
