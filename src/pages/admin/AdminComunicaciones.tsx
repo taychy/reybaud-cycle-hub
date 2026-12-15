@@ -1,9 +1,10 @@
 import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Megaphone, Mail, CalendarDays, History, Trophy } from "lucide-react";
+import { MessageCircle, Megaphone, Mail, CalendarDays, History, Trophy, Image as ImageIcon } from "lucide-react";
 import WhatsAppConciliador from "./WhatsAppConciliador";
 import AdminBroadcasts from "./AdminBroadcasts";
+import AdminGestionRedes from "./AdminGestionRedes";
 import MailingTemplatePreview from "@/components/admin/MailingTemplatePreview";
 import AdminEmailTemplates from "./AdminEmailTemplates";
 import ComunicacionesCalendario from "@/components/admin/ComunicacionesCalendario";
@@ -11,7 +12,7 @@ import ComunicacionesHistorial from "@/components/admin/ComunicacionesHistorial"
 import MundialNewsAdmin from "@/components/admin/MundialNewsAdmin";
 import { useAdminRole } from "@/hooks/useAdminRole";
 
-const VALID = ["calendario", "historial", "plantillas", "plantillas-mailing", "email-masivo", "whatsapp", "mundial"] as const;
+const VALID = ["calendario", "historial", "plantillas", "plantillas-mailing", "email-masivo", "whatsapp", "mundial", "redes"] as const;
 type Tab = (typeof VALID)[number];
 
 /**
@@ -38,7 +39,7 @@ const AdminComunicaciones = () => {
         <div>
           <h1 className="text-2xl font-heading font-bold uppercase tracking-wider">Comunicaciones</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Qué emails envió la app, cómo salieron y el historial completo de envíos.
+            Gestioná emails, WhatsApp, historial de envíos y fotos para redes sociales.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -67,6 +68,7 @@ const AdminComunicaciones = () => {
           <TabsTrigger value="historial" className="gap-1.5"><History className="w-4 h-4" />Historial</TabsTrigger>
           <TabsTrigger value="plantillas" className="gap-1.5"><Mail className="w-4 h-4" />Plantillas automáticas</TabsTrigger>
           <TabsTrigger value="plantillas-mailing" className="gap-1.5"><Mail className="w-4 h-4" />Plantillas de mailing</TabsTrigger>
+          {isAdmin && <TabsTrigger value="redes" className="gap-1.5"><ImageIcon className="w-4 h-4" />Gestión de Redes</TabsTrigger>}
           {isAdmin && <TabsTrigger value="mundial" className="gap-1.5"><Trophy className="w-4 h-4" />Mundial UCI</TabsTrigger>}
         </TabsList>
 
@@ -84,6 +86,9 @@ const AdminComunicaciones = () => {
         </TabsContent>
         <TabsContent value="email-masivo" className="mt-0">
           <AdminBroadcasts embedded />
+        </TabsContent>
+        <TabsContent value="redes" className="mt-0">
+          {isAdmin ? <AdminGestionRedes /> : <p className="text-sm text-muted-foreground">Solo administradores.</p>}
         </TabsContent>
         <TabsContent value="mundial" className="mt-0">
           {isAdmin ? <MundialNewsAdmin /> : <p className="text-sm text-muted-foreground">Solo administradores.</p>}
