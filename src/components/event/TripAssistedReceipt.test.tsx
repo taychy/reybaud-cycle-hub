@@ -36,4 +36,13 @@ describe('Comprobante de reserva · medios de pago sin validación previa', () =
     render(<TripAssistedReceipt receipt={assistedReceiptSchema.parse(legacy)} allowPay payAuth={{ booking_id: 'b', secret: 's' }} />);
     expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).toBeNull();
   });
+  it('con las cuotas pagadas muestra el saldo de extras aparte y cómo pagarlo', () => {
+    const r = base(); Object.assign(r.reservations[0], { total: 1020000, paid: 830000, balance: 190000, due_now: 0, next_installment: null, status: 'confirmada', extras_total: 190000, extras_balance: 190000, extras: [{ name: 'Traslado de Bicicleta', quantity: 1, subtotal: 190000 }] });
+    render(<TripAssistedReceipt receipt={r} allowPay payAuth={{ booking_id: 'b', secret: 's' }} />);
+    expect(screen.getByLabelText('Extras de Persona Fixture')).toHaveTextContent('Traslado de Bicicleta');
+    expect(screen.getByLabelText('Extras de Persona Fixture')).toHaveTextContent('Saldo de extras');
+    expect(screen.getByText('alias.fixture')).toBeInTheDocument();
+    expect(screen.getByText(/Extras pendientes/)).toBeInTheDocument();
+    expect(assistedReceiptSchema.parse({ ...r, reservations: [{ ...r.reservations[0], due_now: null }] }).reservations[0].due_now).toBe(0);
+  });
 });

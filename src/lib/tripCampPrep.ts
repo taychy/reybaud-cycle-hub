@@ -143,3 +143,24 @@ export async function getCampEventDates(eventId: string) {
   if (error) throw new Error(error.message);
   return { start: (data?.date as string | null) ?? null, end: (data?.end_date as string | null) ?? null };
 }
+
+// ---- Ficha de la reserva: alta o confirmación + cargo en una única acción auditada (nunca registra un pago) ----
+export const tripExtrasSummarySchema = z.object({
+  base: z.number().nullable().optional(), extras_total: z.number().default(0), extras_balance: z.number().default(0),
+  installments_balance: z.number().default(0), financial_enabled: z.boolean().default(false),
+});
+export type TripExtrasSummary = z.infer<typeof tripExtrasSummarySchema>;
+export const getTripExtrasSummary = async (reservationId: string) =>
+  tripExtrasSummarySchema.parse(await assistedRpc('admin_get_trip_extras_summary', { p_reservation_id: reservationId }));
+/** Meals need the service date; a night or a service with a fixed date does not. */
+export const adminExtraNeedsDate = (x: Pick<CampExtra, 'per_date' | 'meal_slot' | 'fixed_date'>) => x.per_date || (x.meal_slot !== null && x.fixed_date === null);
+export const adminExtraMaxQty = (x: Pick<CampExtra, 'per_date' | 'meal_slot' | 'max'>) => (x.per_date || x.meal_slot !== null ? 1 : Math.max(1, x.max));
+/** Extras administration may add from the reservation sheet: on sale for this package, priced, not included. */
+export const adminAddableExtras = (extras: CampExtra[], requests: Pick<CampRequest, 'addon_id' | 'status'>[] = []) =>
+  extras.filter(x => x.state === 'disponible' && !!x.precio && x.precio > 0 && (x.per_date || !requests.some(r => isActiveRequest(r) && r.addon_id === x.id)));
+/** The shown price and the operator's explicit consent statement travel to the server, which rechecks everything. */
+export const addCampExtraAdmin = (reservationId: string, extra: Pick<CampExtra, 'id' | 'precio'>, cantidad: number, serviceDate: string | null, consent: boolean, note: string | null) =>
+  assistedRpc('admin_add_trip_camp_extra', { p_reservation_id: reservationId, p_addon_id: extra.id, p_cantidad: cantidad, p_expected_price: extra.precio, p_service_date: serviceDate, p_consent: consent, p_note: note });
+export const confirmChargeCampExtra = (requestId: string, serviceDate: string | null) =>
+  assistedRpc('admin_confirm_charge_trip_camp_extra', { p_request_id: requestId, p_service_date: serviceDate, p_note: null });
+export const removeCampExtraAdmin = (requestId: string, note: string) => assistedRpc('admin_remove_trip_camp_extra', { p_request_id: requestId, p_note: note });

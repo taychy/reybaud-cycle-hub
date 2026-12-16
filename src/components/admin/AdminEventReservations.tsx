@@ -2472,9 +2472,13 @@ const NativeAdminEventReservations = ({
                 <ReservationAddonsPanel
                   reservationId={selectedRes.id}
                   eventId={eventId}
-                  onChanged={() => {
+                  onChanged={async () => {
                     loadReservations();
                     loadPayments(selectedRes.id);
+                    // The open sheet keeps its own copy: refresh its totals so the extra shows in total and balance at once.
+                    const id = selectedRes.id;
+                    const { data } = await supabase.from("event_reservations").select("amount_total,amount_paid,balance_due,payment_status").eq("id", id).maybeSingle();
+                    if (data) setSelectedRes((prev) => (prev && prev.id === id ? { ...prev, ...(data as any) } : prev));
                   }}
                 />
               )}

@@ -12,6 +12,8 @@ import { formatPrice } from "@/lib/currency";
 import { isNocheExtra, unidadesPorTiming, nocheTimingShortLabel, NOCHE_TIMING_OPTIONS, type NocheTiming } from "@/lib/nocheExtra";
 import ExtraNightEditDialog from "@/components/admin/ExtraNightEditDialog";
 import TripCampPrepAdminSummary from "@/components/admin/TripCampPrepAdminSummary";
+import { useQuery } from "@tanstack/react-query";
+import { getCampPrep } from "@/lib/tripCampPrep";
 
 
 // Jornada 5-9/11: los tres extras permanecen inactivos para venta pública.
@@ -66,6 +68,8 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
   const [additionalDayAddonId, setAdditionalDayAddonId] = useState<string | null>(null);
   const [additionalDayEligible, setAdditionalDayEligible] = useState(false);
 
+  // Camp reservations (Preparar mi camp): extras are added, confirmed and removed only through the audited server actions.
+  const campMode = !!useQuery({ queryKey: ['trip-camp-prep', reservationId], queryFn: () => getCampPrep(reservationId), retry: false }).data;
   const load = useCallback(async () => {
     setLoading(true);
     const [{ data: addons }, { data: contractedRows }, { data: reservation }, { data: dayConfigs }, { data: rescheduling }] = await Promise.all([
@@ -213,17 +217,17 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
     return <div className="flex justify-center py-3"><Loader2 className="w-4 h-4 animate-spin" /></div>;
   }
 
-  if (available.length === 0 && contracted.length === 0) {
+  if (available.length === 0 && contracted.length === 0 && !campMode) {
     return null; // sin extras configurados para este evento
   }
 
   return (
     <div className="space-y-3">
-      <TripCampPrepAdminSummary reservationId={reservationId} />
+      <TripCampPrepAdminSummary reservationId={reservationId} onChanged={() => { load(); onChanged?.(); }} />
       <div className="flex items-center gap-2">
         <ShoppingBag className="w-4 h-4 text-violet-400" />
         <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex-1">Extras contratados</h4>
-        {available.some((a) => isNocheExtra(a.nombre)) && (
+        {!campMode && available.some((a) => isNocheExtra(a.nombre)) && (
           <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setNightOpen(true)}>
             <BedDouble className="w-3.5 h-3.5 mr-1" /> Modificar noche extra
           </Button>
@@ -254,7 +258,7 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
                     </span>
                   )}
                 </div>
-                {isNocheExtra(c.addon?.nombre) && (
+                {!campMode && isNocheExtra(c.addon?.nombre) && (
                   <Select value={c.noche_timing || ""} onValueChange={(v) => updateTiming(c, v as NocheTiming)}>
                     <SelectTrigger className="h-7 mt-1 text-xs"><SelectValue placeholder="Antes / Después / Ambas" /></SelectTrigger>
                     <SelectContent>
@@ -267,15 +271,15 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
                 {c.notas && <p className="text-[11px] text-muted-foreground">{c.notas}</p>}
               </div>
 
-              <Button size="icon" variant="ghost" onClick={() => remove(c)} className="h-7 w-7">
+              {!campMode && <Button size="icon" variant="ghost" onClick={() => remove(c)} className="h-7 w-7">
                 <Trash2 className="w-3.5 h-3.5 text-destructive" />
-              </Button>
+              </Button>}
             </div>
           ))}
         </div>
       )}
 
-      {available.length > 0 && (
+      {!campMode && available.length > 0 && (
         <div className="rounded-lg border border-border/50 p-2 space-y-2 bg-muted/20">
           <p className="text-xs font-medium">Agregar extra</p>
           <div className="grid grid-cols-[1fr_80px] gap-2">
