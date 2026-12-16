@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ list: vi.fn(), decide: vi.fn(), charge: vi.fn() }));
 vi.mock('@/lib/tripCampPrep', async original => ({
   ...await original<typeof import('@/lib/tripCampPrep')>(),
-  listCampExtrasAdmin: m.list, decideCampExtra: m.decide, chargeCampExtra: m.charge,
+  listCampExtrasAdmin: m.list, decideCampExtra: m.decide, confirmChargeCampExtra: m.charge,
   getCampEventDates: async () => ({ start: '2027-01-21', end: '2027-01-24' }),
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));

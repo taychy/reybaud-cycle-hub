@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatPrice } from '@/lib/currency';
 import {
-  campDates, chargeCampExtra, decideCampExtra, formatCampDate, getCampEventDates, isCampPrepUnavailable, listCampExtrasAdmin, needsDateToConfirm, priceChanged,
+  campDates, confirmChargeCampExtra, decideCampExtra, formatCampDate, getCampEventDates, isCampPrepUnavailable, listCampExtrasAdmin, needsDateToConfirm, priceChanged,
   type AdminCampRequest,
 } from '@/lib/tripCampPrep';
 
@@ -24,7 +24,7 @@ export default function TripCampExtrasAdminPanel({ eventId }: { eventId: string 
   const [dates, setDates] = useState<Record<string, string>>({});
   const settle = { onSuccess: () => { setMessage('Listo. El pedido quedó actualizado.'); setReject(null); void qc.invalidateQueries({ queryKey: key }); }, onError: (e: Error) => setMessage(e.message || 'No se pudo completar la acción.') };
   const decide = useMutation({ mutationFn: (v: { id: string; action: 'confirmar' | 'rechazar'; note: string | null; date: string | null }) => decideCampExtra(v.id, v.action, v.note, v.date), ...settle });
-  const charge = useMutation({ mutationFn: (id: string) => chargeCampExtra(id), ...settle });
+  const charge = useMutation({ mutationFn: (id: string) => confirmChargeCampExtra(id, null), ...settle });
   const busy = decide.isPending || charge.isPending;
 
   if (q.isLoading) return <p role="status" className="text-sm">Cargando pedidos de extras…</p>;
