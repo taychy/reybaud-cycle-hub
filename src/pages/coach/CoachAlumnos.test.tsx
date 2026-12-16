@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   db.from.mockImplementation((table: string) => {
     if (table === "coaches") return {
-      select: () => ({ eq: () => ({ single: async () => ({ data: { grupos: groups } }) }) }),
+      select: () => ({ eq: vi.fn().mockReturnThis(), single: async () => ({ data: { grupos: groups } }) }),
     };
     db.eq.mockReturnValue({ order: async () => ({ data: students }) });
     db.in.mockReturnValue({ eq: db.eq });
@@ -83,4 +83,30 @@ describe("Mis Alumnos del profesor", () => {
       expect(screen.getByText(students[0].email)).toBeInTheDocument();
     } finally { students[0].grupo = original; }
   });
+});
+it("consulta solo al abrir y permite llamar al contacto alternativo", async () => {
+  await openPage();
+  const eq = vi.fn().mockReturnThis();
+  const select = vi.fn(() => ({ eq, abortSignal: vi.fn().mockReturnThis(), maybeSingle: async () => ({
+    data: { contacto_emergencia_telefono_2: "+54 (11) 5555-0000" },
+  }) }));
+  db.from.mockReturnValueOnce({ select });
+  fireEvent.click(screen.getByRole("button", {name:"Emergencia de Alumno0 Prueba"}));
+  expect(await screen.findByRole("link")).toHaveAttribute("href", "tel:+541155550000");
+  expect(eq).toHaveBeenCalledWith("id", "0");
+  expect(eq).toHaveBeenCalledWith("grupo", "G1");
+  expect(eq).toHaveBeenCalledWith("estado", "activo");
+});
+
+it("permite reintentar sin mostrar datos si la ficha falta", async () => {
+  await openPage();
+  for (const data of [null, { contacto_emergencia_telefono: "123" }]) {
+    db.from.mockReturnValueOnce({select: () => ({
+      eq: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis(), maybeSingle: async () => ({data}),
+    })});
+  }
+  fireEvent.click(screen.getByRole("button", {name:"Emergencia de Alumno0 Prueba"}));
+  fireEvent.click(await screen.findByText("Reintentar"));
+  expect(await screen.findByText(/Sin teléfono de emergencia/)).toBeVisible();
+  expect(screen.queryByRole("link")).toBeNull();
 });
