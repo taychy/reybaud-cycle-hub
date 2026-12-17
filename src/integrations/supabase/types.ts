@@ -4736,6 +4736,7 @@ export type Database = {
       }
       event_benefits: {
         Row: {
+          access_mode: string
           conditions: string | null
           created_at: string
           created_by: string | null
@@ -4751,6 +4752,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          access_mode?: string
           conditions?: string | null
           created_at?: string
           created_by?: string | null
@@ -4765,6 +4767,7 @@ export type Database = {
           valid_until: string
         }
         Update: {
+          access_mode?: string
           conditions?: string | null
           created_at?: string
           created_by?: string | null
@@ -17468,6 +17471,63 @@ export type Database = {
         }
         Relationships: []
       }
+      student_benefit_tokens: {
+        Row: {
+          alumno_id: string
+          benefit_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          alumno_id: string
+          benefit_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          token_hash: string
+        }
+        Update: {
+          alumno_id?: string
+          benefit_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_benefit_tokens_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "alumnos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_benefit_tokens_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_identidad_sugerida"
+            referencedColumns: ["alumno_sugerido_id"]
+          },
+          {
+            foreignKeyName: "student_benefit_tokens_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_saldos_comparacion"
+            referencedColumns: ["alumno_id"]
+          },
+          {
+            foreignKeyName: "student_benefit_tokens_benefit_id_fkey"
+            columns: ["benefit_id"]
+            isOneToOne: false
+            referencedRelation: "event_benefits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       supplier_order_items: {
         Row: {
           cantidad_pedida: number
@@ -21735,6 +21795,10 @@ export type Database = {
         Returns: string
       }
       _delivery_variant_norm: { Args: { v: string }; Returns: string }
+      _event_benefit_is_live: {
+        Args: { p_benefit_id: string }
+        Returns: boolean
+      }
       _event_benefit_registration_url: {
         Args: { _metadata: Json; _override: string }
         Returns: string
@@ -21980,6 +22044,10 @@ export type Database = {
       _stock_disponible: {
         Args: { p_key: string; p_product_id: string }
         Returns: number
+      }
+      _student_benefits_alumno_reason: {
+        Args: { p_alumno: string }
+        Returns: string
       }
       _subscription_period_quote: { Args: { p_sub_id: string }; Returns: Json }
       _supplier_variant_norm: { Args: { v: Json }; Returns: string }
@@ -24597,6 +24665,10 @@ export type Database = {
         Args: { p_email: string }
         Returns: string
       }
+      issue_student_benefit_token: {
+        Args: { p_benefit_id: string }
+        Returns: Json
+      }
       join_program_waitlist: {
         Args: {
           _cohort_slug: string
@@ -26170,6 +26242,7 @@ export type Database = {
         }
         Returns: Json
       }
+      verify_student_benefit_token: { Args: { p_code: string }; Returns: Json }
       vincular_devolucion_mp: {
         Args: { p_confirmar?: boolean; p_movement_id: string }
         Returns: Json

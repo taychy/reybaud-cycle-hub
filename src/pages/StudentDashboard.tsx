@@ -33,6 +33,7 @@ import PendingAutoRenewalBanner from "@/components/PendingAutoRenewalBanner";
 import HomeTrainingExtras from "@/components/HomeTrainingExtras";
 import HomeFeedbackNotice from "@/components/student/HomeFeedbackNotice";
 import BenefitsHomeCard from "@/components/student/BenefitsHomeCard";
+import { useBenefitsAccess } from "@/hooks/useMyEventBenefits";
 import HomeSearch from "@/components/student/HomeSearch";
 import logo from "@/assets/logo.png";
 import type { Tables } from "@/integrations/supabase/types";
@@ -87,6 +88,8 @@ const StudentDashboard = () => {
   const [pendingPayments, setPendingPayments] = useState<PendingPaymentInfo[]>([]);
   const [activeTab, setActiveTab] = useState<"hoy" | "eventos" | "tienda" | "progreso" | "mas">(initialTab);
   const [accessPerms, setAccessPerms] = useState<AccessPermissions | null>(null);
+  // Beneficios: solo si el servidor confirma el acceso (oculto mientras carga o si falla).
+  const canViewBenefits = useBenefitsAccess();
   const [paymentNotice, setPaymentNotice] = useState<HomePaymentNotice | null>(null);
   const [bestFechaFin, setBestFechaFin] = useState<string | null>(null);
   const { toast } = useToast();
@@ -623,6 +626,7 @@ const StudentDashboard = () => {
             <HomeSearch
               canViewEvents={!!accessPerms?.canViewEvents}
               canViewProgress={!!accessPerms?.canViewProgress}
+              canViewBenefits={canViewBenefits}
               onOpenSchedules={() => setSchedulesOpen(true)}
               onGoToTab={handleTabChange}
               onGoToTraining={() => document.getElementById("home-entrenamientos")?.scrollIntoView({ behavior: "smooth", block: "start" })}

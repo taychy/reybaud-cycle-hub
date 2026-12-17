@@ -1,0 +1,1 @@
+REVOKE ALL ON public.student_benefit_tokens FROM PUBLIC, anon, authenticated;

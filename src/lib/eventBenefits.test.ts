@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatTokenCode, formatTokenRemaining, normalizeTokenCode, tokenVerifyUrl,
   EMPTY_EVENT_BENEFIT_DRAFT, benefitAdminState, benefitsDeniedMessage, cleanDraftCodes, formatBenefitDate,
   isSafeHttpsUrl, parseMyEventBenefits, todayInArgentina, validateEventBenefitDraft, type EventBenefitDraft,
 } from "./eventBenefits";
@@ -84,5 +85,27 @@ describe("respuesta del servidor", () => {
       const m = benefitsDeniedMessage(reason);
       expect(`${m.title} ${m.body}`).not.toMatch(/deuda|pago|impag|suspend/i);
     }
+  });
+});
+
+describe("beneficio con token de alumno activo", () => {
+  it("se puede activar sin códigos ni enlace de inscripción, pero exige título y vigencia", () => {
+    const d: EventBenefitDraft = { discount_label: "Comercio Ficticio", conditions: "", valid_from: "2027-01-01", valid_until: "2027-01-31", registration_url_override: "", status: "borrador", access_mode: "token_alumno", codes: [{ distance_label: "", code: "" }] };
+    expect(validateEventBenefitDraft(d, "activo", null)).toBeNull();
+    expect(validateEventBenefitDraft({ ...d, valid_from: "" }, "activo", null)).toMatch(/vigencia/);
+    expect(validateEventBenefitDraft({ ...d, access_mode: "codigo" }, "activo", null)).toMatch(/código/);
+  });
+  it("la respuesta del servidor nunca trae códigos en un beneficio con token", () => {
+    const r = parseMyEventBenefits({ access: true, reason: "ok", benefits: [{ id: "b", event_id: "e", access_mode: "token_alumno", codes: [{ code: "X" }] }, { id: "c", event_id: "e2", codes: [{ code: "Y" }] }] });
+    expect(r.benefits[0]).toMatchObject({ access_mode: "token_alumno", codes: [] });
+    expect(r.benefits[1]).toMatchObject({ access_mode: "codigo", codes: [{ code: "Y" }] });
+  });
+  it("formato del código, enlace del QR y tiempo restante", () => {
+    expect(normalizeTokenCode(" abcde-fgh23 ")).toBe("ABCDEFGH23");
+    expect(formatTokenCode("abcdefgh23")).toBe("ABCDE-FGH23");
+    expect(tokenVerifyUrl("https://example.com/", "ABCDE-FGH23")).toBe("https://example.com/verificar-alumno#ABCDEFGH23");
+    expect(formatTokenRemaining(600_000)).toBe("10:00");
+    expect(formatTokenRemaining(59_001)).toBe("1:00");
+    expect(formatTokenRemaining(-5)).toBe("0:00");
   });
 });

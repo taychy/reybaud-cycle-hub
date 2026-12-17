@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const rpc = vi.fn();
 const getSession = vi.fn();
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: any[]) => rpc(...a), auth: { getSession: () => getSession() } } }));
+let authListener: ((event: string, session: any) => void) | null = null;
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: any[]) => rpc(...a), auth: {
+  getSession: () => getSession(),
+  onAuthStateChange: (cb: any) => { authListener = cb; return { data: { subscription: { unsubscribe: () => { authListener = null; } } } }; },
+} } }));
+vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn().mockResolvedValue("data:image/png;base64,QR") } }));
 vi.mock("@/contexts/ImpersonationContext", () => ({ useImpersonation: () => ({ isImpersonating: false, targetAlumno: null }) }));
 vi.mock("@/components/ImpersonationBanner", () => ({ default: () => null }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
@@ -48,7 +53,7 @@ describe("Mis beneficios y cupones", () => {
   it("el cartel de Inicio lleva a la pantalla y la flecha vuelve a Inicio", async () => {
     rpc.mockResolvedValue(ok([]));
     renderAt("/alumno");
-    const card = screen.getByRole("link", { name: /Mis beneficios y cupones/ });
+    const card = await screen.findByRole("link", { name: /Mis beneficios y cupones/ });
     expect(card).toHaveTextContent("Descuentos exclusivos para alumnos");
     fireEvent.click(card);
     expect(await screen.findByRole("heading", { name: "Mis beneficios y cupones" })).toBeInTheDocument();
@@ -191,5 +196,84 @@ describe("Beneficio en la ficha de la carrera", () => {
     renderAt("/eventos/ev-1");
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
     expect(screen.queryByText("FICTICIO-100")).not.toBeInTheDocument();
+  });
+});
+
+describe("Acceso a beneficios en Inicio", () => {
+  it("sin derecho, con error o mientras carga, el acceso de Inicio no aparece", async () => {
+    rpc.mockResolvedValue({ data: { access: false, reason: "sin_plan_con_beneficios", benefits: [] }, error: null });
+    const denied = renderAt("/alumno");
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("link", { name: /Mis beneficios y cupones/ })).not.toBeInTheDocument();
+    denied.unmount();
+
+    rpc.mockResolvedValue({ data: null, error: { message: "fallo" } });
+    const failed = renderAt("/alumno");
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("link", { name: /Mis beneficios y cupones/ })).not.toBeInTheDocument();
+    failed.unmount();
+
+    rpc.mockReturnValue(new Promise(() => {}));
+    renderAt("/alumno");
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("link", { name: /Mis beneficios y cupones/ })).not.toBeInTheDocument();
+  });
+
+  it("administración conserva el acceso", async () => {
+    rpc.mockResolvedValue({ data: { access: true, reason: "admin", benefits: [] }, error: null });
+    renderAt("/alumno");
+    expect(await screen.findByRole("link", { name: /Mis beneficios y cupones/ })).toBeInTheDocument();
+  });
+
+  it("al cambiar de cuenta no se reutiliza la respuesta anterior: se oculta y se vuelve a consultar", async () => {
+    rpc.mockResolvedValue(ok([]));
+    renderAt("/alumno");
+    expect(await screen.findByRole("link", { name: /Mis beneficios y cupones/ })).toBeInTheDocument();
+    rpc.mockResolvedValue({ data: { access: false, reason: "sin_plan_con_beneficios", benefits: [] }, error: null });
+    getSession.mockResolvedValue({ data: { session: { user: { id: "u2" } } } });
+    act(() => authListener?.("SIGNED_IN", { user: { id: "u2" } }));
+    // Inmediatamente oculto: la respuesta de la cuenta anterior no se muestra ni un instante.
+    expect(screen.queryByRole("link", { name: /Mis beneficios y cupones/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("link", { name: /Mis beneficios y cupones/ })).not.toBeInTheDocument();
+  });
+
+  it("al cerrar sesión se oculta sin volver a consultar", async () => {
+    rpc.mockResolvedValue(ok([]));
+    renderAt("/alumno");
+    expect(await screen.findByRole("link", { name: /Mis beneficios y cupones/ })).toBeInTheDocument();
+    getSession.mockResolvedValue({ data: { session: null } });
+    act(() => authListener?.("SIGNED_OUT", null));
+    expect(screen.queryByRole("link", { name: /Mis beneficios y cupones/ })).not.toBeInTheDocument();
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Beneficio con token de alumno activo", () => {
+  const TOKEN_BENEFIT = { ...BENEFIT, access_mode: "token_alumno", registration_url: null, codes: [{ id: "x", distance_label: null, code: "NO-DEBE-VERSE" }] };
+  const byName = (name: string, value: any) => rpc.mockImplementation((fn: string) => Promise.resolve(fn === name ? value : ok([TOKEN_BENEFIT])));
+
+  it("no muestra códigos ni inscripción; el token aparece solo al pedirlo, con QR y vencimiento", async () => {
+    byName("issue_student_benefit_token", { data: { ok: true, code: "ABCDEFGH23", expires_at: new Date(Date.now() + 600_000).toISOString() }, error: null });
+    renderAt();
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    expect(within(card).queryByText("NO-DEBE-VERSE")).not.toBeInTheDocument();
+    expect(within(card).queryByText(/Inscripción no disponible/)).not.toBeInTheDocument();
+    expect(within(card).queryByLabelText("Código del token")).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Mostrar token de alumno activo" }));
+    expect(await within(card).findByLabelText("Código del token")).toHaveTextContent("ABCDE-FGH23");
+    expect(rpc).toHaveBeenCalledWith("issue_student_benefit_token", { p_benefit_id: "b1" });
+    expect(await within(card).findByRole("img", { name: "Código QR para verificar el token" })).toBeInTheDocument();
+    expect(within(card).getByRole("timer")).toHaveTextContent(/Vence en (10:00|9:5\d)/);
+    expect(within(card).getByText(/solo acredita que sos alumno activo/)).toBeInTheDocument();
+  });
+
+  it("si el servidor no lo emite (por ejemplo, administración), no hay token y se explica", async () => {
+    byName("issue_student_benefit_token", { data: { ok: false, reason: "admin" }, error: null });
+    renderAt();
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    fireEvent.click(within(card).getByRole("button", { name: "Mostrar token de alumno activo" }));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("El token solo se genera para alumnos con plan vigente");
+    expect(within(card).queryByLabelText("Código del token")).not.toBeInTheDocument();
   });
 });

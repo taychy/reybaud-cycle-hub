@@ -62,6 +62,7 @@ export default defineConfig(({ mode }) => ({
           /^\/preferencia-fechas\//,
           /^\/scott-28-noviembre\/?$/,
           /^\/scott-19-diciembre\/?$/,
+          /^\/verificar-alumno\/?$/,
           /^\/eventos\/[^/]+\/confirmar\/?$/,
           /^\/eventos\/[^/]+\/fotos\/?$/,
           // Landings de eventos: index.html siempre fresco desde la red.

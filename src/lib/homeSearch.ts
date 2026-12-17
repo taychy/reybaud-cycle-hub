@@ -55,6 +55,8 @@ export interface HomeSearchContext {
   canViewEvents: boolean;
   /** Mismo permiso que usa la pestaña Progreso del panel del alumno. */
   canViewProgress: boolean;
+  /** true solo si el servidor confirmó el acceso a beneficios (get_my_event_benefits). Sin dato, se oculta. */
+  canViewBenefits?: boolean;
   /** true solo si hay al menos un programa de formación en venta según el catálogo. */
   formationOnSale: boolean;
   /** Nombres de los programas en venta: sirven como palabras clave del acceso Formación. */
@@ -81,6 +83,7 @@ export function visibleModules(ctx: HomeSearchContext): HomeSearchModule[] {
     if (m.id === "eventos" || m.id === "carreras" || m.id === "camps") return ctx.canViewEvents === true;
     if (m.id === "progreso") return ctx.canViewProgress === true;
     if (m.id === "formacion") return ctx.formationOnSale === true;
+    if (m.id === "beneficios") return ctx.canViewBenefits === true;
     return true;
   });
 }

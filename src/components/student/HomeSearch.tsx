@@ -20,6 +20,8 @@ interface HomeSearchProps {
   /** Permisos ya calculados por el panel del alumno (no se recalculan ni amplían acá). */
   canViewEvents: boolean;
   canViewProgress: boolean;
+  /** Acceso a beneficios confirmado por el servidor; por defecto oculto. */
+  canViewBenefits?: boolean;
   onOpenSchedules: () => void;
   /** Cambia de pestaña con las mismas restricciones del panel. */
   onGoToTab: (tab: HomeSearchTab) => void;
@@ -49,7 +51,7 @@ const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab, onGoToTraining }: HomeSearchProps) => {
+const HomeSearch = ({ canViewEvents, canViewProgress, canViewBenefits = false, onOpenSchedules, onGoToTab, onGoToTraining }: HomeSearchProps) => {
   const navigate = useNavigate();
   const baseId = useId();
   const listId = `${baseId}-list`;
@@ -149,9 +151,10 @@ const HomeSearch = ({ canViewEvents, canViewProgress, onOpenSchedules, onGoToTab
   const ctx = useMemo(() => ({
     canViewEvents,
     canViewProgress,
+    canViewBenefits,
     formationOnSale: (formationData?.length ?? 0) > 0,
     formationNames: formationData ?? [],
-  }), [canViewEvents, canViewProgress, formationData]);
+  }), [canViewEvents, canViewProgress, canViewBenefits, formationData]);
 
   const groups = useMemo<Group[]>(() => {
     const out: Group[] = [];

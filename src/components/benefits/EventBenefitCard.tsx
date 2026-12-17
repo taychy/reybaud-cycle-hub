@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Check, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import StudentTokenPanel from "@/components/benefits/StudentTokenPanel";
 import { copyExact, formatBenefitDate, isSafeHttpsUrl, type EventBenefit } from "@/lib/eventBenefits";
 
 interface Props {
@@ -41,6 +42,7 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
     }
   };
 
+  const tokenMode = benefit.access_mode === "token_alumno";
   const title = embedded ? "Tu beneficio de alumno" : benefit.event_title;
 
   return (
@@ -61,7 +63,9 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
 
         {benefit.conditions && <p className="whitespace-pre-line text-sm text-muted-foreground break-words">{benefit.conditions}</p>}
 
-        <ul className="space-y-2" aria-label="Códigos de descuento">
+        {tokenMode && <StudentTokenPanel benefitId={benefit.id} />}
+
+        {!tokenMode && <ul className="space-y-2" aria-label="Códigos de descuento">
           {benefit.codes.map((c) => {
             const k = key(c);
             const isCopied = copied === k;
@@ -91,12 +95,12 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
               </li>
             );
           })}
-        </ul>
+        </ul>}
 
         <p role="status" aria-live="polite" className={copied ? "text-sm font-medium text-foreground" : "sr-only"}>{copied ? "Código copiado" : ""}</p>
 
         <div className="flex flex-col gap-2">
-          {link ? (
+          {tokenMode ? null : link ? (
             <Button asChild variant="gold" className="min-h-[48px] w-full gap-2">
               <a href={link} target="_blank" rel="noopener noreferrer">
                 Ir a la inscripción <ExternalLink className="h-4 w-4" aria-hidden="true" />

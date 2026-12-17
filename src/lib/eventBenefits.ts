@@ -4,8 +4,12 @@
 
 export interface EventBenefitCode { id?: string; distance_label: string | null; code: string }
 
+export type EventBenefitAccessMode = "codigo" | "token_alumno";
+
 export interface EventBenefit {
   id: string;
+  /** «token_alumno»: sin código compartido; el alumno muestra un token temporal que solo acredita que es alumno activo. */
+  access_mode?: EventBenefitAccessMode;
   event_id: string;
   event_title: string;
   event_date: string | null;
@@ -29,11 +33,12 @@ export interface EventBenefitDraft {
   valid_until: string;
   registration_url_override: string;
   status: EventBenefitStatus;
+  access_mode: EventBenefitAccessMode;
   codes: { distance_label: string; code: string }[];
 }
 
 export const EMPTY_EVENT_BENEFIT_DRAFT: EventBenefitDraft = {
-  discount_label: "", conditions: "", valid_from: "", valid_until: "", registration_url_override: "", status: "borrador",
+  discount_label: "", conditions: "", valid_from: "", valid_until: "", registration_url_override: "", status: "borrador", access_mode: "codigo",
   codes: [{ distance_label: "", code: "" }],
 };
 
@@ -85,6 +90,8 @@ export function validateEventBenefitDraft(d: EventBenefitDraft, status: EventBen
   if (!d.discount_label.trim()) return "Indicá el descuento (por ejemplo «15% OFF»).";
   if (!ISO_DATE.test(d.valid_from) || !ISO_DATE.test(d.valid_until)) return "Elegí la vigencia desde y hasta.";
   if (d.valid_until < d.valid_from) return "La fecha «hasta» no puede ser anterior a «desde».";
+  // Token de alumno activo: no lleva códigos ni enlace de inscripción.
+  if (d.access_mode === "token_alumno") return null;
   const override = d.registration_url_override.trim();
   if (override && !isSafeHttpsUrl(override)) return "El enlace alternativo debe empezar con https://";
   if (d.codes.some((c) => c.distance_label.trim() && !c.code.trim())) return "Hay una distancia sin código.";
@@ -118,7 +125,11 @@ export function parseMyEventBenefits(raw: unknown): MyEventBenefits {
     reason: typeof r.reason === "string" ? r.reason : "ok",
     benefits: r.benefits
       .filter((b) => b && typeof b.event_id === "string")
-      .map((b) => ({ ...b, codes: Array.isArray(b.codes) ? b.codes.filter((c) => c && typeof c.code === "string" && c.code.length > 0) : [] })),
+      .map((b) => {
+        const access_mode: EventBenefitAccessMode = b.access_mode === "token_alumno" ? "token_alumno" : "codigo";
+        const codes = access_mode === "codigo" && Array.isArray(b.codes) ? b.codes.filter((c) => c && typeof c.code === "string" && c.code.length > 0) : [];
+        return { ...b, access_mode, codes };
+      }),
   };
 }
 
@@ -135,4 +146,39 @@ export async function copyExact(text: string): Promise<boolean> {
     document.body.removeChild(el);
     return ok === true;
   } catch { return false; }
+}
+
+// ---- Token de alumno activo (beneficios sin código compartido) ----
+// El token lo emite y lo valida el servidor; acá solo se le da formato. Solo acredita que la persona es alumna activa:
+// no consume descuentos ni acredita la inscripción a la carrera.
+
+export const STUDENT_TOKEN_LENGTH = 10;
+
+/** Deja solo letras y números en mayúsculas (lo que el servidor compara). */
+export function normalizeTokenCode(input: string | null | undefined): string {
+  return (input ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** «ABCDE-FGHJK» para leerlo en voz alta o tipearlo. */
+export function formatTokenCode(code: string): string {
+  const c = normalizeTokenCode(code);
+  return c.length === STUDENT_TOKEN_LENGTH ? `${c.slice(0, 5)}-${c.slice(5)}` : c;
+}
+
+/** Enlace del QR. El código viaja después de «#», así no queda en registros de servidores. */
+export function tokenVerifyUrl(origin: string, code: string): string {
+  return `${origin.replace(/\/+$/, "")}/verificar-alumno#${normalizeTokenCode(code)}`;
+}
+
+/** Tiempo restante como «m:ss»; nunca negativo. */
+export function formatTokenRemaining(msLeft: number): string {
+  const s = Math.max(0, Math.ceil(msLeft / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Mensaje cuando el servidor no emite el token. Nunca expone motivos financieros. */
+export function tokenDeniedMessage(reason: string): string {
+  if (reason === "admin") return "El token solo se genera para alumnos con plan vigente. Desde una cuenta de administración se ve el beneficio, pero no se puede generar un token.";
+  if (reason === "beneficio_no_disponible") return "Este beneficio no está disponible en este momento.";
+  return "No pudimos confirmar tu acceso como alumno activo. Si creés que te corresponde, escribile a Administración.";
 }

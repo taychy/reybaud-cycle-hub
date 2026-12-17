@@ -47,7 +47,7 @@ function setup(props: Partial<{ canViewEvents: boolean; canViewProgress: boolean
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/alumno"]}>
         <Routes>
-          <Route path="*" element={<><HomeSearch canViewEvents canViewProgress {...handlers} {...p} /><Where /></>} />
+          <Route path="*" element={<><HomeSearch canViewEvents canViewProgress canViewBenefits {...handlers} {...p} /><Where /></>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
