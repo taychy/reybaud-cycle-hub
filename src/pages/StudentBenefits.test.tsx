@@ -278,6 +278,15 @@ describe("Beneficio con token de alumno activo", () => {
     expect(within(card).queryByLabelText("Código del token")).not.toBeInTheDocument();
   });
 
+  it("con el reloj del teléfono adelantado igual muestra el token con sus 10 minutos", async () => {
+    byName("issue_student_benefit_token", { data: { ok: true, code: "ABCDEFGH23", expires_at: new Date(Date.now() - 3_600_000).toISOString() }, error: null });
+    renderAt();
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    fireEvent.click(within(card).getByRole("button", { name: "Mostrar token de alumno activo" }));
+    expect(await within(card).findByLabelText("Código del token")).toHaveTextContent("ABCDE-FGH23");
+    expect(within(card).getByRole("timer")).toHaveTextContent(/Vence en (10:00|9:5\d)/);
+  });
+
   it("sin vencimiento: no se muestra ninguna fecha límite", async () => {
     rpc.mockResolvedValue(ok([{ ...TOKEN_BENEFIT, valid_until: "9999-12-31" }]));
     renderAt();

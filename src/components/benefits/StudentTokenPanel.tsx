@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatTokenCode, formatTokenRemaining, tokenDeniedMessage, tokenVerifyUrl } from "@/lib/eventBenefits";
 
 interface Token { code: string; expiresAt: number }
+const TOKEN_MINUTES = 10;
 
 /**
  * «Mostrar token de alumno activo»: pide al servidor un código individual de 10 minutos y lo muestra con su QR.
@@ -26,8 +27,11 @@ const StudentTokenPanel = ({ benefitId }: { benefitId: string }) => {
       const expiresAt = r?.expires_at ? Date.parse(r.expires_at) : NaN;
       if (error || !r) { setToken(null); setMessage("No pudimos generar el token. Revisá tu conexión e intentá de nuevo."); return; }
       if (r.ok !== true || typeof r.code !== "string" || !Number.isFinite(expiresAt)) { setToken(null); setMessage(tokenDeniedMessage(r.reason ?? "")); return; }
-      setNow(Date.now());
-      setToken({ code: r.code, expiresAt });
+      // Los 10 minutos se cuentan desde que llega el token, sin depender de que el reloj del teléfono esté en hora.
+      // El vencimiento real lo decide el servidor al validar.
+      const received = Date.now();
+      setNow(received);
+      setToken({ code: r.code, expiresAt: received + TOKEN_MINUTES * 60_000 });
     } catch {
       setToken(null); setMessage("No pudimos generar el token. Revisá tu conexión e intentá de nuevo.");
     } finally { setBusy(false); }
