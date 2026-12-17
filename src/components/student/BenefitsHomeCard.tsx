@@ -1,8 +1,15 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, Ticket } from "lucide-react";
+import { useBenefitsAccess } from "@/hooks/useMyEventBenefits";
 
-/** Acceso desde Inicio a los cupones de carreras. No muestra códigos: solo navega. */
-const BenefitsHomeCard = () => (
+/**
+ * Acceso desde Inicio a los cupones de carreras. No muestra códigos: solo navega.
+ * Aparece únicamente cuando el servidor confirma el acceso; mientras carga, si falla o si no corresponde, no se muestra.
+ */
+const BenefitsHomeCard = () => {
+  const allowed = useBenefitsAccess();
+  if (!allowed) return null;
+  return (
   <Link
     to="/alumno/beneficios"
     className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -16,6 +23,7 @@ const BenefitsHomeCard = () => (
     </span>
     <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
   </Link>
-);
+  );
+};
 
 export default BenefitsHomeCard;

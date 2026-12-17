@@ -4,7 +4,7 @@ import {
   type HomeSearchContext, type HomeSearchEvent,
 } from "./homeSearch";
 
-const full: HomeSearchContext = { canViewEvents: true, canViewProgress: true, formationOnSale: true, formationNames: ["Programa de Formación Inicial 2027/1"] };
+const full: HomeSearchContext = { canViewEvents: true, canViewProgress: true, canViewBenefits: true, formationOnSale: true, formationNames: ["Programa de Formación Inicial 2027/1"] };
 const restricted: HomeSearchContext = { canViewEvents: false, canViewProgress: false, formationOnSale: false };
 const ids = (ctx: HomeSearchContext, q?: string) => (q ? matchModules(q, ctx) : visibleModules(ctx)).map((m) => m.id);
 
@@ -26,7 +26,8 @@ describe("homeSearch", () => {
     expect(ids(full)).toEqual(expect.arrayContaining(["eventos", "carreras", "camps", "progreso", "formacion"]));
     const r = ids(restricted);
     for (const id of ["eventos", "carreras", "camps", "progreso", "formacion"]) expect(r).not.toContain(id);
-    expect(r).toEqual(expect.arrayContaining(["horarios", "entrenamientos", "beneficios", "cuenta", "tienda"]));
+    expect(r).toEqual(expect.arrayContaining(["horarios", "entrenamientos", "cuenta", "tienda"]));
+    expect(r).not.toContain("beneficios");
     expect(ids(restricted, "progreso")).toEqual([]);
     expect(ids(restricted, "carreras")).toEqual([]);
   });
@@ -64,5 +65,14 @@ describe("homeSearch", () => {
   it("formatea fechas de forma literal", () => {
     expect(formatEventDate("2027-01-10")).toBe("10 ene 2027");
     expect(formatEventDate(null)).toBe("");
+  });
+});
+
+describe("acceso a beneficios en el buscador", () => {
+  it("solo aparece con acceso confirmado por el servidor; sin dato se oculta", () => {
+    expect(ids(full)).toContain("beneficios");
+    expect(ids({ ...full, canViewBenefits: false })).not.toContain("beneficios");
+    expect(ids({ ...full, canViewBenefits: undefined })).not.toContain("beneficios");
+    expect(ids({ ...full, canViewBenefits: false }, "cupones")).toEqual([]);
   });
 });

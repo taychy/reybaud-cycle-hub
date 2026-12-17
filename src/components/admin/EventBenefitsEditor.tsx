@@ -12,9 +12,10 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  BENEFIT_ADMIN_STATE_LABEL, EMPTY_EVENT_BENEFIT_DRAFT, benefitAdminState, cleanDraftCodes, isSafeHttpsUrl,
-  validateEventBenefitDraft, type EventBenefitDraft, type EventBenefitStatus,
+  BENEFIT_ADMIN_STATE_LABEL, EMPTY_EVENT_BENEFIT_DRAFT, OPEN_ENDED_UNTIL, isOpenEndedBenefit, benefitAdminState, cleanDraftCodes, isSafeHttpsUrl,
+  validateEventBenefitDraft, type EventBenefitAccessMode, type EventBenefitDraft, type EventBenefitStatus,
 } from "@/lib/eventBenefits";
 
 interface Props {
@@ -30,13 +31,13 @@ interface Props {
 
 interface Row {
   id: string; discount_label: string; conditions: string | null; valid_from: string; valid_until: string;
-  registration_url_override: string | null; status: EventBenefitStatus;
+  registration_url_override: string | null; status: EventBenefitStatus; access_mode: EventBenefitAccessMode;
   event_benefit_codes: { distance_label: string | null; code: string; position: number }[];
 }
 
 const toDraft = (r: Row): EventBenefitDraft => ({
   discount_label: r.discount_label, conditions: r.conditions ?? "", valid_from: r.valid_from, valid_until: r.valid_until,
-  registration_url_override: r.registration_url_override ?? "", status: r.status,
+  registration_url_override: r.registration_url_override ?? "", status: r.status, access_mode: r.access_mode === "token_alumno" ? "token_alumno" : "codigo",
   codes: r.event_benefit_codes.length
     ? [...r.event_benefit_codes].sort((a, b) => a.position - b.position).map((c) => ({ distance_label: c.distance_label ?? "", code: c.code }))
     : [{ distance_label: "", code: "" }],
@@ -57,7 +58,7 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
     enabled: ready,
     queryFn: async () => {
       const { data, error } = await supabase.from("event_benefits")
-        .select("id,discount_label,conditions,valid_from,valid_until,registration_url_override,status,event_benefit_codes(distance_label,code,position)")
+        .select("id,discount_label,conditions,valid_from,valid_until,registration_url_override,status,access_mode,event_benefit_codes(distance_label,code,position)")
         .eq("event_id", eventId!)
         .maybeSingle();
       if (error) throw error;
@@ -76,8 +77,8 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
     mutationFn: async ({ d, status }: { d: EventBenefitDraft; status: EventBenefitStatus }) => {
       const { error } = await supabase.rpc("admin_save_event_benefit", {
         p_event_id: eventId!,
-        p_data: { discount_label: d.discount_label, conditions: d.conditions, valid_from: d.valid_from, valid_until: d.valid_until, registration_url_override: d.registration_url_override, status },
-        p_codes: cleanDraftCodes(d.codes) as any,
+        p_data: { discount_label: d.discount_label, conditions: d.conditions, valid_from: d.valid_from, valid_until: d.valid_until, registration_url_override: d.registration_url_override, status, access_mode: d.access_mode },
+        p_codes: (d.access_mode === "token_alumno" ? [] : cleanDraftCodes(d.codes)) as any,
       });
       if (error) throw error;
     },
@@ -138,12 +139,32 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
             <div className="space-y-4">
               {state && <Badge variant={state === "vigente" ? "default" : "secondary"}>{BENEFIT_ADMIN_STATE_LABEL[state]}</Badge>}
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5"><Label htmlFor="eb-discount">Descuento</Label><Input id="eb-discount" maxLength={120} placeholder="Ej: 15% OFF" value={draft.discount_label} onChange={(e) => set("discount_label", e.target.value)} /></div>
+                <div className="space-y-1.5"><Label htmlFor="eb-discount">Descuento o título</Label><Input id="eb-discount" maxLength={120} placeholder="Ej: 15% OFF" value={draft.discount_label} onChange={(e) => set("discount_label", e.target.value)} /></div>
                 <div className="space-y-1.5"><Label htmlFor="eb-from">Vigente desde</Label><Input id="eb-from" type="date" value={draft.valid_from} onChange={(e) => set("valid_from", e.target.value)} /></div>
-                <div className="space-y-1.5"><Label htmlFor="eb-until">Vigente hasta (inclusive)</Label><Input id="eb-until" type="date" value={draft.valid_until} onChange={(e) => set("valid_until", e.target.value)} /></div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="eb-until">Vigente hasta (inclusive)</Label>
+                  {isOpenEndedBenefit(draft.valid_until)
+                    ? <p id="eb-until" className="flex h-10 items-center rounded-md border border-input px-3 text-sm text-muted-foreground">Sin vencimiento</p>
+                    : <Input id="eb-until" type="date" value={draft.valid_until} onChange={(e) => set("valid_until", e.target.value)} />}
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="eb-open" checked={isOpenEndedBenefit(draft.valid_until)} onCheckedChange={(v) => set("valid_until", v === true ? OPEN_ENDED_UNTIL : "")} />
+                    <Label htmlFor="eb-open" className="text-xs font-normal text-muted-foreground">Sin vencimiento (visible hasta que lo des de baja)</Label>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="flex items-start gap-2 rounded-md border border-border/60 p-3">
+                <Checkbox id="eb-token" className="mt-0.5" checked={draft.access_mode === "token_alumno"} onCheckedChange={(v) => set("access_mode", v === true ? "token_alumno" : "codigo")} />
+                <div className="space-y-1">
+                  <Label htmlFor="eb-token">Sin código compartido: mostrar token de alumno activo</Label>
+                  <p className="text-xs text-muted-foreground">
+                    El alumno genera en su app un código individual que dura 10 minutos, con un QR para mostrar en el comercio. Solo acredita que es alumno activo:
+                    no descuenta usos ni acredita la inscripción a la carrera. Administración no puede generar tokens.
+                  </p>
+                </div>
+              </div>
+
+              {draft.access_mode === "codigo" && <div className="space-y-2">
                 <p className="text-sm font-medium">Códigos</p>
                 <p className="text-xs text-muted-foreground">Uno por distancia, o uno solo sin distancia si aplica a todas. Sin espacios.</p>
                 {draft.codes.map((c, i) => (
@@ -154,11 +175,11 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
                   </div>
                 ))}
                 <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={draft.codes.length >= 30} onClick={() => setDraft((d) => (d ? { ...d, codes: [...d.codes, { distance_label: "", code: "" }] } : d))}><Plus className="h-4 w-4" />Agregar código</Button>
-              </div>
+              </div>}
 
-              <div className="space-y-1.5"><Label htmlFor="eb-cond">Condiciones del cupón (opcional)</Label><Textarea id="eb-cond" maxLength={1000} rows={2} placeholder="Ej: válido para categoría general, cupos limitados." value={draft.conditions} onChange={(e) => set("conditions", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label htmlFor="eb-cond">Condiciones del beneficio (opcional)</Label><Textarea id="eb-cond" maxLength={1000} rows={draft.access_mode === "token_alumno" ? 8 : 2} placeholder="Ej: válido para categoría general, cupos limitados." value={draft.conditions} onChange={(e) => set("conditions", e.target.value)} /></div>
 
-              <div className="space-y-1.5">
+              {draft.access_mode === "codigo" && <div className="space-y-1.5">
                 <p className="text-xs text-muted-foreground">
                   {eventLinkOk
                     ? <>El botón «Ir a la inscripción» usa el link de esta carrera: <span className="break-all font-mono">{savedRegistrationUrl}</span></>
@@ -166,7 +187,7 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
                 </p>
                 <Label htmlFor="eb-url">Enlace alternativo de inscripción (solo si el cupón usa otra página)</Label>
                 <Input id="eb-url" inputMode="url" maxLength={500} placeholder="https://…" value={draft.registration_url_override} onChange={(e) => set("registration_url_override", e.target.value)} />
-              </div>
+              </div>}
 
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="secondary" disabled={save.isPending} onClick={() => submit("borrador")}>Guardar beneficio como borrador</Button>
