@@ -23,6 +23,7 @@ import EventFoodProgramEditor from "./EventFoodProgramEditor";
 import EventAdditionalDayReport from "./EventAdditionalDayReport";
 import EventExtraMealSurveyReport from "./EventExtraMealSurveyReport";
 import SharedTripRooming from "./SharedTripRooming";
+import TripCampExtrasReport from "./TripCampExtrasReport";
 
 
 
@@ -470,6 +471,7 @@ const EventTripReports = ({ open, onOpenChange, eventId, eventTitle }: Props) =>
                 </div>
               )}
 
+              <TripCampExtrasReport eventId={eventId} eventTitle={eventTitle}>
               <div className="space-y-1">
                 <h3 className="text-sm font-medium">Extras contratados · servicios independientes</h3>
                 <p className="text-xs text-muted-foreground">Alojamiento extra: {extrasResumen.filter((g) => isNocheExtra(g.nombre)).reduce((sum, g) => sum + g.cantidad, 0)} noche(s) registrada(s). Este conteo no incluye respuestas de extensión del programa.</p>
@@ -526,6 +528,7 @@ const EventTripReports = ({ open, onOpenChange, eventId, eventTitle }: Props) =>
                   ))}
                 </div>
               )}
+              </TripCampExtrasReport>
             </TabsContent>
 
 
