@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  BENEFIT_ADMIN_STATE_LABEL, EMPTY_EVENT_BENEFIT_DRAFT, benefitAdminState, cleanDraftCodes, isSafeHttpsUrl,
+  BENEFIT_ADMIN_STATE_LABEL, EMPTY_EVENT_BENEFIT_DRAFT, OPEN_ENDED_UNTIL, isOpenEndedBenefit, benefitAdminState, cleanDraftCodes, isSafeHttpsUrl,
   validateEventBenefitDraft, type EventBenefitAccessMode, type EventBenefitDraft, type EventBenefitStatus,
 } from "@/lib/eventBenefits";
 
@@ -141,7 +141,16 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5"><Label htmlFor="eb-discount">Descuento o título</Label><Input id="eb-discount" maxLength={120} placeholder="Ej: 15% OFF" value={draft.discount_label} onChange={(e) => set("discount_label", e.target.value)} /></div>
                 <div className="space-y-1.5"><Label htmlFor="eb-from">Vigente desde</Label><Input id="eb-from" type="date" value={draft.valid_from} onChange={(e) => set("valid_from", e.target.value)} /></div>
-                <div className="space-y-1.5"><Label htmlFor="eb-until">Vigente hasta (inclusive)</Label><Input id="eb-until" type="date" value={draft.valid_until} onChange={(e) => set("valid_until", e.target.value)} /></div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="eb-until">Vigente hasta (inclusive)</Label>
+                  {isOpenEndedBenefit(draft.valid_until)
+                    ? <p id="eb-until" className="flex h-10 items-center rounded-md border border-input px-3 text-sm text-muted-foreground">Sin vencimiento</p>
+                    : <Input id="eb-until" type="date" value={draft.valid_until} onChange={(e) => set("valid_until", e.target.value)} />}
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="eb-open" checked={isOpenEndedBenefit(draft.valid_until)} onCheckedChange={(v) => set("valid_until", v === true ? OPEN_ENDED_UNTIL : "")} />
+                    <Label htmlFor="eb-open" className="text-xs font-normal text-muted-foreground">Sin vencimiento (visible hasta que lo des de baja)</Label>
+                  </div>
+                </div>
               </div>
 
               <div className="flex items-start gap-2 rounded-md border border-border/60 p-3">

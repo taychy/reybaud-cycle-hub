@@ -258,6 +258,7 @@ describe("Beneficio con token de alumno activo", () => {
     renderAt();
     const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
     expect(within(card).queryByText("NO-DEBE-VERSE")).not.toBeInTheDocument();
+    expect(within(card).getByText("Usalo hasta el 31/03/2027 inclusive")).toBeInTheDocument();
     expect(within(card).queryByText(/Inscripción no disponible/)).not.toBeInTheDocument();
     expect(within(card).queryByLabelText("Código del token")).not.toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Mostrar token de alumno activo" }));
@@ -275,5 +276,13 @@ describe("Beneficio con token de alumno activo", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Mostrar token de alumno activo" }));
     expect(await within(card).findByRole("alert")).toHaveTextContent("El token solo se genera para alumnos con plan vigente");
     expect(within(card).queryByLabelText("Código del token")).not.toBeInTheDocument();
+  });
+
+  it("sin vencimiento: no se muestra ninguna fecha límite", async () => {
+    rpc.mockResolvedValue(ok([{ ...TOKEN_BENEFIT, valid_until: "9999-12-31" }]));
+    renderAt();
+    const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
+    expect(within(card).queryByText(/Usalo hasta/)).not.toBeInTheDocument();
+    expect(within(card).queryByText(/9999/)).not.toBeInTheDocument();
   });
 });

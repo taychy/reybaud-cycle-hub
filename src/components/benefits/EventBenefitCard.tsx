@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { CalendarDays, Check, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import StudentTokenPanel from "@/components/benefits/StudentTokenPanel";
-import { copyExact, formatBenefitDate, isSafeHttpsUrl, type EventBenefit } from "@/lib/eventBenefits";
+import { copyExact, formatBenefitDate, isOpenEndedBenefit, isSafeHttpsUrl, type EventBenefit } from "@/lib/eventBenefits";
 
 interface Props {
   benefit: EventBenefit;
@@ -58,7 +58,7 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
               <span>Carrera: {eventDate}{benefit.event_location ? ` · ${benefit.event_location}` : ""}</span>
             </p>
           )}
-          <p className="text-sm font-medium text-foreground">Usalo hasta el {formatBenefitDate(benefit.valid_until)} inclusive</p>
+          {!isOpenEndedBenefit(benefit.valid_until) && <p className="text-sm font-medium text-foreground">Usalo hasta el {formatBenefitDate(benefit.valid_until)} inclusive</p>}
         </div>
 
         {benefit.conditions && <p className="whitespace-pre-line text-sm text-muted-foreground break-words">{benefit.conditions}</p>}

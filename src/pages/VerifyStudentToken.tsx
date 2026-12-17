@@ -38,7 +38,6 @@ const VerifyStudentToken = () => {
   useEffect(() => {
     const fromLink = normalizeTokenCode(window.location.hash.slice(1));
     if (fromLink.length === STUDENT_TOKEN_LENGTH) void verify(fromLink);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

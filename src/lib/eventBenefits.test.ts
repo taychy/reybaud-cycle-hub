@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  OPEN_ENDED_UNTIL, isOpenEndedBenefit,
   formatTokenCode, formatTokenRemaining, normalizeTokenCode, tokenVerifyUrl,
   EMPTY_EVENT_BENEFIT_DRAFT, benefitAdminState, benefitsDeniedMessage, cleanDraftCodes, formatBenefitDate,
   isSafeHttpsUrl, parseMyEventBenefits, todayInArgentina, validateEventBenefitDraft, type EventBenefitDraft,
@@ -107,5 +108,15 @@ describe("beneficio con token de alumno activo", () => {
     expect(formatTokenRemaining(600_000)).toBe("10:00");
     expect(formatTokenRemaining(59_001)).toBe("1:00");
     expect(formatTokenRemaining(-5)).toBe("0:00");
+  });
+});
+
+describe("beneficio sin vencimiento", () => {
+  it("el tope técnico se reconoce, sigue vigente después de la carrera y cualquier otra fecha es una fecha real", () => {
+    expect(isOpenEndedBenefit(OPEN_ENDED_UNTIL)).toBe(true);
+    expect(isOpenEndedBenefit("2027-03-14")).toBe(false);
+    expect(isOpenEndedBenefit(null)).toBe(false);
+    expect(benefitAdminState({ status: "activo", valid_from: "2026-12-16", valid_until: OPEN_ENDED_UNTIL }, "2027-03-15")).toBe("vigente");
+    expect(benefitAdminState({ status: "activo", valid_from: "2026-12-16", valid_until: OPEN_ENDED_UNTIL }, "2031-01-01")).toBe("vigente");
   });
 });

@@ -64,6 +64,10 @@ export function todayInArgentina(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Tope técnico de un beneficio sin vencimiento: nunca se muestra como fecha, ni al alumno ni en administración. */
+export const OPEN_ENDED_UNTIL = "9999-12-31";
+export const isOpenEndedBenefit = (validUntil: string | null | undefined): boolean => validUntil === OPEN_ENDED_UNTIL;
+
 export type BenefitAdminState = "borrador" | "programado" | "vigente" | "vencido";
 
 /** Estado informativo para administración (la visibilidad real la decide el servidor). Vigencia inclusiva en ambos extremos. */
