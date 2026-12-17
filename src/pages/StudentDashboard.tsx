@@ -33,6 +33,7 @@ import PendingAutoRenewalBanner from "@/components/PendingAutoRenewalBanner";
 import HomeTrainingExtras from "@/components/HomeTrainingExtras";
 import HomeFeedbackNotice from "@/components/student/HomeFeedbackNotice";
 import BenefitsHomeCard from "@/components/student/BenefitsHomeCard";
+import EquipmentHomeCard from "@/components/student/EquipmentHomeCard";
 import { useBenefitsAccess } from "@/hooks/useMyEventBenefits";
 import HomeSearch from "@/components/student/HomeSearch";
 import logo from "@/assets/logo.png";
@@ -700,6 +701,9 @@ const StudentDashboard = () => {
 
             {/* Acceso a beneficios y cupones de carreras */}
             <BenefitsHomeCard />
+
+            {/* Acceso al checklist de equipamiento */}
+            <EquipmentHomeCard />
 
             {/* Ancla para el acceso «Entrenamientos» del buscador */}
             <div id="home-entrenamientos" className="h-0 -mb-5 scroll-mt-4" aria-hidden="true" />

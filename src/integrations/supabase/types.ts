@@ -497,6 +497,57 @@ export type Database = {
           },
         ]
       }
+      alumno_equipamiento: {
+        Row: {
+          alumno_id: string
+          estado: string
+          item_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alumno_id: string
+          estado?: string
+          item_id: string
+          updated_at?: string
+        }
+        Update: {
+          alumno_id?: string
+          estado?: string
+          item_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alumno_equipamiento_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "alumnos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alumno_equipamiento_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_identidad_sugerida"
+            referencedColumns: ["alumno_sugerido_id"]
+          },
+          {
+            foreignKeyName: "alumno_equipamiento_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_saldos_comparacion"
+            referencedColumns: ["alumno_id"]
+          },
+          {
+            foreignKeyName: "alumno_equipamiento_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "equipamiento_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       alumno_evaluaciones_coach: {
         Row: {
           actitud: number | null
@@ -4466,6 +4517,52 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      equipamiento_items: {
+        Row: {
+          activo: boolean
+          codigo: string
+          created_at: string
+          descripcion: string
+          etapa: number
+          id: string
+          marcas: string[]
+          nombre: string
+          obligatorio: boolean
+          orden: number
+          prioridad: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          codigo: string
+          created_at?: string
+          descripcion?: string
+          etapa: number
+          id?: string
+          marcas?: string[]
+          nombre: string
+          obligatorio?: boolean
+          orden?: number
+          prioridad: string
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          codigo?: string
+          created_at?: string
+          descripcion?: string
+          etapa?: number
+          id?: string
+          marcas?: string[]
+          nombre?: string
+          obligatorio?: boolean
+          orden?: number
+          prioridad?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       event_accommodation_waitlist_requests: {
         Row: {

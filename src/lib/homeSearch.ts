@@ -40,7 +40,7 @@ export type HomeSearchAction =
 
 export type HomeSearchModuleId =
   | "horarios" | "entrenamientos" | "eventos" | "carreras" | "camps" | "mundial"
-  | "formacion" | "tienda" | "beneficios" | "cuenta" | "progreso";
+  | "formacion" | "tienda" | "beneficios" | "equipamiento" | "cuenta" | "progreso";
 
 export interface HomeSearchModule {
   id: HomeSearchModuleId;
@@ -73,6 +73,7 @@ const MODULES: HomeSearchModule[] = [
   { id: "formacion", label: "Formación", hint: "Programas con inscripción abierta", keywords: "formacion programa programas curso cursos iniciacion inicial aprender escuela principiante principiantes", action: { type: "navigate", to: "/asesoria" } },
   { id: "tienda", label: "Tienda", hint: "Indumentaria y productos", keywords: "tienda producto productos ropa indumentaria jersey comprar compra accesorios equipamiento", action: { type: "tab", tab: "tienda" } },
   { id: "beneficios", label: "Mis beneficios y cupones", hint: "Descuentos para alumnos", keywords: "beneficio beneficios cupon cupones descuento descuentos codigo codigos promo promocion", action: { type: "navigate", to: "/alumno/beneficios" } },
+  { id: "equipamiento", label: "Mi equipamiento", hint: "Qué tenés y qué te falta", keywords: "equipamiento equipo material materiales casco luces checklist lista indumentaria herramientas", action: { type: "navigate", to: "/alumno/equipamiento" } },
   { id: "cuenta", label: "Mi cuenta y pagos", hint: "Mensualidad y comprobantes", keywords: "cuenta pago pagos pagar cuota cuotas mensualidad factura facturas comprobante deuda saldo plan suscripcion", action: { type: "navigate", to: "/alumno/pagos" } },
   { id: "progreso", label: "Progreso", hint: "Tus objetivos y avances", keywords: "progreso avance avances objetivo objetivos estadisticas metricas evolucion", action: { type: "tab", tab: "progreso" } },
 ];

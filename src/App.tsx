@@ -15,6 +15,7 @@ import AdminLogin from "./pages/AdminLogin";
 import StudentDashboard from "./pages/StudentDashboard";
 import StudentPayments from "./pages/StudentPayments";
 import StudentBenefits from "./pages/StudentBenefits";
+import StudentEquipment from "./pages/StudentEquipment";
 import SetPassword from "./pages/SetPassword";
 import AdminLayout from "./pages/admin/AdminLayout";
 import ManageStudents from "./pages/admin/ManageStudents";
@@ -206,6 +207,7 @@ const App = () => (
           <Route path="/alumno/eventos" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentDashboard /></ProtectedRoute>} />
           <Route path="/alumno/tienda" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentDashboard /></ProtectedRoute>} />
           <Route path="/alumno/mas" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentDashboard /></ProtectedRoute>} />
+          <Route path="/alumno/equipamiento" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentEquipment /></ProtectedRoute>} />
           <Route path="/alumno/beneficios" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentBenefits /></ProtectedRoute>} />
           <Route path="/alumno/pagos" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentPayments /></ProtectedRoute>} />
           <Route path="/alumno/progreso" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><StudentDashboard /></ProtectedRoute>} />

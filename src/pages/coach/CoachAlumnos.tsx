@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Users, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { Tables } from "@/integrations/supabase/types";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EquipmentSummary } from "@/components/equipment/EquipmentSummary";
 import { coachGroupOptions, filterCoachStudents } from "@/lib/coachStudentFilters";
 
 type Alumno = Tables<"alumnos">;
@@ -18,6 +20,7 @@ const CoachAlumnos = () => {
   const [search, setSearch] = useState("");
   const [coachGrupos, setCoachGrupos] = useState<string[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [equipAlumno, setEquipAlumno] = useState<Alumno | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -112,12 +115,25 @@ const CoachAlumnos = () => {
                   <p className="font-medium text-foreground">{a.nombre} {a.apellido || ""}</p>
                   <p className="text-sm text-muted-foreground break-words">{a.email}</p>
                 </div>
-                <Badge variant="outline" className="shrink-0">{a.grupo}</Badge>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge variant="outline">{a.grupo}</Badge>
+                  <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setEquipAlumno(a)}>Equipamiento</Button>
+                </div>
               </CardContent>
             </Card>
           ))}
         </div>
       )}
+
+      <Dialog open={!!equipAlumno} onOpenChange={(o) => { if (!o) setEquipAlumno(null); }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{equipAlumno?.nombre} {equipAlumno?.apellido || ""}</DialogTitle>
+            <DialogDescription>Lo que el alumno marcó en «Mi equipamiento». Solo lectura.</DialogDescription>
+          </DialogHeader>
+          {equipAlumno && <EquipmentSummary alumnoId={equipAlumno.id} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

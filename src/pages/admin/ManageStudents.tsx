@@ -49,6 +49,7 @@ import { MedicalCertificateSection } from "@/components/admin/MedicalCertificate
 import { StudentDiscountSection } from "@/components/admin/StudentDiscountSection";
 import { StudentEmergencyFamilySection } from "@/components/admin/StudentEmergencyFamilySection";
 import { StudentNotesSection } from "@/components/admin/StudentNotesSection";
+import { EquipmentSummary } from "@/components/equipment/EquipmentSummary";
 import { StudentWeeklyEmailSection } from "@/components/admin/StudentWeeklyEmailSection";
 import StudentTrainingSitesSelector from "@/components/admin/StudentTrainingSitesSelector";
 
@@ -2024,6 +2025,8 @@ const ManageStudents = () => {
                     />
                     <Separator />
                     <StudentNotesSection alumnoId={drawerAlumno.id} />
+                    <Separator />
+                    <EquipmentSummary alumnoId={drawerAlumno.id} />
                     <Separator />
 
                     {/* Entrenamientos por email */}

@@ -1205,6 +1205,13 @@
       "when": 1797468351190,
       "tag": "0171_trip_receipt_due_now_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1797533616902,
+      "tag": "0172_mi_equipamiento",
+      "breakpoints": true
     }
   ]
 }

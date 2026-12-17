@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Calendar, ChevronRight, CreditCard, Dumbbell, Flag, GraduationCap, MapPin, Mountain, Search, ShoppingBag,
   Ticket, TrendingUp, Trophy, X, type LucideIcon,
-} from "lucide-react";
+ Backpack } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { isCatalogSellable, isFormationProgram } from "@/lib/programCatalogVisibility";
@@ -40,7 +40,7 @@ interface Group { key: string; label: string; options: Option[] }
 
 const MODULE_ICONS: Record<HomeSearchModuleId, LucideIcon> = {
   horarios: Calendar, entrenamientos: Dumbbell, eventos: MapPin, carreras: Flag, camps: Mountain, mundial: Trophy,
-  formacion: GraduationCap, tienda: ShoppingBag, beneficios: Ticket, cuenta: CreditCard, progreso: TrendingUp,
+  formacion: GraduationCap, tienda: ShoppingBag, beneficios: Ticket, equipamiento: Backpack, cuenta: CreditCard, progreso: TrendingUp,
 };
 const CATEGORY_LABEL: Record<HomeSearchCategory, string> = { carreras: "Carreras", camps: "Training Camps" };
 // Sin caché entre aperturas: cada vez que se abre el buscador se vuelve a consultar,
