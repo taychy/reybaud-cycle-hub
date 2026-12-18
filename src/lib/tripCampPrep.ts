@@ -68,6 +68,11 @@ export const requestCampExtra = async (reservationId: string, extra: CampExtra, 
 export const withdrawCampExtra = async (reservationId: string, requestId: string, accessToken?: string) =>
   campPrepSchema.parse(await prepRpc('withdraw_my_trip_camp_extra', 'guest_withdraw_trip_camp_extra', { p_reservation_id: reservationId, p_request_id: requestId }, accessToken));
 
+export const editCampExtraRequest = async (reservationId: string, request: CampRequest, quantity: number, serviceDate: string | null, accessToken?: string) =>
+  campPrepSchema.parse(await prepRpc('edit_my_trip_camp_extra', 'guest_edit_trip_camp_extra', {
+    p_reservation_id: reservationId, p_request_id: request.id, p_cantidad: quantity, p_service_date: serviceDate,
+  }, accessToken));
+
 const ACTIVE = new Set(['solicitada', 'confirmada', 'cargada']);
 export const isActiveRequest = (r: Pick<CampRequest, 'status'>) => ACTIVE.has(r.status);
 
@@ -164,3 +169,8 @@ export const addCampExtraAdmin = (reservationId: string, extra: Pick<CampExtra, 
 export const confirmChargeCampExtra = (requestId: string, serviceDate: string | null) =>
   assistedRpc('admin_confirm_charge_trip_camp_extra', { p_request_id: requestId, p_service_date: serviceDate, p_note: null });
 export const removeCampExtraAdmin = (requestId: string, note: string) => assistedRpc('admin_remove_trip_camp_extra', { p_request_id: requestId, p_note: note });
+
+// January camp must never fall back to the legacy direct-write panel on read errors.
+export const isSanLuisJanuaryCamp = (id: string) => id === '408a8eb8-fb62-4a50-ad6d-040bd5716797' || id === '5380df24-6bbf-4d25-81cd-a1ab2b41bd94';
+export const editCampExtraAdmin = (requestId: string, quantity: number, date: string | null, note: string) =>
+  assistedRpc('admin_edit_trip_camp_extra', { p_request_id: requestId, p_cantidad: quantity, p_service_date: date, p_note: note });

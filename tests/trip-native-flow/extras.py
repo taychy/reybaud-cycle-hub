@@ -81,6 +81,17 @@ s,d=add(rS,AD["bici_mini"],190000); check("extra de otro camp: rechazado",s>=400
 s,d=add(rS,AD["cena_cierre"],45000,date="2027-01-23"); check("extra inactivo: rechazado",s>=400,str(d)[:150])
 s,d=add(rS,AD["bici_full"],190000,qty=5); check("cantidad por encima del máximo: rechazada",s>=400,str(d)[:150])
 
+print("4b) Modificación atómica de extra (solo base aislada)")
+mealReq=sql(f"select id from trip_camp_extra_requests where reservation_id='{rS}' and addon_id='{AD['almuerzo']}' and service_date='2027-01-19' and status='cargada'")
+edit_args={"p_request_id":mealReq,"p_cantidad":1,"p_service_date":"2027-01-21","p_note":"Cambio de fecha de prueba"}
+snapshot=row(rS); meal_plan=plan(rS); side_before=side()
+s,d=rpc("admin_edit_trip_camp_extra",edit_args,alumna); check("alumno no puede modificar",s>=400 and row(rS)==snapshot,str(d)[:200])
+s,d=rpc("admin_edit_trip_camp_extra",{**edit_args,"p_service_date":"2027-01-20"},admin); check("fecha duplicada se rechaza sin quitar cargo",s>=400 and row(rS)==snapshot,str(d)[:200])
+s,d=rpc("admin_edit_trip_camp_extra",{**edit_args,"p_service_date":"2027-02-01"},admin); check("fecha inválida revierte toda la operación",s>=400 and row(rS)==snapshot and sql(f"select status from trip_camp_extra_requests where id='{mealReq}'")=="cargada",str(d)[:200])
+s,d=rpc("admin_edit_trip_camp_extra",edit_args,admin); check("admin mueve comida sin alterar total, pago ni cuotas",s==200 and row(rS)==snapshot and plan(rS)==meal_plan and side()==side_before,str(d)[:300])
+check("reporte: dos comidas cargadas, dos fechas, sin doble cargo",sql(f"select string_agg(service_date::text,',' order by service_date) from trip_camp_extra_requests where reservation_id='{rS}' and addon_id='{AD['almuerzo']}' and status='cargada'")=="2027-01-20,2027-01-21" and sql(f"select cantidad from reservation_addons where reservation_id='{rS}' and addon_id='{AD['almuerzo']}'")=="2")
+s,d=rpc("admin_edit_trip_camp_extra",edit_args,admin); check("reintento no duplica cargo",s>=400 and row(rS)==snapshot)
+
 print("5) Reserva totalmente pagada + extra, y pago del extra")
 bP,rP=book(MINI,PK["mini_doble"],f"pagada-{tag}@example.com")
 s,d=pay(rP,1070000); stP=row(rP)[0]; check("reserva saldada",row(rP)[1:5]==["pago_validado","1070000","1070000","0"],str(row(rP)))
@@ -96,7 +107,7 @@ s,d=rpc("admin_remove_trip_camp_extra",{"p_request_id":reqP,"p_note":"Prueba de 
 print("6) Baja auditada de un extra impago")
 s,d=rpc("admin_remove_trip_camp_extra",{"p_request_id":reqS,"p_note":"x"},admin); check("la baja exige motivo",s>=400 and row(rS)[2]=="1530000")
 s,d=rpc("admin_remove_trip_camp_extra",{"p_request_id":reqS,"p_note":"Prueba de baja"},alumna); check("la alumna no puede quitarlo",s>=400 and row(rS)[2]=="1530000")
-s,d=rpc("admin_remove_trip_camp_extra",{"p_request_id":reqS,"p_note":"Prueba de baja"},admin); check("administración lo quita: baja 30.000",s==200 and row(rS)[2:5]==["1500000","0","1500000"] and sql(f"select count(*) from audit_log where action='reserva.extra.quitado' and entity_id='{rS}'")=="1",str(d)[:200]+str(row(rS)))
+s,d=rpc("admin_remove_trip_camp_extra",{"p_request_id":reqS,"p_note":"Prueba de baja"},admin); check("administración lo quita: baja 30.000",s==200 and row(rS)[2:5]==["1500000","0","1500000"] and sql(f"select count(*) from audit_log where action='reserva.extra.quitado' and entity_id='{rS}' and details->>'request_id'='{reqS}'")=="1",str(d)[:200]+str(row(rS)))
 s,d=rpc("admin_remove_trip_camp_extra",{"p_request_id":reqS,"p_note":"Prueba de baja"},admin); check("quitar dos veces no resta dos veces",s>=400 and row(rS)[2]=="1500000")
 s,d=http("/rest/v1/reservation_addons?reservation_id=eq."+rS,None,admin,"DELETE"); check("borrado directo de extras sigue cerrado",row(rS)[2]=="1500000" and sql(f"select count(*) from reservation_addons where reservation_id='{rS}'")=="1")
 

@@ -2,10 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ get: vi.fn(), ask: vi.fn(), withdraw: vi.fn(), save: vi.fn() }));
+const m = vi.hoisted(() => ({ get: vi.fn(), ask: vi.fn(), withdraw: vi.fn(), save: vi.fn(), edit: vi.fn() }));
 vi.mock('@/lib/tripCampPrep', async original => ({
   ...await original<typeof import('@/lib/tripCampPrep')>(),
-  getCampPrep: m.get, requestCampExtra: m.ask, withdrawCampExtra: m.withdraw, saveCampPrep: m.save,
+  getCampPrep: m.get, requestCampExtra: m.ask, withdrawCampExtra: m.withdraw, saveCampPrep: m.save, editCampExtraRequest: m.edit,
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 import TripCampPrep from './TripCampPrep';
@@ -46,6 +46,16 @@ describe('Preparar mi camp · titular', () => {
     expect(screen.queryByRole('button', { name: 'Pedir Masaje 40 minutos' })).toBeNull();
     fireEvent.click(within(list).getByRole('button', { name: 'Quitar' }));
     await waitFor(() => expect(m.withdraw).toHaveBeenCalledExactlyOnceWith(R, '00000000-0000-4000-8000-0000000000b2'));
+  });
+  it('permite cambiar una fecha pendiente de forma atómica sin cargar otro pedido', async () => {
+    const pending = { ...base().requests[0], addon_id: base().extras[1].id, status: 'solicitada', nombre: 'Cena regular' };
+    m.get.mockResolvedValue(base({ requests: [pending] })); m.edit.mockResolvedValue(base());
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Modificar pedido' }));
+    fireEvent.change(screen.getByLabelText('Nueva fecha del pedido'), { target: { value: '2027-01-22' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambio' }));
+    await waitFor(() => expect(m.edit).toHaveBeenCalledWith(R, pending, 1, '2027-01-22'));
+    expect(m.ask).not.toHaveBeenCalled(); expect(m.withdraw).not.toHaveBeenCalled();
   });
   it('reserva cancelada o vencida: solo lectura, sin pedir ni guardar', async () => {
     m.get.mockResolvedValue(base({ editable: false }));

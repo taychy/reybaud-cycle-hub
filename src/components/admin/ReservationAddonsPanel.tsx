@@ -13,7 +13,7 @@ import { isNocheExtra, unidadesPorTiming, nocheTimingShortLabel, NOCHE_TIMING_OP
 import ExtraNightEditDialog from "@/components/admin/ExtraNightEditDialog";
 import TripCampPrepAdminSummary from "@/components/admin/TripCampPrepAdminSummary";
 import { useQuery } from "@tanstack/react-query";
-import { getCampPrep } from "@/lib/tripCampPrep";
+import { getCampPrep, isSanLuisJanuaryCamp } from "@/lib/tripCampPrep";
 
 
 // Jornada 5-9/11: los tres extras permanecen inactivos para venta pública.
@@ -69,7 +69,9 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
   const [additionalDayEligible, setAdditionalDayEligible] = useState(false);
 
   // Camp reservations (Preparar mi camp): extras are added, confirmed and removed only through the audited server actions.
-  const campMode = !!useQuery({ queryKey: ['trip-camp-prep', reservationId], queryFn: () => getCampPrep(reservationId), retry: false }).data;
+  const januaryCamp = isSanLuisJanuaryCamp(eventId);
+  const campQuery = useQuery({ queryKey: ['trip-camp-prep', reservationId], queryFn: () => getCampPrep(reservationId), retry: false });
+  const campMode = januaryCamp || campQuery.isLoading || !!campQuery.data;
   const load = useCallback(async () => {
     setLoading(true);
     const [{ data: addons }, { data: contractedRows }, { data: reservation }, { data: dayConfigs }, { data: rescheduling }] = await Promise.all([
@@ -223,7 +225,7 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
 
   return (
     <div className="space-y-3">
-      <TripCampPrepAdminSummary reservationId={reservationId} onChanged={() => { load(); onChanged?.(); }} />
+      <TripCampPrepAdminSummary reservationId={reservationId} showErrors={januaryCamp} onChanged={() => { load(); onChanged?.(); }} />
       <div className="flex items-center gap-2">
         <ShoppingBag className="w-4 h-4 text-violet-400" />
         <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex-1">Extras contratados</h4>

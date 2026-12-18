@@ -7,20 +7,21 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { formatPrice } from '@/lib/currency';
 import {
   JERSEY_SIZES, PELOTONES, REQUEST_STATUS_LABEL, buildCampPrepPayload, canRequestExtra, extraNightHint, extraPriceLabel, formatCampDate, getCampPrep,
-  isCampPrepUnavailable, mealDatesAvailable, requestCampExtra, saveCampPrep, withdrawCampExtra, type CampExtra, type CampPrep, type CampPrepFields,
+  isCampPrepUnavailable, mealDatesAvailable, requestCampExtra, saveCampPrep, withdrawCampExtra, editCampExtraRequest, type CampRequest, type CampExtra, type CampPrep, type CampPrepFields,
 } from '@/lib/tripCampPrep';
 
 const fmt = (n: number, c: string) => formatPrice(n, c as never);
 const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text-sm';
 
 /** Individual camp preparation for the holder of ONE assisted reservation: signed in, or an external participant on their own private link (accessToken). */
-export default function TripCampPrep({ reservationId, accessToken }: { reservationId: string; accessToken?: string }) {
+export default function TripCampPrep({ reservationId, accessToken, onRefresh }: { reservationId: string; accessToken?: string; onRefresh?: () => void }) {
   const qc = useQueryClient();
   const tk: [string] | [] = accessToken ? [accessToken] : [];
   const key = ['trip-camp-prep', reservationId, accessToken ? 'guest' : 'owner'];
   const query = useQuery({ queryKey: key, queryFn: () => getCampPrep(reservationId, ...tk), retry: false });
   const [fields, setFields] = useState<CampPrepFields>({});
   const [message, setMessage] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
   useEffect(() => { if (query.data) setFields(query.data.prep as CampPrepFields); }, [query.data]);
   const done = (text: string) => (data: CampPrep) => { qc.setQueryData(key, data); setMessage(text); };
   const failed = (fallback: string) => (e: Error) => { setMessage(e.message || fallback); void query.refetch(); };
@@ -37,16 +38,23 @@ export default function TripCampPrep({ reservationId, accessToken }: { reservati
     onSuccess: done('Pedido retirado.'), onError: failed('No pudimos retirar el pedido.'),
   });
 
+  const edit = useMutation({
+    mutationFn: (v: { r: CampRequest; qty: number; date: string | null }) => editCampExtraRequest(reservationId, v.r, v.qty, v.date, ...tk),
+    onSuccess: (data) => { done('Pedido modificado, pendiente de confirmación.')(data); setEditing(null); },
+    onError: failed('No pudimos modificar el pedido.'),
+  });
+  const refresh = async () => { await query.refetch(); onRefresh?.(); };
   if (query.isLoading) return <p role="status" className="text-sm">Cargando “Preparar mi camp”…</p>;
   // On a private link the form only exists for trips and reservations the server scopes to this link.
   if (query.error && accessToken && /no autorizado/i.test((query.error as Error).message ?? '')) return null;
   if (query.error) return <section aria-label="Preparar mi camp" className="border border-border rounded-lg p-4 text-sm">
     <h3 className="text-xl mb-1">Preparar mi camp</h3>
     <p>{isCampPrepUnavailable(query.error) ? 'Muy pronto vas a poder completar tu ficha del camp desde acá.' : 'No pudimos abrir tu ficha. Si la reserva no está a tu nombre, consultá a administración.'}</p>
+    <Button size="sm" variant="outline" onClick={() => void refresh()}>Reintentar</Button>
   </section>;
   const data = query.data!;
   const ro = !data.editable;
-  const busy = ask.isPending || withdraw.isPending;
+  const busy = ask.isPending || withdraw.isPending || edit.isPending;
   const set = (k: keyof CampPrepFields, v: string | boolean) => setFields(prev => ({ ...prev, [k]: v }));
   const text = (k: keyof CampPrepFields, label: string, type = 'text') => <div className="space-y-1">
     <Label htmlFor={`cp-${k}`}>{label}</Label>
@@ -59,7 +67,7 @@ export default function TripCampPrep({ reservationId, accessToken }: { reservati
     </select>
   </div>;
   return <section aria-label="Preparar mi camp" className="border border-border rounded-lg p-4 space-y-4">
-    <div><h3 className="text-2xl">Preparar mi camp</h3><p className="text-xs text-muted-foreground">Solo vos ves y editás esta ficha. Nada de lo que marques acá genera cobros.</p></div>
+    <div><h3 className="text-2xl">Preparar mi camp</h3><p className="text-xs text-muted-foreground">Completá tu ficha y gestioná tus extras. Los pedidos pendientes no generan cobros.</p></div>
     {ro && <p role="status" className="text-sm">Esta reserva no admite cambios.</p>}
     <div className="grid gap-3 sm:grid-cols-2">
       {select('jersey', 'Talle de jersey', JERSEY_SIZES.map(s => ({ value: s, label: s })))}
@@ -77,12 +85,13 @@ export default function TripCampPrep({ reservationId, accessToken }: { reservati
     {!ro && <Button onClick={() => save.mutate()} disabled={save.isPending}>Guardar mi ficha</Button>}
 
     <div className="space-y-2">
-      <h4 className="font-semibold">Extras</h4>
+      <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Extras</h4><Button size="sm" variant="outline" disabled={query.isFetching || busy || save.isPending} onClick={() => void refresh()}>Actualizar</Button></div>
       {data.extras.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay extras habilitados para tu paquete.</p> :
         <ul className="space-y-2">{data.extras.map(item => <ExtraRow key={item.id} item={item} data={data} busy={busy}
           onAsk={(qty, date) => ask.mutate({ item, qty, date })} />)}</ul>}
     </div>
 
+    {data.requests.some(r => r.status === 'cargada') && <div className="text-sm space-y-1"><p className="font-medium">Extras incorporados a tu reserva</p>{Array.from(new Set(data.requests.filter(r => r.status === 'cargada').map(r => r.currency))).map(c => <p key={c}>{fmt(data.requests.filter(r => r.status === 'cargada' && r.currency === c).reduce((n, r) => n + r.unit_price * r.cantidad, 0), c)}</p>)}</div>}
     {data.requests.length > 0 && <div className="space-y-2">
       <h4 className="font-semibold">Mis pedidos</h4>
       <ul className="space-y-2" aria-label="Mis pedidos">{data.requests.map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border border-border/60 rounded-md p-2 text-sm">
@@ -90,7 +99,11 @@ export default function TripCampPrep({ reservationId, accessToken }: { reservati
           <p className="font-medium break-words">{r.nombre}{r.service_date ? ` · ${formatCampDate(r.service_date)}` : r.meal_slot ? ' · fecha a confirmar' : ''}{r.cantidad > 1 ? ` ×${r.cantidad}` : ''}</p>
           <p className="text-xs">{fmt(r.unit_price * r.cantidad, r.currency)} · {REQUEST_STATUS_LABEL[r.status]}{r.status === 'rechazada' && r.decision_note ? `: ${r.decision_note}` : ''}</p>
         </div>
-        {!ro && r.status === 'solicitada' && <Button size="sm" variant="outline" disabled={busy} onClick={() => withdraw.mutate(r.id)}>Quitar</Button>}
+        {!ro && r.status === 'solicitada' && <div className="flex gap-2 flex-wrap">
+          {data.extras.some(x => x.id === r.addon_id && (x.per_date || x.max > 1)) && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(editing === r.id ? null : r.id)}>Modificar pedido</Button>}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => withdraw.mutate(r.id)}>Quitar</Button>
+        </div>}
+        {!ro && r.status === 'solicitada' && editing === r.id && <PendingExtraEdit request={r} data={data} busy={busy} onSave={(qty, date) => edit.mutate({ r, qty, date })} />}
       </li>)}</ul>
     </div>}
     <p className="text-xs text-muted-foreground">Pedir un extra no suma a tu saldo ni cambia tus cuotas: administración confirma disponibilidad y precio antes de agregarlo, y te avisa cómo sigue.</p>
@@ -119,4 +132,17 @@ function ExtraRow({ item, data, busy, onAsk }: { item: CampExtra; data: CampPrep
       <Button size="sm" aria-label={`Pedir ${item.nombre}`} disabled={busy || (item.per_date && !chosen)} onClick={() => { onAsk(item.per_date ? 1 : qty, item.per_date ? chosen : null); setDate(''); }}>Pedir</Button>
     </div>}
   </li>;
+}
+
+function PendingExtraEdit({ request, data, busy, onSave }: { request: CampRequest; data: CampPrep; busy: boolean; onSave: (qty: number, date: string | null) => void }) {
+  const item = data.extras.find(x => x.id === request.addon_id);
+  const [qty, setQty] = useState(request.cantidad);
+  const [date, setDate] = useState(request.service_date ?? '');
+  if (!item) return null;
+  const dates = item.per_date ? mealDatesAvailable(item, { ...data, requests: data.requests.filter(r => r.id !== request.id) }) : [];
+  const valid = (item.per_date ? dates.includes(date) : qty >= 1 && qty <= item.max) && (qty !== request.cantidad || date !== (request.service_date ?? ''));
+  return <div className="w-full flex flex-wrap gap-2 items-center">
+    {item.per_date ? <select aria-label="Nueva fecha del pedido" className={selectClass} value={date} onChange={e => setDate(e.target.value)}>{dates.map(d => <option key={d} value={d}>{formatCampDate(d)}</option>)}</select> : <select aria-label="Nueva cantidad del pedido" className={selectClass} value={qty} onChange={e => setQty(Number(e.target.value))}>{Array.from({length: item.max}, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}</select>}
+    <span>{fmt(qty * request.unit_price, request.currency)}</span><Button size="sm" disabled={busy || !valid} onClick={() => onSave(qty, item.per_date ? date : null)}>Guardar cambio</Button>
+  </div>;
 }

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatPrice } from '@/lib/currency';
+import TripCampPrepAdminSummary from './TripCampPrepAdminSummary';
 import {
   campDates, confirmChargeCampExtra, decideCampExtra, formatCampDate, getCampEventDates, isCampPrepUnavailable, listCampExtrasAdmin, needsDateToConfirm, priceChanged,
   type AdminCampRequest,
@@ -19,10 +20,11 @@ export default function TripCampExtrasAdminPanel({ eventId }: { eventId: string 
   const q = useQuery({ queryKey: key, queryFn: () => listCampExtrasAdmin(eventId), retry: false });
   const range = useQuery({ queryKey: ['trip-camp-event-dates', eventId], queryFn: () => getCampEventDates(eventId), retry: false });
   const [all, setAll] = useState(false);
+  const [manage, setManage] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [reject, setReject] = useState<{ id: string; note: string } | null>(null);
   const [dates, setDates] = useState<Record<string, string>>({});
-  const settle = { onSuccess: () => { setMessage('Listo. El pedido quedó actualizado.'); setReject(null); void qc.invalidateQueries({ queryKey: key }); }, onError: (e: Error) => setMessage(e.message || 'No se pudo completar la acción.') };
+  const settle = { onSuccess: () => { setMessage('Listo. El pedido quedó actualizado.'); setReject(null); void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ['trip-camp-extras-report'] }); void qc.invalidateQueries({ queryKey: ['trip-camp-prep'] }); void qc.invalidateQueries({ queryKey: ['trip-extras-summary'] }); }, onError: (e: Error) => setMessage(e.message || 'No se pudo completar la acción.') };
   const decide = useMutation({ mutationFn: (v: { id: string; action: 'confirmar' | 'rechazar'; note: string | null; date: string | null }) => decideCampExtra(v.id, v.action, v.note, v.date), ...settle });
   const charge = useMutation({ mutationFn: (id: string) => confirmChargeCampExtra(id, null), ...settle });
   const busy = decide.isPending || charge.isPending;
@@ -47,6 +49,8 @@ export default function TripCampExtrasAdminPanel({ eventId }: { eventId: string 
         <div className="min-w-0"><p className="font-medium break-words">{p.nombre}{!p.activa && <span className="text-muted-foreground font-normal"> · reserva cancelada o vencida</span>}</p>
           <p className="text-xs text-muted-foreground break-words">{p.paquete ?? 'Sin paquete'} · {p.incluye_gastronomia ? 'almuerzos y cenas incluidos' : 'sin almuerzos ni cenas incluidos'}</p>
           <p className="text-xs break-words">Jersey {String(p.prep.jersey ?? '—')} · Pelotón {p.prep.peloton === 'no_se' ? 'No sé' : String(p.prep.peloton ?? '—')}{p.prep.dieta ? ` · ${String(p.prep.dieta)}` : ''}{p.prep.alergias ? ` · alergias: ${String(p.prep.alergias)}` : ''}{p.prep.bici_transporte_interes ? ' · interés traslado de bici' : ''}{p.prep.noche_extra_interes ? ' · interés noche previa' : ''}</p></div>
+        {p.activa && <Button size="sm" variant="outline" onClick={() => setManage(manage === p.reservation_id ? null : p.reservation_id)}>{manage === p.reservation_id ? 'Cerrar gestión' : 'Gestionar extras'}</Button>}
+        {manage === p.reservation_id && <TripCampPrepAdminSummary reservationId={p.reservation_id} showErrors />}
         {p.requests.length === 0 ? <p className="text-xs text-muted-foreground">Sin pedidos de extras.</p> :
           <ul className="space-y-2">{p.requests.map(r => {
             const open = r.status === 'solicitada'; const needDate = open && needsDateToConfirm(r); const changed = priceChanged(r);

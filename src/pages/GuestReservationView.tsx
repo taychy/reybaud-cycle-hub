@@ -168,12 +168,13 @@ export default function GuestReservationView() {
     document.title = "Mi reserva · Reybaud";
   }, []);
 
-  const load = async () => {
+  const load = async (background = false) => {
     if (!token) return;
-    setLoading(true);
+    if (!background) setLoading(true);
     const { data: res, error: err } = await supabase.rpc("get_guest_reservation_by_token", { _token: token });
     if (err) { setError("No pudimos cargar tu reserva."); setLoading(false); return; }
     if (!res) { setError("El enlace no es válido o expiró."); setLoading(false); return; }
+    setError(null);
     setData(res as unknown as GuestData);
     setLoading(false);
   };
@@ -448,7 +449,7 @@ export default function GuestReservationView() {
 
               {isSanLuisEvent(r.event_id) && token && (
                 <div className="pt-3 border-t">
-                  <TripCampPrep reservationId={r.id} accessToken={token} />
+                  <TripCampPrep reservationId={r.id} accessToken={token} onRefresh={() => void load(true)} />
                 </div>
               )}
             </CardContent>
