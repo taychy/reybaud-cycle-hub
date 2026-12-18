@@ -144,7 +144,7 @@ export default function PublicJornada({ fixedSlug }: { fixedSlug?: string } = {}
           <div className="space-y-2 text-sm text-muted-foreground">
             <p className="flex items-center gap-2"><CalendarDays className="w-4 h-4 shrink-0" />Sábado 19 de diciembre de 2026</p>
             <p className="flex items-center gap-2"><Clock3 className="w-4 h-4 shrink-0" />Taller 10:15–12:00 · en bici 9:00–13:00</p>
-            <p className="flex items-center gap-2"><MapPin className="w-4 h-4 shrink-0" />Scott San Isidro · en bici desde Parque Sarmiento</p>
+            <p className="flex items-center gap-2"><MapPin className="w-4 h-4 shrink-0" />Scott San Isidro · Av. del Libertador 15.232</p>
           </div></> : <><h1 className="font-display text-3xl">{status?.title || "Jornada especial"}</h1>
           {status?.date && <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarDays className="w-4 h-4 shrink-0" />{status.date.split("-").reverse().join("/")}</p>}</>}
         </section>
@@ -207,11 +207,11 @@ export default function PublicJornada({ fixedSlug }: { fixedSlug?: string } = {}
           <p className="text-sm text-muted-foreground">Scott ofrece agua, turrones, barritas, bananas y maní. Abierto también a personas sin cuenta.</p>
         </div>
       </details>}
-      {!saved && isTech && <details open className="border-y border-border py-4">
+      {!saved && isTech && <details className="border-y border-border py-4">
         <summary className="cursor-pointer font-semibold text-primary">Programa de la jornada</summary>
         <div className="pt-5 space-y-4">
-          <div className="flex gap-3"><Bike className="w-5 h-5 text-primary shrink-0 mt-1" /><div><p className="font-semibold">9:00 · Salida en bici desde Parque Sarmiento</p><p className="text-sm text-muted-foreground">Solo para quienes van pedaleando. En auto, el encuentro es 10:15 directo en Scott San Isidro.</p></div></div>
-          <div className="flex gap-3"><Wrench className="w-5 h-5 text-primary shrink-0 mt-1" /><div><p className="font-semibold">10:15–11:30 · Taller práctico, todos juntos</p><p className="text-sm text-muted-foreground">Cada alumno configura su dispositivo con los profes: pantallas, sensores y sincronización.</p></div></div>
+          <div className="flex gap-3"><Bike className="w-5 h-5 text-primary shrink-0 mt-1" /><div><p className="font-semibold">9:00 · Pedaleo a Scott San Isidro</p><p className="text-sm text-muted-foreground">Desde Parque Sarmiento, practicando circulación individual y grupal. En auto, encuentro 10:15 en Scott San Isidro.</p></div></div>
+          <div className="flex gap-3"><Wrench className="w-5 h-5 text-primary shrink-0 mt-1" /><div><p className="font-semibold">10:15–11:30 · Taller práctico, todos juntos</p><p className="text-sm text-muted-foreground">Cada alumno configura su dispositivo con los profes: pantallas y campos de datos, sensores, zonas de entrenamiento, sincronización con Strava, Garmin Connect e Intervals.icu, navegación GPX y entrenamientos estructurados.</p></div></div>
           <p><strong>11:30–12:00 · Consultas y prueba</strong><br /><span className="text-sm text-muted-foreground">Fin de la jornada para quienes vinieron en auto (sin rodada).</span></p>
           <p><strong>12:00–13:00 · Regreso pedaleando</strong><br /><span className="text-sm text-muted-foreground">A Parque Sarmiento, para quienes vinieron en bici.</span></p>
           <div className="flex gap-3"><Smartphone className="w-5 h-5 text-primary shrink-0 mt-1" /><div><p className="font-semibold">Qué traer</p><p className="text-sm text-muted-foreground">Celular y ciclocomputador cargados, apps con sesión iniciada y sensores disponibles.</p></div></div>
