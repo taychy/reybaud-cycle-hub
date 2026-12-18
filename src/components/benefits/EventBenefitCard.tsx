@@ -1,5 +1,5 @@
-import scottLogo from "@/assets/email/scott-sports-logo-white.png";
-import scottPhoto from "@/assets/events/scott-marathon-edicion-2026.jpg";
+import scottLogo from "@/assets/email/scott-sports-logo-white.png.asset.json";
+import scottPhoto from "@/assets/events/scott-marathon-edicion-2026.jpg.asset.json";
 import { ChevronDown, MapPin, Mountain } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -65,9 +65,9 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
     return (
       <article aria-label={embedded ? "Beneficio de alumno: " + benefit.event_title : benefit.event_title} className="space-y-3 text-foreground">
         <header className="relative isolate overflow-hidden rounded-xl bg-black px-5 py-7 text-white">
-          <img src={scottPhoto} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
+          <img src={scottPhoto.url} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black via-black/75 to-transparent" />
-          <img src={scottLogo} alt="SCOTT" className="w-36 max-h-14 object-contain object-left" />
+          <img src={scottLogo.url} alt="SCOTT" className="w-36 max-h-14 object-contain object-left" />
           <p className="mt-2 flex items-center gap-1 text-sm font-semibold"><MapPin aria-hidden className="size-4" /> Pilar y San Isidro</p>
         </header>
         {!isOpenEndedBenefit(benefit.valid_until) && <p>Usalo hasta el {formatBenefitDate(benefit.valid_until)} inclusive</p>}
