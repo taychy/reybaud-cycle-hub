@@ -73,6 +73,14 @@ export const editCampExtraRequest = async (reservationId: string, request: CampR
     p_reservation_id: reservationId, p_request_id: request.id, p_cantidad: quantity, p_service_date: serviceDate,
   }, accessToken));
 
+/** Explicit owner consent: one transactional action updates the charge and the report. */
+export const manageCampExtra = async (reservationId: string, action: 'add' | 'edit' | 'remove', input: { requestId?: string; addonId?: string; qty?: number; price?: number | null; date?: string | null }, accessToken?: string) =>
+  campPrepSchema.parse(await prepRpc('manage_my_trip_camp_extra', 'guest_manage_trip_camp_extra', {
+    p_reservation_id: reservationId, p_action: action, p_request_id: input.requestId ?? null,
+    p_addon_id: input.addonId ?? null, p_cantidad: input.qty ?? null,
+    p_expected_price: input.price ?? null, p_service_date: input.date ?? null,
+  }, accessToken));
+
 const ACTIVE = new Set(['solicitada', 'confirmada', 'cargada']);
 export const isActiveRequest = (r: Pick<CampRequest, 'status'>) => ACTIVE.has(r.status);
 

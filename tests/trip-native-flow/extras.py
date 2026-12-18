@@ -92,6 +92,25 @@ s,d=rpc("admin_edit_trip_camp_extra",edit_args,admin); check("admin mueve comida
 check("reporte: dos comidas cargadas, dos fechas, sin doble cargo",sql(f"select string_agg(service_date::text,',' order by service_date) from trip_camp_extra_requests where reservation_id='{rS}' and addon_id='{AD['almuerzo']}' and status='cargada'")=="2027-01-20,2027-01-21" and sql(f"select cantidad from reservation_addons where reservation_id='{rS}' and addon_id='{AD['almuerzo']}'")=="2")
 s,d=rpc("admin_edit_trip_camp_extra",edit_args,admin); check("reintento no duplica cargo",s>=400 and row(rS)==snapshot)
 
+print("4c) Titular: contratación, cambio y baja directos")
+self_args={"p_reservation_id":rS,"p_action":"add","p_request_id":None,"p_addon_id":AD["bici_full"],"p_cantidad":1,"p_expected_price":190000,"p_service_date":None}
+before_self=row(rS); before_plan=plan(rS)
+s,d=rpc("manage_my_trip_camp_extra",{**self_args,"p_reservation_id":rA},alumna); check("el titular no modifica una reserva ajena",s>=400,str(d)[:150])
+s,d=rpc("manage_my_trip_camp_extra",{**self_args,"p_expected_price":1},alumna); check("no acepta precio manipulado",s>=400 and row(rS)==before_self,str(d)[:150])
+s,d=rpc("manage_my_trip_camp_extra",self_args,alumna); check("contratación propia suma al saldo",s==200 and int(row(rS)[2])==int(before_self[2])+190000 and plan(rS)==before_plan,str(d)[:200])
+self_req=sql(f"select id from trip_camp_extra_requests where reservation_id='{rS}' and addon_id='{AD['bici_full']}' and status='cargada'")
+s,d=rpc("manage_my_trip_camp_extra",self_args,alumna); check("reintento no duplica",s==200 and int(row(rS)[2])==int(before_self[2])+190000)
+s,d=rpc("manage_my_trip_camp_extra",{**self_args,"p_action":"edit","p_request_id":self_req,"p_cantidad":2},alumna); check("cambio de cantidad actualiza saldo",s==200 and int(row(rS)[2])==int(before_self[2])+380000 and plan(rS)==before_plan,str(d)[:200])
+s,d=rpc("manage_my_trip_camp_extra",{**self_args,"p_action":"remove","p_request_id":self_req},alumna); check("baja del extra impago resta saldo",s==200 and row(rS)==before_self and plan(rS)==before_plan,str(d)[:200])
+
+guest_token=sql(f"select coalesce(r.access_token,e.access_token) from event_reservations r join event_external_participants e on e.id=r.external_participant_id where r.id='{rA}'")
+guest_args={**self_args,"p_reservation_id":rA,"p_addon_id":AD["masaje40"],"p_expected_price":30000,"p_token":guest_token}
+gb=row(rA)
+s,d=rpc("guest_manage_trip_camp_extra",{**guest_args,"p_token":"x"*32}); check("token ajeno no contrata",s>=400 and row(rA)==gb,str(d)[:200])
+s,d=rpc("guest_manage_trip_camp_extra",guest_args); check("externo contrata con enlace privado",s==200 and int(row(rA)[2])==int(gb[2])+30000,str(d)[:200])
+guest_req=sql(f"select id from trip_camp_extra_requests where reservation_id='{rA}' and addon_id='{AD['masaje40']}' and status='cargada'")
+s,d=rpc("guest_manage_trip_camp_extra",{**guest_args,"p_action":"remove","p_request_id":guest_req}); check("externo puede quitar extra impago",s==200 and row(rA)==gb,str(d)[:200])
+
 print("5) Reserva totalmente pagada + extra, y pago del extra")
 bP,rP=book(MINI,PK["mini_doble"],f"pagada-{tag}@example.com")
 s,d=pay(rP,1070000); stP=row(rP)[0]; check("reserva saldada",row(rP)[1:5]==["pago_validado","1070000","1070000","0"],str(row(rP)))
