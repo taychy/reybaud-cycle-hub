@@ -47,38 +47,6 @@ const StudentBenefits = () => {
             </div>
           )}
 
-          {q.data?.access && (
-            <details className="group rounded-xl border border-border bg-card text-sm text-card-foreground">
-              <summary className="cursor-pointer p-4 marker:text-primary">
-                <span className="font-heading font-semibold">SCOTT · Pilar y San Isidro</span>
-                <span className="block mt-1">Hasta 15% de descuento y 2×1 en service</span>
-                <span className="block mt-2 font-medium text-primary group-open:hidden">Ver beneficios y condiciones</span>
-                <span className="hidden mt-2 font-medium text-primary group-open:block">Ocultar detalles</span>
-              </summary>
-              <div className="divide-y divide-border px-4 border-t border-border">
-                <section className="py-4 space-y-2">
-                  <h2 className="font-semibold">Para alumnos Reybaud</h2>
-                  <p><strong>Bicicletas y accesorios</strong> · 10% de descuento en efectivo o por transferencia.</p>
-                  <p><strong>Repuestos durante el service</strong> · 15% de descuento en efectivo o 10% de descuento y 3 cuotas sin interés.</p>
-                </section>
-                <section className="py-4 space-y-2">
-                  <h2 className="font-semibold">Carreras objetivo de la escuela</h2>
-                  <p><strong>2×1 en service</strong> para alumnos Reybaud. Un service antes y otro después de cada carrera objetivo.</p>
-                </section>
-                <section className="py-4 space-y-2">
-                  <h2 className="font-semibold">Scott Marathon 2027</h2>
-                  <p><strong>Alumnos Reybaud</strong> · Diagnóstico gratuito de la bicicleta para la carrera.</p>
-                  <p className="font-medium">Si participás en la carrera</p>
-                  <ul className="list-disc pl-5 space-y-2 marker:text-primary">
-                    <li>Recarga de líquido tubeless sin cargo.</li>
-                    <li>10% de descuento en efectivo en una bicicleta Scott nueva.</li>
-                    <li>Accesorios e indumentaria con 15% de descuento en efectivo o 10% de descuento y 3 cuotas sin interés.</li>
-                  </ul>
-                </section>
-              </div>
-            </details>
-          )}
-
           {q.data?.access && q.data.benefits.length === 0 && (
             <div className="rounded-xl border border-border bg-card p-5 text-center space-y-2">
               <Ticket className="mx-auto h-6 w-6 text-primary" aria-hidden="true" />
