@@ -1212,6 +1212,13 @@
       "when": 1797533616902,
       "tag": "0172_mi_equipamiento",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1797533616903,
+      "tag": "0173_trip_camp_extra_admin_edit",
+      "breakpoints": true
     }
   ]
 }

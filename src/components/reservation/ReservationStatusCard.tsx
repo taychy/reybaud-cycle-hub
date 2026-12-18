@@ -44,6 +44,8 @@ import { StudentTermsPendingBanner } from "./ReservationTermsPending";
 import ReschedulingEntry from "@/components/rescheduling/ReschedulingEntry";
 import StudentTripAssistedReceipt from "./StudentTripAssistedReceipt";
 import TripCampPrep from "./TripCampPrep";
+import { useQuery } from "@tanstack/react-query";
+import { getCampPrep, isSanLuisJanuaryCamp } from "@/lib/tripCampPrep";
 import { useTripNativeFlow, useTripMpEnabled } from "@/hooks/useTripNativeFlow";
 
 interface Reservation {
@@ -216,7 +218,7 @@ interface ChecklistItem {
   actionType: "bike" | "pedals" | "document" | "payment" | "extras" | "food" | "choice" | "none";
 }
 
-const buildChecklist = (reservation: Reservation, meta: any, checklistData: Record<string, any>): ChecklistItem[] => {
+const buildChecklist = (reservation: Reservation, meta: any, checklistData: Record<string, any>, januaryCamp = false): ChecklistItem[] => {
   const items: ChecklistItem[] = [
     {
       id: "reserva",
@@ -231,7 +233,7 @@ const buildChecklist = (reservation: Reservation, meta: any, checklistData: Reco
       label: "Configurar mi viaje",
       description: "Habitación, comidas, bici y extras",
       icon: Package,
-      completed: !!checklistData["extras"]?.completed,
+      completed: !!checklistData[januaryCamp ? "camp_prep" : "extras"]?.completed,
       actionType: "extras",
     },
     {
@@ -326,6 +328,9 @@ const StandardReservationStatusCard = ({
   // Trip-like events show full onboarding (checklist + stepper + payment plan).
   // School events (record_hora, carrera, otro) show only the confirmation banner.
   const isTripLike = eventType === "camp" || eventType === "viaje";
+  const januaryCamp = isSanLuisJanuaryCamp(eventId) && reservation.created_by === "public_assisted";
+  const campPrep = useQuery({ queryKey: ['trip-camp-prep', reservation.id, 'owner'], queryFn: () => getCampPrep(reservation.id), enabled: januaryCamp, retry: false });
+  const openCampPrep = () => document.getElementById(`camp-prep-${reservation.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   const { toast } = useToast();
   const [showPaymentDrawer, setShowPaymentDrawer] = useState(false);
   const [preselectedInstallmentId, setPreselectedInstallmentId] = useState<string | null>(null);
@@ -361,6 +366,8 @@ const StandardReservationStatusCard = ({
     open: false, stepKey: "", title: "", description: "", helpText: "", icon: null,
   });
   const [checklistData, setChecklistData] = useState<Record<string, any>>({});
+  const prep = campPrep.data?.prep;
+  const currentChecklist = januaryCamp ? { ...checklistData, camp_prep: { completed: !!(prep?.jersey && prep?.peloton && prep?.emergencia_telefono) } } : checklistData;
   const [showFoodDrawer, setShowFoodDrawer] = useState(false);
   const [choiceSurvey, setChoiceSurvey] = useState<ChoiceSurveyConfig | null>(null);
   const openChoice = (id: string) => setChoiceSurvey(getChoiceSurveys(eventMetadata).find((x) => choiceSurveyStepKey(x.key) === id) ?? null);
@@ -528,10 +535,11 @@ const StandardReservationStatusCard = ({
   /* ─── Next step message ─── */
   // Dispara la acción del primer paso de preparación pendiente.
   const openFirstPrepDrawer = () => {
-    const list = buildChecklist(reservation, eventMetadata, checklistData);
+    const list = buildChecklist(reservation, eventMetadata, currentChecklist, januaryCamp);
     const extras = list.find((c) => c.id === "extras");
     if (extras && !extras.completed) {
-      setShowExtrasDrawer(true);
+      if (januaryCamp) openCampPrep();
+      else setShowExtrasDrawer(true);
       return;
     }
     const order = ["bici", "pedales", "pasaje", "seguro"];
@@ -557,7 +565,7 @@ const StandardReservationStatusCard = ({
   };
 
   const buildNextPrepStep = (): { text: string; urgent: boolean; action?: () => void } | null => {
-    const checklistForPrep = buildChecklist(reservation, eventMetadata, checklistData);
+    const checklistForPrep = buildChecklist(reservation, eventMetadata, currentChecklist, januaryCamp);
     const nextPrep = checklistForPrep.find(
       (c) => !c.completed && c.id !== "reserva" && c.id !== "pago",
     );
@@ -644,7 +652,7 @@ const StandardReservationStatusCard = ({
   const nextStep = getNextStep();
 
   /* ─── Checklist ─── */
-  const checklist = buildChecklist(reservation, eventMetadata, checklistData);
+  const checklist = buildChecklist(reservation, eventMetadata, currentChecklist, januaryCamp);
   const completedCount = checklist.filter(c => c.completed).length;
   const checklistPercent = checklist.length > 0 ? Math.round((completedCount / checklist.length) * 100) : 0;
 
@@ -1181,7 +1189,7 @@ const StandardReservationStatusCard = ({
                   if (item.actionType === "bike") setShowBikeDrawer(true);
                   else if (item.actionType === "pedals") setShowPedalsDrawer(true);
                   else if (item.actionType === "payment") scrollToPlan();
-                  else if (item.actionType === "extras") openFirstPrepDrawer();
+                  else if (item.actionType === "extras") { if (januaryCamp) openCampPrep(); else openFirstPrepDrawer(); }
                   else if (item.actionType === "food") setShowFoodDrawer(true);
                   else if (item.actionType === "choice") openChoice(item.id);
                   else if (item.actionType === "document" && item.id === "pasaje") setShowTransportDrawer(true);
@@ -1477,7 +1485,7 @@ const StandardReservationStatusCard = ({
         onSaved={loadChecklistData}
       />
 
-      <TripExtrasDrawer
+      {!januaryCamp && <TripExtrasDrawer
         open={showExtrasDrawer}
         onOpenChange={setShowExtrasDrawer}
         reservationId={reservation.id}
@@ -1488,7 +1496,7 @@ const StandardReservationStatusCard = ({
           loadChecklistData();
           onPaymentReported();
         }}
-      />
+      />}
     </>
   );
 };
@@ -1520,13 +1528,13 @@ const PendingPaymentsNote = ({
 
 const AssistedOrNativeReservationCard = (props: ReservationStatusCardProps) => {
   // The server decides whether this trip charges through the standard circuit.
-  const nativeFlow = useTripNativeFlow((props.reservation as { event_id?: string }).event_id);
+  const nativeFlow = useTripNativeFlow(props.eventId);
   if (nativeFlow === undefined) return <p role="status">Consultando tu reserva…</p>;
   // Confirmed by the earlier assisted circuit: stored state is kept, shown as confirmed.
   const reservation = props.reservation.reservation_status === "confirmada"
     ? { ...props.reservation, reservation_status: "reserva_confirmada" } : props.reservation;
   return nativeFlow
-    ? <div className="space-y-5"><StandardReservationStatusCard {...props} reservation={reservation} /><TripCampPrep reservationId={props.reservation.id} /></div>
+    ? <div className="space-y-5"><StandardReservationStatusCard {...props} reservation={reservation} /><div id={`camp-prep-${props.reservation.id}`}><TripCampPrep reservationId={props.reservation.id} onRefresh={props.onPaymentReported} /></div></div>
     : <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />;
 };
 

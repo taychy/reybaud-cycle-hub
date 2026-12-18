@@ -40,6 +40,27 @@ describe('Ficha: extras del camp en una sola acción', () => {
     expect(screen.queryByRole('button', { name: 'Confirmar y sumar al saldo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Agregar y sumar al saldo' })).toBeNull();
   });
+  it('muestra los errores de lectura en enero, en vez de ocultar la ficha', async () => {
+    rpc.mockRejectedValue(new Error('Sin permiso para la consulta'));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TripCampPrepAdminSummary reservationId={R} showErrors /></QueryClientProvider>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin permiso');
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+  it('modifica un extra cargado con motivo y vuelve a consultar el reporte', async () => {
+    const p = { ...prep([{ id: REQ, addon_id: BICI, nombre: 'Traslado de Bicicleta', meal_slot: null, service_date: null, cantidad: 1, unit_price: 190000, currency: 'ARS', status: 'cargada', decision_note: null }]), event_id: '408a8eb8-fb62-4a50-ad6d-040bd5716797', extras: [extra({ max: 4 })] };
+    serve(p, summary());
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidated = vi.spyOn(client, 'invalidateQueries');
+    render(<QueryClientProvider client={client}><TripCampPrepAdminSummary reservationId={R} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Modificar extra' }));
+    fireEvent.change(screen.getByLabelText('Nueva cantidad'), { target: { value: '2' } });
+    const save = screen.getByRole('button', { name: 'Guardar modificación' });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Motivo de la modificación'), { target: { value: 'Pedido del participante' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_edit_trip_camp_extra', { p_request_id: REQ, p_cantidad: 2, p_service_date: null, p_note: 'Pedido del participante' }));
+    await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: ['trip-camp-extras-report'] }));
+  });
   it('reglas de alta: comidas con fecha y de a una, incluidos y sin precio fuera', () => {
     expect(adminExtraNeedsDate({ per_date: true, meal_slot: 'almuerzo', fixed_date: null })).toBe(true);
     expect(adminExtraNeedsDate({ per_date: false, meal_slot: 'cena', fixed_date: null })).toBe(true);
