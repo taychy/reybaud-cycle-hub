@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { buildDuplicateIndex, DUPLICATE_REASON_LABEL } from "@/lib/duplicateStudents";
 import { isDuplicateSubError, DUPLICATE_SUB_MSG } from "@/lib/subscriptionGuard";
@@ -608,13 +608,13 @@ const ManageStudents = () => {
 
   // --- Context-sensitive actions for dropdown ---
   const getContextActions = (alumno: Alumno) => {
-    const actions: { label: string; icon: any; action: () => void; destructive?: boolean; separator?: boolean; groupLabel?: string }[] = [];
+    const actions: { label: string; icon: any; action: () => void; destructive?: boolean; separator?: boolean; groupLabel?: string; href?: string }[] = [];
     const sub = getActiveSub(alumno.id);
     const estado = alumno.estado;
 
     // --- General ---
     actions.push({ label: "", icon: null, action: () => {}, groupLabel: "General" });
-    actions.push({ label: "Abrir ficha", icon: Eye, action: () => openDrawer(alumno) });
+    actions.push({ label: "Abrir ficha", icon: Eye, action: () => openDrawer(alumno), href: `/admin/alumnos?alumno=${alumno.id}` });
     if (isSuperAdmin) {
       actions.push({ label: "Ver como usuario", icon: Eye, action: () => navigate(`/admin/ver-como/${alumno.id}`) });
     }
@@ -1260,7 +1260,7 @@ const ManageStudents = () => {
         </div>
       </div>
 
-      <Tabs value={studentsTab} onValueChange={handleStudentsTabChange} className="w-full">
+      <Tabs navigation={{ defaultValue: "lista" }} value={studentsTab} onValueChange={handleStudentsTabChange} className="w-full">
         <TabsList className="bg-secondary flex-wrap h-auto">
           <TabsTrigger value="lista" className="gap-1.5"><Users className="w-4 h-4" />Lista</TabsTrigger>
           <TabsTrigger value="importar" className="gap-1.5"><Upload className="w-4 h-4" />Importar</TabsTrigger>
@@ -1496,7 +1496,14 @@ const ManageStudents = () => {
                           <DropdownMenuContent align="end" className="w-56">
                             {getContextActions(alumno).map((a, i) =>
                               a.separator ? <DropdownMenuSeparator key={i} /> :
-                              a.groupLabel ? <DropdownMenuLabel key={i} className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{a.groupLabel}</DropdownMenuLabel> : (
+                              a.groupLabel ? <DropdownMenuLabel key={i} className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{a.groupLabel}</DropdownMenuLabel> : a.href ? (
+                                  <DropdownMenuItem key={i} asChild>
+                                    <Link to={a.href} replace onClick={(e) => e.stopPropagation()}>
+                                      {a.icon && <a.icon className="w-4 h-4 mr-2" />}
+                                      {a.label}
+                                    </Link>
+                                  </DropdownMenuItem>
+                                ) : (
                                 <DropdownMenuItem key={i} onClick={(e) => { e.stopPropagation(); a.action(); }} className={a.destructive ? "text-destructive focus:text-destructive" : ""}>
                                   {a.icon && <a.icon className="w-4 h-4 mr-2" />}
                                   {a.label}
@@ -1599,7 +1606,14 @@ const ManageStudents = () => {
                               <DropdownMenuContent align="end" className="w-56">
                                 {getContextActions(alumno).map((a, i) =>
                                   a.separator ? <DropdownMenuSeparator key={i} /> :
-                                  a.groupLabel ? <DropdownMenuLabel key={i} className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{a.groupLabel}</DropdownMenuLabel> : (
+                                  a.groupLabel ? <DropdownMenuLabel key={i} className="text-[10px] uppercase tracking-wider text-muted-foreground font-normal">{a.groupLabel}</DropdownMenuLabel> : a.href ? (
+                                  <DropdownMenuItem key={i} asChild>
+                                    <Link to={a.href} replace onClick={(e) => e.stopPropagation()}>
+                                      {a.icon && <a.icon className="w-4 h-4 mr-2" />}
+                                      {a.label}
+                                    </Link>
+                                  </DropdownMenuItem>
+                                ) : (
                                     <DropdownMenuItem key={i} onClick={() => a.action()} className={a.destructive ? "text-destructive focus:text-destructive" : ""}>
                                       {a.icon && <a.icon className="w-4 h-4 mr-2" />}
                                       {a.label}
@@ -1619,7 +1633,7 @@ const ManageStudents = () => {
           ))}
 
           {/* ===== RIGHT DRAWER (Detail) ===== */}
-          <Sheet open={!!drawerAlumno} onOpenChange={(open) => { if (!open) { setDrawerAlumno(null); setDrawerExpanded(false); } }}>
+          <Sheet open={!!drawerAlumno} onOpenChange={(open) => { if (!open) { setDrawerAlumno(null); setDrawerExpanded(false); if (alumnoQueryId) setSearchParams((current) => { const next = new URLSearchParams(current); next.delete("alumno"); next.delete("section"); return next; }, { replace: true }); } }}>
             <SheetContent
               className={`overflow-y-auto bg-card border-border transition-[max-width] duration-200 ${
                 drawerExpanded

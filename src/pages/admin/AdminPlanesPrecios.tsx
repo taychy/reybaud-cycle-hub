@@ -21,7 +21,7 @@ const AdminPlanesPrecios = () => {
   };
 
   return (
-    <Tabs value={tab} onValueChange={onChange} className="w-full space-y-4">
+    <Tabs navigation={{ defaultValue: "planes" }} value={tab} onValueChange={onChange} className="w-full space-y-4">
       <TabsList className="bg-secondary">
         <TabsTrigger value="planes" className="gap-1.5">
           <Package className="w-4 h-4" /> Planes

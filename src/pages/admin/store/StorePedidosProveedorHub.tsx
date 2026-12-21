@@ -22,7 +22,7 @@ const StorePedidosProveedorHub = () => {
   };
 
   return (
-    <Tabs value={tab} onValueChange={onChange} className="w-full space-y-4">
+    <Tabs navigation={{ defaultValue: "pedidos" }} value={tab} onValueChange={onChange} className="w-full space-y-4">
       <TabsList className="bg-secondary">
         <TabsTrigger value="pedidos" className="gap-1.5">
           <Truck className="w-4 h-4" /> Pedidos

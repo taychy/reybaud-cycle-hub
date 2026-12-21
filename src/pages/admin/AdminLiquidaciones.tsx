@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -52,7 +52,7 @@ const getPreviousMonth = () => {
 };
 
 const AdminLiquidaciones = () => {
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "resumen");
+  const [tab, setTab] = useNavigationTab<string>("tab", "resumen", ["resumen","revisar","honorarios","agenda","reglas"]);
   const [coaches, setCoaches] = useState<Coach[]>([]);
   const [selectedCoach, setSelectedCoach] = useState<string>("all");
   const [mes, setMes] = useState(getPreviousMonth);
@@ -516,7 +516,7 @@ const AdminLiquidaciones = () => {
         </Card>
       )}
 
-      <Tabs id="liquidaciones-tabs" value={tab} onValueChange={setTab}>
+      <Tabs navigation={{ param: "tab", defaultValue: "resumen" }} id="liquidaciones-tabs" value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="resumen">Resumen</TabsTrigger>
           <TabsTrigger value="revisar">

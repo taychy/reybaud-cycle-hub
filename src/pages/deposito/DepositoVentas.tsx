@@ -29,7 +29,7 @@ const DepositoVentas = () => {
         </p>
       </div>
 
-      <Tabs value={tab} onValueChange={handleChange} className="w-full">
+      <Tabs navigation={{}} value={tab} onValueChange={handleChange} className="w-full">
         <TabsList className="grid grid-cols-3 w-full max-w-2xl">
           <TabsTrigger value="nuevos" className="gap-2">
             <Inbox className="w-4 h-4" /> Nuevos

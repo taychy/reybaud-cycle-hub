@@ -1,22 +1,11 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { PackageCheck, AlertTriangle } from "lucide-react";
 import SupplierOrders from "@/pages/SupplierOrders";
 import AdminScanIncidents from "@/pages/admin/AdminScanIncidents";
 
 const AdminControlMercaderia = ({ embedded = false }: { embedded?: boolean }) => {
-  const [params, setParams] = useSearchParams();
-  const initial = params.get("tab") === "incidentes" ? "incidentes" : "historial";
-  const [tab, setTab] = useState(initial);
-
-  const onChange = (v: string) => {
-    setTab(v);
-    if (embedded) return;
-    const next = new URLSearchParams(params);
-    next.set("tab", v);
-    setParams(next, { replace: true });
-  };
+  const queryKey = embedded ? "controlTab" : "tab";
+  const [tab, onChange] = useNavigationTab<string>(queryKey, "historial", ["historial", "incidentes"]);
 
   return (
     <div className={embedded ? "space-y-4" : "p-4 md:p-6 space-y-4"}>
@@ -30,7 +19,7 @@ const AdminControlMercaderia = ({ embedded = false }: { embedded?: boolean }) =>
       )}
 
 
-      <Tabs value={tab} onValueChange={onChange} className="w-full">
+      <Tabs navigation={{ param: queryKey, defaultValue: "historial" }} value={tab} onValueChange={onChange} className="w-full">
         <TabsList>
           <TabsTrigger value="historial" className="gap-2">
             <PackageCheck className="h-4 w-4" />

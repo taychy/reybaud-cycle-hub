@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent, useNavigationTab } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { Activity, Search, ExternalLink, CheckCircle2, Clock, XCircle, Workflow } from "lucide-react";
 import { format } from "date-fns";
@@ -31,7 +31,7 @@ export default function AdminProcesos() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"en_curso" | "completada" | "cancelada">("en_curso");
+  const [tab, setTab] = useNavigationTab<"en_curso" | "completada" | "cancelada">("procesosTab", "en_curso", ["en_curso","completada","cancelada"]);
 
   const load = async () => {
     setLoading(true);
@@ -163,7 +163,7 @@ export default function AdminProcesos() {
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
+      <Tabs navigation={{ param: "procesosTab", defaultValue: "en_curso" }} value={tab} onValueChange={(v) => setTab(v as any)}>
         <TabsList>
           <TabsTrigger value="en_curso">En curso ({counts.en_curso})</TabsTrigger>
           <TabsTrigger value="completada">Completados ({counts.completada})</TabsTrigger>

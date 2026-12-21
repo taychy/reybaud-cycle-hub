@@ -29,7 +29,7 @@ const StoreProductosStock = () => {
   };
 
   return (
-    <Tabs value={tab} onValueChange={onChange} className="w-full space-y-4">
+    <Tabs navigation={{ defaultValue: "productos" }} value={tab} onValueChange={onChange} className="w-full space-y-4">
       <TabsList className="bg-secondary">
         <TabsTrigger value="productos" className="gap-1.5">
           <ShoppingCart className="w-4 h-4" /> Productos

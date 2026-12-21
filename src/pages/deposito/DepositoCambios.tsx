@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, ScanLine, Plus, Package, Undo2 } from "lucide-react";
 import ScanCambioDialog from "@/components/deposito/ScanCambioDialog";
@@ -23,7 +23,7 @@ const DepositoCambios = () => {
   const [items, setItems] = useState<any[]>([]);
   const [detail, setDetail] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"pendientes" | "esperando" | "listos" | "pruebas" | "cerrados">("pendientes");
+  const [tab, setTab] = useNavigationTab<"pendientes" | "esperando" | "listos" | "pruebas" | "cerrados">("tab", "pendientes", ["pendientes","esperando","listos","pruebas","cerrados"]);
   const [scanFor, setScanFor] = useState<any | null>(null);
   const [defineFor, setDefineFor] = useState<any | null>(null);
   const [presencialOpen, setPresencialOpen] = useState(false);
@@ -185,7 +185,7 @@ const DepositoCambios = () => {
 
       <CambiosPreparacionSection />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
+      <Tabs navigation={{ param: "tab", defaultValue: "pendientes" }} value={tab} onValueChange={(v) => setTab(v as any)}>
         <TabsList className="grid grid-cols-5 w-full">
           <TabsTrigger value="pendientes" className="text-[11px]">
             A recibir <span className="ml-1 opacity-70">({buckets.pendientes.length})</span>

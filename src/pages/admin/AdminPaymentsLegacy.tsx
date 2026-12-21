@@ -736,7 +736,7 @@ const AdminPayments = () => {
         </div>
       </div>
 
-      <Tabs defaultValue="deudores" className="space-y-6">
+      <Tabs navigation={{ param: "pagosTab", values: ["deudores","inconsistencias","mp","recurrentes","suscripciones","eventos","tienda","turnera"] }} defaultValue="deudores" className="space-y-6">
         <TabsList>
           <TabsTrigger value="deudores">Deudores</TabsTrigger>
           <TabsTrigger value="inconsistencias">Inconsistencias</TabsTrigger>

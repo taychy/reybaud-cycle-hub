@@ -19,7 +19,7 @@ const AdminPagosHub = () => {
 
   return (
     <div className="space-y-4">
-      <Tabs value={isCierre ? "cierre" : "pagos"} onValueChange={onChange}>
+      <Tabs navigation={{ defaultValue: "pagos" }} value={isCierre ? "cierre" : "pagos"} onValueChange={onChange}>
         <TabsList className="bg-secondary">
           <TabsTrigger value="pagos" className="gap-1.5">
             <Receipt className="w-4 h-4" /> Pagos

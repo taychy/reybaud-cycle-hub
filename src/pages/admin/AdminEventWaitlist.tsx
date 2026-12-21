@@ -269,7 +269,7 @@ export default function AdminEventWaitlist() {
         </div>
       </div>
 
-      <Tabs key={isSanLuis && sanLuisNative === false ? "asistida" : "estandar"} defaultValue={isSanLuis && sanLuisNative === false ? "ventas" : "anotados"} className="space-y-4">
+      <Tabs navigation={{ values: ["anotados", "config", ...(isMaratona ? ["apertura"] : []), ...(isSanLuis ? ["ventas", "extras", "solicitudes", "contrato", "derechos"] : [])] }} key={isSanLuis && sanLuisNative === false ? "asistida" : "estandar"} defaultValue={isSanLuis && sanLuisNative === false ? "ventas" : "anotados"} className="space-y-4">
         <TabsList className={isMaratona || isSanLuis ? 'flex h-auto w-full flex-wrap justify-start gap-1' : undefined}>
           <TabsTrigger value="anotados">{isMaratona ? 'Solicitudes de reserva' : 'Anotados'} ({entries.length})</TabsTrigger>
           {isMaratona&&<TabsTrigger value="apertura">Apertura segura</TabsTrigger>}

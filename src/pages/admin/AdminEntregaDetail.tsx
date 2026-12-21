@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -176,7 +176,7 @@ const AdminEntregaDetail = () => {
   const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [items, setItems] = useState<Item[]>([]);
-  const [tab, setTab] = useState<"resumen" | "productos" | "items" | "remanente" | "cobros" | "proveedor" | "cierre">("resumen");
+  const [tab, setTab] = useNavigationTab<"resumen" | "productos" | "items" | "remanente" | "cobros" | "proveedor" | "cierre">("tab", "resumen", ["resumen","productos","items","remanente","cobros","proveedor","cierre"]);
   const [supplierOrders, setSupplierOrders] = useState<{ id: string; numero: string; proveedor_nombre: string; fecha_pedido: string; moneda: string }[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [orderItems, setOrderItems] = useState<{ id: string; producto_nombre: string; variante: any; cantidad_pedida: number; cantidad_recibida: number; precio_unitario: number | null }[]>([]);
@@ -788,7 +788,7 @@ const AdminEntregaDetail = () => {
         </Button>
       </div>
 
-      <Tabs value={tab} onValueChange={(v: any) => setTab(v)}>
+      <Tabs navigation={{ param: "tab", defaultValue: "resumen" }} value={tab} onValueChange={(v: any) => setTab(v)}>
         <TabsList className="grid grid-cols-4 md:grid-cols-7 w-full">
           <TabsTrigger value="resumen">Resumen</TabsTrigger>
           <TabsTrigger value="productos">Productos</TabsTrigger>

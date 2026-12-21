@@ -169,7 +169,7 @@ const CoachAgenda = () => {
         ) : !coach ? (
           <p className="text-sm text-muted-foreground text-center py-10">No encontramos tu ficha de coach.</p>
         ) : (
-          <Tabs defaultValue="agenda">
+          <Tabs navigation={{ param: "tab", values: ["agenda","horarios","ausencias"] }} defaultValue="agenda">
             <TabsList className="w-full grid grid-cols-3">
               <TabsTrigger value="agenda">Agenda</TabsTrigger>
               <TabsTrigger value="horarios">Disponibilidad</TabsTrigger>

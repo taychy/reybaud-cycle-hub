@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -164,8 +165,8 @@ const MonthOverview = ({ onSelectMonth }: MonthOverviewProps) => {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenuItem onClick={() => onSelectMonth(stats.month)}>
-                      <ChevronRight className="w-4 h-4 mr-2" /> Ver mes
+                    <DropdownMenuItem asChild>
+                      <Link replace to={`/admin/entrenamientos?month=${encodeURIComponent(stats.month)}`}><ChevronRight className="w-4 h-4 mr-2" /> Ver mes</Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { setDuplicateDialog({ source: stats.month }); setTargetMonth(""); }}>
                       <Copy className="w-4 h-4 mr-2" /> Duplicar mes

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { Workflow, MapPin, ShieldCheck, ScrollText, Landmark } from "lucide-react";
 import AdminProcesos from "./AdminProcesos";
 import ManageSedes from "./ManageSedes";
@@ -24,7 +24,7 @@ const AdminConfiguracion = () => {
     : raw === "finanzas" ? "finanzas"
     : "procesos";
 
-  const [finanzasTab, setFinanzasTab] = useState<"emisores" | "mp">("emisores");
+  const [finanzasTab, setFinanzasTab] = useNavigationTab<"emisores" | "mp">("finanzasTab", "emisores", ["emisores", "mp"]);
   const [summaryKey, setSummaryKey] = useState(0);
 
   const onChange = (value: string) => {
@@ -35,7 +35,7 @@ const AdminConfiguracion = () => {
   };
 
   return (
-    <Tabs value={tab} onValueChange={onChange} className="w-full space-y-4">
+    <Tabs navigation={{ defaultValue: "procesos" }} value={tab} onValueChange={onChange} className="w-full space-y-4">
       <TabsList className="bg-secondary">
         <TabsTrigger value="procesos" className="gap-1.5">
           <Workflow className="w-4 h-4" /> Procesos
@@ -60,7 +60,7 @@ const AdminConfiguracion = () => {
       <TabsContent value="historial" className="mt-0"><AuditLog /></TabsContent>
 
       <TabsContent value="finanzas" className="mt-0 space-y-4">
-        <Tabs value={finanzasTab} onValueChange={(v) => setFinanzasTab(v as any)} className="space-y-4">
+        <Tabs navigation={{ param: "finanzasTab", defaultValue: "emisores" }} value={finanzasTab} onValueChange={(v) => setFinanzasTab(v as any)} className="space-y-4">
           <TabsList>
             <TabsTrigger value="emisores">Emisores fiscales</TabsTrigger>
             <TabsTrigger value="mp">Mercado Pago</TabsTrigger>

@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent, useNavigationTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -41,7 +41,7 @@ const renderPreview = (html: string, subject: string, vars: Variable[]) => {
 
 const AdminEmailTemplates = ({ embedded = false }: { embedded?: boolean } = {}) => {
   const { toast } = useToast();
-  const [tab, setTab] = useState("plantillas");
+  const [tab, setTab] = useNavigationTab<string>("plantillasTab", "plantillas", ["plantillas","config"]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewTpl, setPreviewTpl] = useState<Template | null>(null);
@@ -116,7 +116,7 @@ const AdminEmailTemplates = ({ embedded = false }: { embedded?: boolean } = {}) 
         <p className="text-sm text-muted-foreground">Plantillas de emails automáticos enviadas por la plataforma.</p>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs navigation={{ param: "plantillasTab", defaultValue: "plantillas" }} value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="plantillas">Plantillas</TabsTrigger>
           <TabsTrigger value="config">Configuración</TabsTrigger>

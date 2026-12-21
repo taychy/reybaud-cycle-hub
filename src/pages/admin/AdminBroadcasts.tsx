@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent, useNavigationTab } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -98,7 +98,7 @@ async function fnErrorMessage(error: any): Promise<string> {
 
 export default function AdminBroadcasts({ embedded = false }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
-  const [tab, setTab] = useState("composer");
+  const [tab, setTab] = useNavigationTab<string>("mailingTab", "composer", ["composer","contacts","history"]);
   const [composer, setComposer] = useState(emptyComposer);
   const [ctaPresets, setCtaPresets] = useState<CtaPreset[]>(() => {
     try {
@@ -537,7 +537,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
         </div>
       )}
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs navigation={{ param: "mailingTab", defaultValue: "composer" }} value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="composer"><Send className="w-4 h-4 mr-1" />Nuevo envío</TabsTrigger>
           <TabsTrigger value="contacts"><ContactIcon className="w-4 h-4 mr-1" />Contactos</TabsTrigger>

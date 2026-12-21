@@ -359,7 +359,7 @@ const ManageDescuentos = () => {
         </Button>
       </div>
 
-      <Tabs defaultValue="descuentos" className="w-full">
+      <Tabs navigation={{ param: "descuentosTab", values: ["descuentos","alumnos"] }} defaultValue="descuentos" className="w-full">
         <TabsList className="bg-secondary">
           <TabsTrigger value="descuentos" className="gap-1.5"><Tag className="w-4 h-4" />Descuentos</TabsTrigger>
           <TabsTrigger value="alumnos" className="gap-1.5"><Users className="w-4 h-4" />Alumnos con descuento</TabsTrigger>

@@ -385,7 +385,7 @@ const AdminTurnera = () => {
         <p className="text-sm text-muted-foreground">Servicios, disponibilidad y reservas externas</p>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => { setTab(v); setSearchParams({ tab: v }); }}>
+      <Tabs navigation={{}} value={tab} onValueChange={(v) => { setTab(v); setSearchParams({ tab: v }); }}>
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="servicios">Servicios</TabsTrigger>
           <TabsTrigger value="disponibilidad">Disponibilidad</TabsTrigger>

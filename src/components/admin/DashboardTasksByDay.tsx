@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +45,7 @@ const toneRail: Record<string, string> = {
 };
 
 const DashboardTasksByDay = ({ tasks, loading }: Props) => {
-  const navigate = useNavigate();
+
   const [version, setVersion] = useState(0);
 
   const { groups, hiddenCount } = useMemo(() => {
@@ -171,10 +171,10 @@ const DashboardTasksByDay = ({ tasks, loading }: Props) => {
                         <Button
                           size="sm"
                           className={`h-7 px-3 text-xs shrink-0 ${toneBtn[t.tone]}`}
-                          onClick={() => navigate(t.link)}
-                        >
+                          asChild
+                        ><Link to={t.link}>
                           {t.cta}
-                        </Button>
+                        </Link></Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button

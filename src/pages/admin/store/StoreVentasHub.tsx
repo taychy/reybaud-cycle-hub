@@ -24,7 +24,7 @@ const StoreVentasHub = () => {
 
   return (
     <div className="space-y-4">
-      <Tabs value={hubTab} onValueChange={onChange}>
+      <Tabs navigation={{ defaultValue: "ventas" }} value={hubTab} onValueChange={onChange}>
         <TabsList className="bg-secondary">
           <TabsTrigger value="ventas" className="gap-1.5">
             <Boxes className="w-4 h-4" /> Ventas

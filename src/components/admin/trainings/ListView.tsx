@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ interface ListViewProps {
   entrenamientos: Entrenamiento[];
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
-  onEdit: (ent: Entrenamiento) => void;
+  month: string;
   onDelete: (id: string) => void;
   onToggleVisibility: (ent: Entrenamiento) => void;
 }
@@ -28,7 +29,7 @@ interface WeekGroup {
   days: { date: string; label: string; entrenamientos: Entrenamiento[] }[];
 }
 
-const ListView = ({ entrenamientos, selectedIds, onToggleSelect, onEdit, onDelete, onToggleVisibility }: ListViewProps) => {
+const ListView = ({ entrenamientos, selectedIds, onToggleSelect, month, onDelete, onToggleVisibility }: ListViewProps) => {
   const [expandedWeeks, setExpandedWeeks] = useState<Set<number>>(() => new Set([1, 2, 3, 4, 5]));
 
   const weeks = useMemo<WeekGroup[]>(() => {
@@ -114,8 +115,8 @@ const ListView = ({ entrenamientos, selectedIds, onToggleSelect, onEdit, onDelet
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => onEdit(ent)}>
-                              <Pencil className="w-3 h-3 mr-2" /> Editar
+                            <DropdownMenuItem asChild>
+                              <Link replace to={`/admin/entrenamientos?${new URLSearchParams({month, trainingView: "lista", trainingId: ent.id})}`}><Pencil className="w-3 h-3 mr-2" /> Editar</Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => onToggleVisibility(ent)}>
                               {ent.visible ? <EyeOff className="w-3 h-3 mr-2" /> : <Eye className="w-3 h-3 mr-2" />}

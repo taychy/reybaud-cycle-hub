@@ -472,8 +472,8 @@ const AdminProgramaDetalle = () => {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => navigate(`/admin/alumnos?alumno=${i.alumno_id}`)}>
-                                Ver alumno
+                              <DropdownMenuItem asChild>
+                                <Link to={`/admin/alumnos?alumno=${i.alumno_id}`}>Ver alumno</Link>
                               </DropdownMenuItem>
                               {allowBaja && (
                                 <DropdownMenuItem
@@ -684,7 +684,7 @@ const AdminProgramaDetalle = () => {
         </Card>
       )}
 
-      <Tabs defaultValue="inscriptos">
+      <Tabs navigation={{ param: "tab", values: ["inscriptos","preinscriptos","bajas","comercial","playbook","presupuesto","comunicaciones"] }} defaultValue="inscriptos">
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="inscriptos">Inscriptos activos ({activos.length})</TabsTrigger>
           <TabsTrigger value="preinscriptos">Preinscriptos ({preinscCount ?? "…"})</TabsTrigger>

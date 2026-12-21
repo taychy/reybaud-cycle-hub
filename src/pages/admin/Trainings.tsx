@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dumbbell, FileSpreadsheet } from "lucide-react";
 import { ImportPlanContent } from "./ImportPlan";
@@ -6,7 +6,10 @@ import MonthOverview from "@/components/admin/trainings/MonthOverview";
 import MonthDetail from "@/components/admin/trainings/MonthDetail";
 
 const Trainings = () => {
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const monthParam = params.get("month");
+  const selectedMonth = monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : null;
+  const setSelectedMonth = (month: string | null) => setParams((current) => { const next = new URLSearchParams(current); next.delete("trainingId"); next.delete("trainingView"); if (month) next.set("month", month); else next.delete("month"); return next; }, { replace: true });
 
   return (
     <div className="space-y-6">
@@ -19,7 +22,7 @@ const Trainings = () => {
         </p>
       </div>
 
-      <Tabs defaultValue="planificacion" className="w-full">
+      <Tabs navigation={{ param: "tab", values: ["planificacion","importar"] }} defaultValue="planificacion" className="w-full">
         <TabsList className="bg-secondary">
           <TabsTrigger value="planificacion" className="gap-1.5">
             <Dumbbell className="w-4 h-4" />

@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent, useNavigationTab } from "@/components/ui/tabs";
 import { Instagram, Facebook, CheckCircle2, XCircle, ExternalLink, Download, Image as ImageIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -28,7 +28,7 @@ export default function AdminGestionRedes() {
   const { toast } = useToast();
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"pendiente" | "publicada" | "descartada">("pendiente");
+  const [tab, setTab] = useNavigationTab<"pendiente" | "publicada" | "descartada">("redesTab", "pendiente", ["pendiente","publicada","descartada"]);
   const [links, setLinks] = useState<Record<string, string>>({});
 
   const load = async () => {
@@ -113,7 +113,7 @@ export default function AdminGestionRedes() {
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
+      <Tabs navigation={{ param: "redesTab", defaultValue: "pendiente" }} value={tab} onValueChange={(v) => setTab(v as any)}>
         <TabsList>
           <TabsTrigger value="pendiente">Pendientes</TabsTrigger>
           <TabsTrigger value="publicada">Publicadas</TabsTrigger>

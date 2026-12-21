@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,10 @@ const MonthDetail = ({ month, onBack }: MonthDetailProps) => {
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [formOpen, setFormOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const trainingId = params.get("trainingId");
+  const appliedTraining = useRef<string | null>(null);
+  const closeTraining = () => { setFormOpen(false); if (trainingId) setParams((current) => { const next = new URLSearchParams(current); next.delete("trainingId"); return next; }, { replace: true }); };
   const [editingTraining, setEditingTraining] = useState<Entrenamiento | null>(null);
   const [drawerTraining, setDrawerTraining] = useState<Entrenamiento | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -138,6 +143,15 @@ const MonthDetail = ({ month, onBack }: MonthDetailProps) => {
     setFormOpen(true);
     setDrawerTraining(null);
   };
+
+  useEffect(() => {
+    if (!trainingId) { appliedTraining.current = null; return; }
+    if (loading || appliedTraining.current === trainingId) return;
+    const training = entrenamientos.find((e) => e.id === trainingId);
+    if (!training) return;
+    appliedTraining.current = trainingId;
+    handleEdit(training);
+  }, [trainingId, entrenamientos, loading]);
 
   const handleCreate = () => {
     setEditingTraining(null);
@@ -253,7 +267,7 @@ const MonthDetail = ({ month, onBack }: MonthDetailProps) => {
       )}
 
       {/* Views */}
-      <Tabs defaultValue="matriz" className="w-full">
+      <Tabs navigation={{ param: "trainingView", values: ["matriz", "lista"] }} defaultValue="matriz" className="w-full">
         <div className="flex items-center justify-between">
           <TabsList className="bg-secondary h-9">
             <TabsTrigger value="matriz" className="gap-1 text-xs h-7">
@@ -286,7 +300,7 @@ const MonthDetail = ({ month, onBack }: MonthDetailProps) => {
             entrenamientos={filtered}
             selectedIds={selectedIds}
             onToggleSelect={toggleSelect}
-            onEdit={handleEdit}
+            month={month}
             onDelete={handleDelete}
             onToggleVisibility={handleToggleVisibility}
           />
@@ -296,10 +310,10 @@ const MonthDetail = ({ month, onBack }: MonthDetailProps) => {
       {/* Dialogs */}
       <TrainingFormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(open) => open ? setFormOpen(true) : closeTraining()}
         training={editingTraining}
         defaultMonth={month}
-        onSaved={() => { setFormOpen(false); setEditingTraining(null); fetchData(); }}
+        onSaved={() => { closeTraining(); setEditingTraining(null); fetchData(); }}
       />
 
       <TrainingCellDrawer

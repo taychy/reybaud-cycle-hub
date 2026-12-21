@@ -1,6 +1,6 @@
 import StudentContinuityNotice from "@/components/continuity/StudentContinuityNotice";
 import { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { applyTrainingScope } from "@/lib/weeklyTraining";
@@ -463,17 +463,17 @@ const StudentDashboard = () => {
         </div>
         {paymentNotice.kind !== "beca" && <div className="flex gap-2">
           {isSinPlan ? (
-            <Button variant="gold" size="sm" onClick={() => navigate("/planes?returnTo=/alumno")} className="flex-1">
+            <Button variant="gold" size="sm" asChild className="flex-1"><Link to={"/planes?returnTo=/alumno"}>
               Elegir plan
-            </Button>
+            </Link></Button>
           ) : (
             <>
-              <Button variant="gold" size="sm" onClick={() => navigate("/alumno/pagos")} className="flex-1">
+              <Button variant="gold" size="sm" asChild className="flex-1"><Link to={"/alumno/pagos"}>
                 Pagar ahora
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => navigate("/alumno/pagos")} className="flex-1">
+              </Link></Button>
+              <Button variant="outline" size="sm" asChild className="flex-1"><Link to={"/alumno/pagos"}>
                 Informar pago
-              </Button>
+              </Link></Button>
             </>
           )}
         </div>}
@@ -522,8 +522,8 @@ const StudentDashboard = () => {
                 {t("more.account")}
               </h3>
               <div className="rounded-xl border border-border bg-card/80 backdrop-blur-sm overflow-hidden">
-                <button
-                  onClick={() => navigate("/alumno/pagos")}
+                <Link
+                  to="/alumno/pagos"
                   className="w-full flex items-center gap-3 px-4 py-4 hover:bg-accent/50 transition-colors"
                 >
                   <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -534,7 +534,7 @@ const StudentDashboard = () => {
                     <p className="text-xs text-muted-foreground">{t("more.paymentsDesc")}</p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-muted-foreground" />
-                </button>
+                </Link>
               </div>
             </div>
 
@@ -858,7 +858,10 @@ const StudentDashboard = () => {
       </main>
 
       {/* Bottom navigation */}
-      <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
+      <BottomNav activeTab={activeTab} onTabChange={handleTabChange} blockedTabs={[
+        ...(!accessPerms?.canViewEvents ? ["eventos" as const] : []),
+        ...(!accessPerms?.canViewProgress ? ["progreso" as const] : []),
+      ]} />
 
       {/* Horarios de diciembre 2026, por sede */}
       <ClassSchedulesDialog open={schedulesOpen} onOpenChange={setSchedulesOpen} />

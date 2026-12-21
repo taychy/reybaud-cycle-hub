@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -22,7 +22,7 @@ type Cambio = any;
 const AdminCambios = () => {
   const [items, setItems] = useState<Cambio[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"nuevos" | "seguimiento" | "pruebas" | "cerrados">("nuevos");
+  const [tab, setTab] = useNavigationTab<"nuevos" | "seguimiento" | "pruebas" | "cerrados">("cambiosTab", "nuevos", ["nuevos","seguimiento","pruebas","cerrados"]);
   const [selected, setSelected] = useState<Cambio | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [pruebaOpen, setPruebaOpen] = useState(false);
@@ -165,7 +165,7 @@ const AdminCambios = () => {
         ))}
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
+      <Tabs navigation={{ param: "cambiosTab", defaultValue: "nuevos" }} value={tab} onValueChange={(v) => setTab(v as any)}>
         <TabsList className="grid grid-cols-4 w-full max-w-2xl">
           <TabsTrigger value="nuevos">
             🔴 Nuevos <span className="ml-1 text-[10px] opacity-70">({buckets.nuevos.length})</span>

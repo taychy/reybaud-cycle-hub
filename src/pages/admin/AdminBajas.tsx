@@ -183,7 +183,7 @@ const AdminBajas = () => {
         </div>
       </div>
 
-      <Tabs defaultValue="solicitudes" className="w-full">
+      <Tabs navigation={{ param: "tab", values: ["solicitudes","devoluciones","chequeo"] }} defaultValue="solicitudes" className="w-full">
         <TabsList className="bg-secondary">
           <TabsTrigger value="solicitudes" className="gap-1.5"><Inbox className="w-4 h-4" />Solicitudes</TabsTrigger>
           <TabsTrigger value="devoluciones" className="gap-1.5"><RotateCcw className="w-4 h-4" />Devoluciones</TabsTrigger>

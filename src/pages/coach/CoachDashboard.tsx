@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +21,9 @@ const CoachDashboard = () => {
   const navigate = useNavigate();
   const [coachName, setCoachName] = useState("");
   const [grupos, setGrupos] = useState<string[]>([]);
-  const [showAusencias, setShowAusencias] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const showAusencias = params.get("panel") === "ausencias";
+  const setShowAusencias = (open: boolean) => setParams((current) => { const next = new URLSearchParams(current); if (open) next.set("panel", "ausencias"); else next.delete("panel"); return next; }, { replace: true });
 
   const { loading, coachId, proximaClase, proximoTurno, resumen, reload } = useCoachHome();
 
@@ -119,24 +121,23 @@ const CoachDashboard = () => {
           <p className="text-[12px] text-muted-foreground mb-2 px-1">Accesos</p>
           <div className="flex flex-col gap-2">
             {accesos.map(({ icon: Icon, label, to }) => (
-              <button
+              <Link
                 key={to}
-                onClick={() => navigate(to)}
+                to={to}
                 className="flex items-center gap-3 px-4 py-3 rounded-xl border border-border/50 bg-card hover:bg-secondary/60 hover:border-primary/40 transition text-left"
               >
                 <Icon className="w-4 h-4 text-primary" />
                 <span className="text-sm text-foreground flex-1">{label}</span>
                 <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
+              </Link>
             ))}
-            <button
-              onClick={() => setShowAusencias(true)}
+            <Link replace to="/coach?panel=ausencias"
               className="flex items-center gap-3 px-4 py-3 rounded-xl border border-border/50 bg-card hover:bg-secondary/60 transition text-left"
             >
               <Plane className="w-4 h-4 text-muted-foreground" />
               <span className="text-sm text-foreground flex-1">Mis ausencias / vacaciones</span>
               <ChevronRight className="w-4 h-4 text-muted-foreground" />
-            </button>
+            </Link>
           </div>
         </div>
       </main>

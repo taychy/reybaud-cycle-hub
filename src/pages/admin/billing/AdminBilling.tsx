@@ -90,7 +90,7 @@ export default function AdminBilling() {
         <Indicator label="Emitidas del período" value={counts.emitidasPeriodo} loading={counts.loading} icon={CheckCircle2} tone="bg-emerald-500/10 text-emerald-500" />
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setParams((current) => updateBillingNavigation(current, "tab", v), { replace: true })} className="space-y-4">
+      <Tabs navigation={{ buildParams: (current, value) => updateBillingNavigation(current, "tab", value) }} value={tab} onValueChange={(v) => setParams((current) => updateBillingNavigation(current, "tab", v), { replace: true })} className="space-y-4">
         <TabsList className="bg-secondary flex-wrap h-auto">
           <TabsTrigger value="pendientes">Pendientes</TabsTrigger>
           <TabsTrigger value="problemas">Problemas</TabsTrigger>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { installmentPendingHint } from "@/lib/paymentRectification";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import CancelRefundDialog from "@/components/admin/CancelRefundDialog";
 import ReservationRefundObligationCard from "@/components/admin/ReservationRefundObligationCard";
 import TransferAgreementPanel, { OriginalDirectReceived } from "@/components/admin/TransferAgreementPanel";
@@ -350,6 +350,9 @@ const NativeAdminEventReservations = ({
 
   // Detail drawer
   const [selectedRes, setSelectedRes] = useState<EventReservation | null>(null);
+  const [params, setParams] = useSearchParams();
+  const linkedReservationId = params.get("eventId") === eventId && params.get("eventPanel") === "gestion" ? params.get("reservationId") : null;
+  const openedReservationLink = useRef<string | null>(null);
   const [changePackageFor, setChangePackageFor] = useState<EventReservation | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [resRefunds, setResRefunds] = useState<RefundRow[]>([]);
@@ -1522,6 +1525,19 @@ const NativeAdminEventReservations = ({
     else setShowAdminPayment(false);
   };
 
+  // A read-only deep link opens the existing detail sheet after the event is loaded.
+  useEffect(() => {
+    if (!linkedReservationId) {
+      openedReservationLink.current = null;
+      return;
+    }
+    if (openedReservationLink.current === linkedReservationId || loading) return;
+    const reservation = reservations.find((r) => r.id === linkedReservationId);
+    if (!reservation) return;
+    openedReservationLink.current = linkedReservationId;
+    openDetail(reservation);
+  }, [linkedReservationId, reservations, loading]);
+
   // Bring the payment form into view and focus the amount once it is rendered.
   useEffect(() => {
     if (!focusAdminPay || !showAdminPayment || !selectedRes) return;
@@ -2077,8 +2093,10 @@ const NativeAdminEventReservations = ({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openDetail(r)}>
-                            <Eye className="w-3.5 h-3.5 mr-2" /> Ver detalle
+                          <DropdownMenuItem asChild>
+                            <Link replace to={`/admin/eventos?${new URLSearchParams({ eventId, eventPanel: "gestion", reservationId: r.id })}`}>
+                              <Eye className="w-3.5 h-3.5 mr-2" /> Ver detalle
+                            </Link>
                           </DropdownMenuItem>
                           {!isPaymentFree && !usesAssistedManualFlow(r) && !isReservaSinDeuda(r.reservation_status) && (
                             <DropdownMenuItem onClick={() => openDetail(r, { payment: true })}>
@@ -2175,7 +2193,7 @@ const NativeAdminEventReservations = ({
       )}
 
       {/* ─── Detail Drawer ─── */}
-      <Sheet open={!!selectedRes} onOpenChange={(open) => { if (!open) { setSelectedRes(null); setShowAdminPayment(false); } }}>
+      <Sheet open={!!selectedRes} onOpenChange={(open) => { if (!open) { setSelectedRes(null); setShowAdminPayment(false); if (linkedReservationId) setParams((current) => { const next = new URLSearchParams(current); next.delete("reservationId"); return next; }, { replace: true }); } }}>
         <SheetContent className="w-full sm:max-w-4xl overflow-y-auto">
           <SheetHeader className="pb-4">
             <SheetTitle className="text-lg flex items-center gap-2">

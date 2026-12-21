@@ -39,7 +39,7 @@ const AdminResumen = () => {
   if (!isSuperAdmin) return <AdminDashboard />;
 
   return (
-    <Tabs value={tab} onValueChange={onTabChange} className="w-full space-y-4">
+    <Tabs navigation={{ defaultValue: "operacion" }} value={tab} onValueChange={onTabChange} className="w-full space-y-4">
       <TabsList className="bg-secondary">
         <TabsTrigger value="operacion" className="gap-1.5">
           <LayoutDashboard className="w-4 h-4" /> Operación

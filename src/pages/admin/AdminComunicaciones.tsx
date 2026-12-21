@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { MessageCircle, Megaphone, Mail, CalendarDays, History, Trophy, Image as ImageIcon } from "lucide-react";
@@ -47,22 +47,22 @@ const AdminComunicaciones = () => {
             variant={tab === "email-masivo" ? "default" : "outline"}
             size="sm"
             className="gap-1.5"
-            onClick={() => onTabChange("email-masivo")}
+            asChild
           >
-            <Megaphone className="w-4 h-4" /> Email masivo
+            <Link replace to={`?${new URLSearchParams({ ...Object.fromEntries(searchParams), tab: "email-masivo" })}`}><Megaphone className="w-4 h-4" /> Email masivo</Link>
           </Button>
           <Button
             variant={tab === "whatsapp" ? "default" : "outline"}
             size="sm"
             className="gap-1.5"
-            onClick={() => onTabChange("whatsapp")}
+            asChild
           >
-            <MessageCircle className="w-4 h-4" /> WhatsApp
+            <Link replace to={`?${new URLSearchParams({ ...Object.fromEntries(searchParams), tab: "whatsapp" })}`}><MessageCircle className="w-4 h-4" /> WhatsApp</Link>
           </Button>
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={onTabChange} className="w-full space-y-4">
+      <Tabs navigation={{ defaultValue: "calendario" }} value={tab} onValueChange={onTabChange} className="w-full space-y-4">
         <TabsList className="bg-secondary h-auto flex-wrap justify-start">
           <TabsTrigger value="calendario" className="gap-1.5"><CalendarDays className="w-4 h-4" />Calendario</TabsTrigger>
           <TabsTrigger value="historial" className="gap-1.5"><History className="w-4 h-4" />Historial</TabsTrigger>

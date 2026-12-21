@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import {
   Plus, Receipt, Wallet, Trash2, Edit2, AlertTriangle, Calendar,
   CheckCircle2, Clock, RefreshCw, Building2, Home, Boxes, CreditCard, TrendingDown, Link2,
@@ -165,7 +165,7 @@ const SuperAdminGastos = () => {
   const [categoriasOpen, setCategoriasOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mes, setMes] = useState(nowMonth());
-  const [activeTab, setActiveTab] = useState<string>("mp");
+  const [activeTab, setActiveTab] = useNavigationTab<string>("tab", "mp", ["mp","agenda","matriz","catalogo","historico"]);
 
   const [recurrentes, setRecurrentes] = useState<Recurrente[]>([]);
   const [ejecuciones, setEjecuciones] = useState<Ejecucion[]>([]);
@@ -1017,7 +1017,7 @@ const SuperAdminGastos = () => {
         </CardContent>
       </Card>
 
-      <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); }}>
+      <Tabs navigation={{ param: "tab", defaultValue: "mp" }} value={activeTab} onValueChange={(v) => { setActiveTab(v); }}>
         <TabsList>
           <TabsTrigger value="mp" className="gap-1"><CreditCard className="w-4 h-4" />MP</TabsTrigger>
           <TabsTrigger value="agenda" className="gap-1"><Calendar className="w-4 h-4" />Agenda</TabsTrigger>

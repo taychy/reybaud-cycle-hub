@@ -82,7 +82,7 @@ import { EventFinancePanel } from "@/components/admin/EventFinancePanel";
 import EventCostSimulator from "@/components/admin/EventCostSimulator";
 import EventPublicationPlaybook from "@/components/admin/EventPublicationPlaybook";
 import EventBudgetStartDialog from "@/components/admin/EventBudgetStartDialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 
 type EventPanel = "editar" | "gestion" | "finanzas" | "presupuesto" | "asistencia";
 
@@ -180,8 +180,7 @@ const EventsList = () => {
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [saving, setSaving] = useState(false);
   const [reservationsEvent, setReservationsEvent] = useState<Event | null>(null);
-  const [reservationsTab, setReservationsTab] = useState("gestion");
-  useEffect(() => { setReservationsTab("gestion"); }, [reservationsEvent?.id]);
+  const [reservationsTab, setReservationsTab] = useNavigationTab<string>("gestionTab", "gestion", ["gestion", "presupuesto", "publicacion"]);
   const [financeEvent, setFinanceEvent] = useState<Event | null>(null);
   const [attendanceEvent, setAttendanceEvent] = useState<Event | null>(null);
   const attendanceJornada = attendanceEvent ? getSpecialJornada(attendanceEvent.metadata) : null;
@@ -297,6 +296,9 @@ const EventsList = () => {
       const next = new URLSearchParams(current);
       next.delete("eventId");
       next.delete("eventPanel");
+      next.delete("gestionTab");
+      next.delete("financeTab");
+      next.delete("reservationId");
       return next;
     }, { replace: true });
   };
@@ -804,7 +806,7 @@ const EventsList = () => {
             <SheetDescription className="sr-only">Panel de gestión de reservas del evento</SheetDescription>
           </SheetHeader>
           {reservationsEvent && (
-            <Tabs value={reservationsTab} onValueChange={setReservationsTab} className="pb-8">
+            <Tabs navigation={{ param: "gestionTab", defaultValue: "gestion" }} value={reservationsTab} onValueChange={setReservationsTab} className="pb-8">
               <TabsList>
                 <TabsTrigger value="gestion">Gestión</TabsTrigger>
                 <TabsTrigger value="presupuesto" className="gap-1.5">
@@ -900,7 +902,7 @@ const EventsList = () => {
           {financeEvent && (
             <div className="pb-8">
               {isSuperAdmin ? (
-                <Tabs defaultValue="finanzas">
+                <Tabs navigation={{ param: "financeTab", values: ["finanzas", "rentabilidad"] }} defaultValue="finanzas">
                   <TabsList>
                     <TabsTrigger value="finanzas">Finanzas</TabsTrigger>
                     <TabsTrigger value="rentabilidad">Rentabilidad</TabsTrigger>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Package, ShoppingCart, DollarSign, AlertTriangle, TrendingUp, Plus, Image, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -14,7 +14,7 @@ interface KPI {
 }
 
 const StoreDashboard = () => {
-  const navigate = useNavigate();
+
   const [kpis, setKpis] = useState<KPI>({ totalProducts: 0, activeProducts: 0, totalOrders: 0, pendingOrders: 0, monthRevenue: 0, lowStockCount: 0 });
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
   const [lowStockProducts, setLowStockProducts] = useState<any[]>([]);
@@ -85,15 +85,15 @@ const StoreDashboard = () => {
           <p className="text-sm text-muted-foreground">Panel de administración de la tienda</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Button size="sm" onClick={() => navigate("/admin/tienda/productos?action=create")}>
+          <Button size="sm" asChild><Link to={"/admin/tienda/productos?action=create"}>
             <Plus className="w-4 h-4 mr-1" /> Crear producto
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => navigate("/admin/tienda/banners")}>
+          </Link></Button>
+          <Button size="sm" variant="outline" asChild><Link to={"/admin/tienda/banners"}>
             <Image className="w-4 h-4 mr-1" /> Banners
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => navigate("/admin/tienda/productos?tab=promociones")}>
+          </Link></Button>
+          <Button size="sm" variant="outline" asChild><Link to={"/admin/tienda/productos?tab=promociones"}>
             <Tag className="w-4 h-4 mr-1" /> Promociones
-          </Button>
+          </Link></Button>
         </div>
       </div>
 
@@ -115,9 +115,9 @@ const StoreDashboard = () => {
         <div className="rounded-xl border border-border bg-card">
           <div className="p-4 border-b border-border flex items-center justify-between">
             <h2 className="text-sm font-heading font-bold uppercase tracking-wider">Últimos pedidos</h2>
-            <Button variant="ghost" size="sm" onClick={() => navigate("/admin/tienda/pedidos")} className="text-xs text-primary">
+            <Button variant="ghost" size="sm" asChild className="text-xs text-primary"><Link to={"/admin/tienda/pedidos"}>
               Ver todos
-            </Button>
+            </Link></Button>
           </div>
           <div className="divide-y divide-border">
             {recentOrders.length === 0 ? (
@@ -145,9 +145,9 @@ const StoreDashboard = () => {
         <div className="rounded-xl border border-border bg-card">
           <div className="p-4 border-b border-border flex items-center justify-between">
             <h2 className="text-sm font-heading font-bold uppercase tracking-wider">Stock bajo</h2>
-            <Button variant="ghost" size="sm" onClick={() => navigate("/admin/tienda/productos?tab=stock")} className="text-xs text-primary">
+            <Button variant="ghost" size="sm" asChild className="text-xs text-primary"><Link to={"/admin/tienda/productos?tab=stock"}>
               Ver todo
-            </Button>
+            </Link></Button>
           </div>
           <div className="divide-y divide-border">
             {lowStockProducts.length === 0 ? (
