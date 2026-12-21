@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertCircle, Check, Home, Loader2, Pencil, RefreshCw, Search, Users, X } from 'lucide-react';
+import { Check, Home, Loader2, Pencil, RefreshCw, Search, Users, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -93,13 +93,17 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
   const renderRoom = (h: SharedRoom, d: SharedRooming) => {
     const occupants = d.participants.filter(p => p.room_id === h.id);
     const peak = roomPeakOccupancy(h, d);
+    const full = peak >= h.capacity;
     const candidates = readOnly ? [] : assignableParticipants(h, d);
     const isEditing = editing?.id === h.id;
     const base = roomBasePlaces(h, d);
     const extraAction = readOnly ? null : extraPlaceAction(h, d);
     const openExtra = (enable: boolean) => setExtra({ room: h, enable, base, reason: '', hotel: false, agree: false });
+    const perNight = d.nights.map(n => ({ n, o: roomNightOccupancy(h.id, n, d.participants) }));
+    // Per-night detail only when it adds information: Full and Mini guests overlapping on some nights.
+    const uneven = new Set(perNight.map(x => x.o)).size > 1;
     return (
-      <div key={h.id} data-testid={`room-${h.id}`} className={`rounded-lg border p-3 space-y-2 bg-background ${peak >= h.capacity ? 'border-emerald-500/40' : 'border-border'}`}>
+      <div key={h.id} data-testid={`room-${h.id}`} className={`rounded-lg border p-2.5 space-y-1.5 ${full ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-border bg-background'}`}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             {isEditing ? (
@@ -112,46 +116,51 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
                 <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Cancelar edición" disabled={busy} onClick={() => setEditing(null)}><X className="h-4 w-4" /></Button>
               </div>
             ) : (
-              <div className="flex items-center gap-1">
-                <p className="font-semibold text-sm truncate">{sharedRoomLabel(h)}</p>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-sm truncate">{sharedRoomLabel(h)}</span>
+                <Badge variant="outline" className="text-[10px]">{peak}/{h.capacity}</Badge>
+                {full && <Badge className="bg-emerald-500 text-white text-[10px]">Completa</Badge>}
+                {!h.real_name?.trim() && <Badge variant="outline" className="text-[10px] text-amber-500 border-amber-500/40">Provisional</Badge>}
                 {!readOnly && <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label={`Editar nombre real de ${h.name}`} disabled={busy} onClick={() => setEditing({ id: h.id, value: h.real_name ?? '' })}><Pencil className="h-3 w-3" /></Button>}
               </div>
             )}
             {h.real_name?.trim() && !isEditing && <p className="text-[10px] text-muted-foreground truncate">{h.name}</p>}
           </div>
-          <Badge variant="outline" className={`text-[10px] shrink-0 ${peak >= h.capacity ? 'text-emerald-500 border-emerald-500/40' : ''}`}>{peak}/{h.capacity}</Badge>
         </div>
         {hasExtraPlace(h, d) && <p className="text-[11px] text-amber-500">Excepción: {h.capacity} plazas físicas en esta unidad. Para la venta sigue contando {base}.</p>}
-        <div className="flex flex-wrap gap-1" aria-label="Ocupación por noche">
-          {d.nights.map(n => {
-            const o = roomNightOccupancy(h.id, n, d.participants);
-            return <span key={n} title={`Noche del ${fullDate(n)}: ${o} de ${h.capacity}`} className={`rounded px-1 py-0.5 text-[10px] border ${o >= h.capacity ? 'border-emerald-500/40 text-emerald-500' : o > 0 ? 'border-primary/40 text-primary' : 'border-border text-muted-foreground'}`}>{shortDate(n)} · {o}/{h.capacity}</span>;
-          })}
-        </div>
-        {occupants.length === 0 ? <p className="text-xs text-muted-foreground">Sin ocupantes</p> : occupants.map(p => {
-          const others = readOnly ? [] : assignableRooms(p, d);
-          return (
-            <div key={p.id} className="rounded border border-border bg-card/50 p-2 space-y-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 text-xs">
-                  <p className="font-medium truncate">{p.name}</p>
-                  <p className="text-muted-foreground">{p.event} · {stayLabel(p)}</p>
-                  {p.companions.length > 0 && <p className="text-muted-foreground">Pidió compartir con: {p.companions.join(' · ')}</p>}
+        {uneven && (
+          <div className="flex flex-wrap gap-1" aria-label="Ocupación por noche">
+            {perNight.map(({ n, o }) => <span key={n} title={`Noche del ${fullDate(n)}: ${o} de ${h.capacity}`} className={`rounded px-1 py-0.5 text-[10px] border ${o >= h.capacity ? 'border-emerald-500/40 text-emerald-500' : o > 0 ? 'border-primary/40 text-primary' : 'border-border text-muted-foreground'}`}>{shortDate(n)} · {o}/{h.capacity}</span>)}
+          </div>
+        )}
+        <div className="space-y-1">
+          {occupants.map(p => {
+            const others = readOnly ? [] : assignableRooms(p, d);
+            return (
+              <div key={p.id} className="rounded bg-muted/30 px-2 py-1 text-xs">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="min-w-0 truncate"><span className="font-medium">{p.name}</span><span className="text-muted-foreground"> · {p.event} · {stayLabel(p)}</span></span>
+                  {!readOnly && (
+                    <span className="flex items-center gap-1 shrink-0">
+                      {others.length > 0 && (
+                        <Select value="" disabled={busy} onValueChange={v => place(p, v)}>
+                          <SelectTrigger className="h-6 w-24 px-1.5 text-[11px]" aria-label={`Trasladar a ${p.name}`}><SelectValue placeholder="Trasladar" /></SelectTrigger>
+                          <SelectContent>{others.map(r => <SelectItem key={r.id} value={r.id}>{roomOption(r, d)}</SelectItem>)}</SelectContent>
+                        </Select>
+                      )}
+                      <Button size="icon" variant="ghost" className="h-5 w-5" aria-label={`Quitar a ${p.name}`} disabled={busy} onClick={() => place(p, null)}><X className="h-3 w-3" /></Button>
+                    </span>
+                  )}
                 </div>
-                {!readOnly && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive shrink-0" aria-label={`Quitar a ${p.name}`} disabled={busy} onClick={() => place(p, null)}><X className="h-3 w-3 mr-1" />Quitar</Button>}
+                {p.companions.length > 0 && <p className="text-[10px] text-muted-foreground">Pidió compartir con: {p.companions.join(' · ')}</p>}
               </div>
-              {!readOnly && others.length > 0 && (
-                <Select value="" disabled={busy} onValueChange={v => place(p, v)}>
-                  <SelectTrigger className="h-7 text-xs" aria-label={`Trasladar a ${p.name}`}><SelectValue placeholder="Trasladar a otra unidad…" /></SelectTrigger>
-                  <SelectContent>{others.map(r => <SelectItem key={r.id} value={r.id}>{roomOption(r, d)}</SelectItem>)}</SelectContent>
-                </Select>
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+          {!full && <p className="text-[10px] text-primary italic">{occupants.length === 0 ? 'Sin ocupantes' : `${h.capacity - peak} plaza(s) libre(s)`}</p>}
+        </div>
         {!readOnly && candidates.length > 0 && (
           <Select value="" disabled={busy} onValueChange={v => { const p = d.participants.find(x => x.id === v); if (p) place(p, h.id); }}>
-            <SelectTrigger className="h-8 text-xs" aria-label={`Agregar participante a ${h.name}`}><SelectValue placeholder="Agregar participante…" /></SelectTrigger>
+            <SelectTrigger className="h-7 text-xs" aria-label={`Agregar participante a ${h.name}`}><SelectValue placeholder="Agregar participante…" /></SelectTrigger>
             <SelectContent>{candidates.map(p => <SelectItem key={p.id} value={p.id}>{p.name} · {p.event} · {stayLabel(p)}{p.room_id ? ` (hoy en ${sharedRoomLabel(d.rooms.find(r => r.id === p.room_id)!)})` : ''}</SelectItem>)}</SelectContent>
           </Select>
         )}
@@ -164,7 +173,6 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
 
   const sum = data?.shared ? sharedCapacitySummary(data, cap.total, cap.held) : null;
   const unassigned = data?.shared ? data.participants.filter(p => !p.room_id) : [];
-  const shown = unassigned.filter(p => matchesParticipantSearch(p, search));
   const extraUnits = data?.shared ? data.rooms.filter(r => hasExtraPlace(r, data)) : [];
   const groupKeys = data?.shared ? [...new Set([...data.groups.map(g => g.group_key), ...data.rooms.map(r => r.group_key)])] : [];
 
@@ -197,53 +205,68 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
           </details>
         </div>
 
-        {!readOnly && <p className="text-xs text-muted-foreground">Cada asignación, traslado o retiro se guarda al instante y queda en el historial como operación administrativa a tu nombre. No deja constancia de verificación de compañeros ni de consentimiento, y no cambia reservas, paquetes ni plazas de venta.</p>}
+        {!readOnly && <p className="text-xs text-muted-foreground">Cada asignación, traslado o retiro se guarda al instante y queda en el historial a tu nombre, sin constancia de verificación de compañeros.</p>}
 
-        {data.participants.length === 0 ? <p className="text-sm text-muted-foreground">No hay participantes vigentes.</p> : unassigned.length > 0 && (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 space-y-2" aria-label="Participantes sin unidad">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-destructive font-semibold text-sm"><AlertCircle className="w-4 h-4" />Participantes sin unidad ({unassigned.length})</div>
-              <div className="relative w-full sm:w-64"><Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar participante" placeholder="Buscar por nombre, camp o paquete" value={search} onChange={e => setSearch(e.target.value)} className="h-8 pl-8 text-xs" /></div>
-            </div>
-            <div className="max-h-72 overflow-y-auto space-y-1.5">
-              {shown.length === 0 ? <p className="text-xs text-muted-foreground">Ningún participante coincide con la búsqueda.</p> : shown.map(p => {
-                const rooms = readOnly ? [] : assignableRooms(p, data);
-                return (
-                  <div key={p.id} className="rounded border border-destructive/30 bg-background p-2 flex flex-wrap items-center gap-2 justify-between">
-                    <div className="text-xs min-w-0">
-                      <span className="font-medium">{p.name}</span>
-                      <span className="text-muted-foreground"> · {p.event} · {p.package} · {stayLabel(p)}</span>
-                      {p.companions.length > 0 && <span className="block text-muted-foreground">Pidió compartir con: {p.companions.join(' · ')}</span>}
-                    </div>
-                    {!readOnly && (
-                      <Select value="" disabled={busy} onValueChange={v => place(p, v)}>
-                        <SelectTrigger className="h-7 text-xs w-full sm:w-64" aria-label={`Asignar unidad a ${p.name}`}><SelectValue placeholder="Asignar unidad…" /></SelectTrigger>
-                        <SelectContent>{rooms.length === 0 ? <SelectItem value="_none" disabled>No hay unidades disponibles</SelectItem> : rooms.map(r => <SelectItem key={r.id} value={r.id}>{roomOption(r, data)}</SelectItem>)}</SelectContent>
-                      </Select>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+        {data.participants.length === 0 && <p className="text-sm text-muted-foreground">No hay participantes vigentes.</p>}
+        {data.rooms.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" aria-label="Ir a un tipo de alojamiento">
+            {groupKeys.map(key => {
+              const g = sum.groups.find(x => x.group_key === key);
+              const pend = unassigned.filter(p => p.group_key === key).length;
+              return <Button key={key} size="sm" variant="outline" className="h-7 text-xs" onClick={() => document.getElementById(`aloj-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{sharedGroupLabel(key)}{g ? ` · ${g.reserved}/${g.places}` : ''}{pend > 0 ? ` · ${pend} sin unidad` : ''}</Button>;
+            })}
+            {unassigned.length > 0 && <div className="relative w-full sm:ml-auto sm:w-64"><Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar participante" placeholder="Buscar sin unidad por nombre o camp" value={search} onChange={e => setSearch(e.target.value)} className="h-8 pl-8 text-xs" /></div>}
           </div>
         )}
 
         {data.rooms.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm">No hay unidades físicas preparadas. El inventario comercial permanece intacto.</p>
-            {!readOnly && <Button variant="outline" disabled={busy} onClick={() => { if (window.confirm('¿Preparar una sola distribución interna del inventario confirmado, sin asignar personas?')) void run('admin_prepare_shared_trip_rooms', { p_event_id: eventId }); }}>Preparar códigos internos del inventario confirmado</Button>}
+            {!readOnly && <Button variant="outline" disabled={busy} onClick={() => { if (window.confirm('¿Preparar una sola distribución interna del inventario confirmado, sin asignar personas?')) void run('admin_prepare_shared_trip_rooms', { p_event_id: eventId }); }}>Preparar unidades internas</Button>}
           </div>
         ) : groupKeys.map(key => {
           const rooms = data.rooms.filter(r => r.group_key === key);
           const g = sum.groups.find(x => x.group_key === key);
-          if (rooms.length === 0) return null;
+          const pending = unassigned.filter(p => p.group_key === key);
+          if (rooms.length === 0 && pending.length === 0) return null;
+          const shown = pending.filter(p => matchesParticipantSearch(p, search));
           return (
-            <div key={key} className="rounded-xl border border-border bg-card/50 p-4 space-y-3" aria-label={`Unidades ${sharedGroupLabel(key)}`}>
+            <div key={key} id={`aloj-${key}`} className="rounded-xl border border-border bg-card/50 p-4 space-y-3 scroll-mt-4" aria-label={`Unidades ${sharedGroupLabel(key)}`}>
               <div>
                 <h4 className="font-heading font-bold text-sm uppercase tracking-wide flex items-center gap-2">{sharedGroupLabel(key)}<Badge variant="outline" className="text-[10px] text-primary border-primary/40">Full + Mini</Badge></h4>
                 <p className="text-[11px] text-muted-foreground mt-0.5">{rooms.length} unidad(es){g ? ` · ${g.places} plaza(s) · ${g.reserved} reservada(s) · ${g.free} libre(s) · ${g.unitsAssigned} unidad(es) con ocupantes` : ''}</p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">{rooms.map(h => renderRoom(h, data))}</div>
+              <div className="grid md:grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Unidades ({rooms.length})</div>
+                  {rooms.map(h => renderRoom(h, data))}
+                </div>
+                <div className="space-y-2" aria-label={`Sin unidad · ${sharedGroupLabel(key)}`}>
+                  <div className={`text-[10px] uppercase tracking-wider font-semibold ${pending.length > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>Sin unidad ({pending.length})</div>
+                  {pending.length === 0 ? <div className="text-xs text-emerald-500 italic p-3 rounded border border-dashed border-emerald-500/30 bg-emerald-500/5">Todas las reservas de este tipo tienen unidad ✓</div>
+                    : shown.length === 0 ? <p className="text-xs text-muted-foreground">Ningún participante coincide con la búsqueda.</p>
+                    : shown.map(p => {
+                      const options = readOnly ? [] : assignableRooms(p, data);
+                      return (
+                        <div key={p.id} className="rounded-lg border border-destructive/30 bg-background p-2.5 space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                            <span className="font-medium">{p.name}</span>
+                            <Badge variant="outline" className="text-[10px]">{p.event}</Badge>
+                            <Badge variant="outline" className="text-[10px]">{stayLabel(p)}</Badge>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">{p.package}</p>
+                          {p.companions.length > 0 && <p className="text-[10px] text-muted-foreground">Pidió compartir con: <strong>{p.companions.join(' · ')}</strong></p>}
+                          {!readOnly && (
+                            <Select value="" disabled={busy} onValueChange={v => place(p, v)}>
+                              <SelectTrigger className="h-7 text-xs" aria-label={`Asignar unidad a ${p.name}`}><SelectValue placeholder="Asignar a unidad…" /></SelectTrigger>
+                              <SelectContent>{options.length === 0 ? <SelectItem value="_none" disabled>No hay unidades con lugar en todas sus noches</SelectItem> : options.map(r => <SelectItem key={r.id} value={r.id}>{roomOption(r, data)}</SelectItem>)}</SelectContent>
+                            </Select>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
             </div>
           );
         })}

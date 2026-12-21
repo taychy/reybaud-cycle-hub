@@ -51,6 +51,8 @@ import TripSummary from "@/components/reservation/TripSummary";
 import EventTripReports from "@/components/admin/EventTripReports";
 import ReschedulingAdminPanel from "@/components/admin/ReschedulingAdminPanel";
 import EventLodgingManager from "@/components/admin/EventLodgingManager";
+import SharedTripIntakeGuide from "@/components/admin/SharedTripIntakeGuide";
+import { historyAlumnoIds, intakeBlockMessage, liveAlumnoIds } from "@/lib/tripAdminIntake";
 import ValidatePaymentDrawer from "@/components/admin/ValidatePaymentDrawer";
 import ReservationInstallmentsPanel from "@/components/admin/ReservationInstallmentsPanel";
 import AdminChangePackageDialog from "@/components/admin/AdminChangePackageDialog";
@@ -924,7 +926,8 @@ const NativeAdminEventReservations = ({
       .select("id, nombre, apellido, email")
       .or(`nombre.ilike.%${q}%,apellido.ilike.%${q}%,email.ilike.%${q}%`)
       .limit(10);
-    const existingIds = new Set(reservations.filter(r => r.alumno_id).map(r => r.alumno_id));
+    // Solo bloquea una reserva vigente: una cancelada o rechazada es historial y no impide una inscripción nueva.
+    const existingIds = liveAlumnoIds(reservations);
     setStudentResults((data || []).filter(a => !existingIds.has(a.id)) as AlumnoOption[]);
     setSearchingStudents(false);
   };
@@ -973,7 +976,20 @@ const NativeAdminEventReservations = ({
   };
 
 
+  // Viajes con alojamiento compartido: el alta directa está cerrada en el servidor; se guía la inscripción con enlace.
+  const [sharedIntake, setSharedIntake] = useState(false);
+  const [intakeStudent, setIntakeStudent] = useState<AlumnoOption | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setSharedIntake(false);
+    void (supabase as any).from("trip_capacity_events").select("pool_id").eq("event_id", eventId).maybeSingle()
+      .then(({ data }: { data: unknown }) => { if (alive) setSharedIntake(!!data); });
+    return () => { alive = false; };
+  }, [eventId]);
+  const cancelledBefore = useMemo(() => historyAlumnoIds(reservations), [reservations]);
+
   const addStudentToEvent = async (alumno: AlumnoOption) => {
+    if (sharedIntake) { setIntakeStudent(alumno); return; }
     if (addRequiresPackage && !addPackageId) {
       toast({ title: "Elegí un paquete antes de agregar al participante", variant: "destructive" });
       return;
@@ -982,7 +998,7 @@ const NativeAdminEventReservations = ({
     const { ok, error } = await createReservationViaRpc({ alumnoId: alumno.id });
 
     if (!ok) {
-      toast({ title: "Error al agregar", description: error, variant: "destructive" });
+      toast({ title: "No se agregó", description: intakeBlockMessage(error), variant: "destructive" });
     } else {
       toast({ title: `${alumno.nombre} ${alumno.apellido || ""} agregado al evento` });
       loadReservations();
@@ -1010,7 +1026,7 @@ const NativeAdminEventReservations = ({
     });
 
     if (!ok) {
-      toast({ title: "Error al agregar reserva", description: error, variant: "destructive" });
+      toast({ title: "No se agregó", description: intakeBlockMessage(error), variant: "destructive" });
     } else {
       toast({ title: `${extName} ${extLastName} agregado como participante externo` });
       loadReservations();
@@ -1894,7 +1910,7 @@ const NativeAdminEventReservations = ({
             <ReschedulingAdminPanel eventId={eventId} />
           </>
         )}
-        <Button variant="outline" size="sm" className="h-10" onClick={() => { setShowAddStudent(true); setStudentSearch(""); setStudentResults([]); setAddExternalMode(false); }}>
+        <Button variant="outline" size="sm" className="h-10" onClick={() => { setShowAddStudent(true); setStudentSearch(""); setStudentResults([]); setAddExternalMode(false); setIntakeStudent(null); }}>
           <UserPlus className="w-4 h-4 mr-1.5" /> Agregar
         </Button>
       </div>
@@ -1904,7 +1920,7 @@ const NativeAdminEventReservations = ({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Agregar participante</DialogTitle>
-            <DialogDescription>Inscribí un alumno existente o un participante externo.</DialogDescription>
+            <DialogDescription>{sharedIntake ? "Iniciá una inscripción nueva con enlace. No se crea ni se reactiva ninguna reserva desde acá." : "Inscribí un alumno existente o un participante externo."}</DialogDescription>
           </DialogHeader>
           {addRequiresPackage && (
             <div className="space-y-1.5 rounded-lg border border-border p-3">
@@ -1920,7 +1936,7 @@ const NativeAdminEventReservations = ({
                 </SelectContent>
               </Select>
               <p className="text-[11px] text-muted-foreground">
-                {addPackageId
+                {sharedIntake ? "El precio y las condiciones los confirma el participante al inscribirse." : addPackageId
                   ? `Se creará con ${packageLabel(addPackageId)}`
                   : "Obligatorio: el precio se toma de la etapa vigente del paquete."}
               </p>
@@ -1930,7 +1946,7 @@ const NativeAdminEventReservations = ({
 
             <TabsList className="w-full">
               <TabsTrigger value="student" className="flex-1">Alumno</TabsTrigger>
-              <TabsTrigger value="external" className="flex-1">Participante externo</TabsTrigger>
+              {!sharedIntake && <TabsTrigger value="external" className="flex-1">Participante externo</TabsTrigger>}
             </TabsList>
             <TabsContent value="student" className="space-y-3 mt-3">
               <Input
@@ -1947,8 +1963,9 @@ const NativeAdminEventReservations = ({
                       <div>
                         <p className="text-sm font-medium">{a.nombre} {a.apellido || ""}</p>
                         <p className="text-xs text-muted-foreground">{a.email}</p>
+                        {cancelledBefore.has(a.id) && <p className="text-[11px] text-amber-500">Tiene una reserva anterior cancelada (historial)</p>}
                       </div>
-                      <Button size="sm" variant="outline" disabled={addingStudent === a.id || (addRequiresPackage && !addPackageId)} onClick={() => addStudentToEvent(a)}>
+                      <Button size="sm" variant="outline" aria-label={`${sharedIntake ? "Iniciar inscripción de" : "Agregar a"} ${a.nombre} ${a.apellido || ""}`} disabled={addingStudent === a.id || (addRequiresPackage && !addPackageId)} onClick={() => addStudentToEvent(a)}>
                         {addingStudent === a.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <UserPlus className="w-3 h-3" />}
                       </Button>
                     </div>
@@ -1957,6 +1974,10 @@ const NativeAdminEventReservations = ({
               )}
               {studentSearch.length >= 2 && !searchingStudents && studentResults.length === 0 && (
                 <p className="text-xs text-muted-foreground text-center py-3">No se encontraron alumnos.</p>
+              )}
+              {sharedIntake && (
+                <SharedTripIntakeGuide eventId={eventId} packageId={addPackageId} packageLabel={addPackageId ? packageLabel(addPackageId) : ""}
+                  person={intakeStudent ? { nombre: intakeStudent.nombre, apellido: intakeStudent.apellido, email: intakeStudent.email, hasHistory: cancelledBefore.has(intakeStudent.id) } : null} />
               )}
             </TabsContent>
             <TabsContent value="external" className="space-y-3 mt-3">

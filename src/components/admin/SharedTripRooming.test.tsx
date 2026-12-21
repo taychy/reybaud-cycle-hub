@@ -45,9 +45,14 @@ describe('Alojamiento compartido Full/Mini', () => {
     const card = await screen.findByTestId('room-r1');
     expect(within(card).getByText('Ana Full')).toBeInTheDocument();
     expect(within(card).getByText('1/2')).toBeInTheDocument();
-    expect(within(card).getByText('18/01 · 1/2')).toBeInTheDocument();
+    expect(within(card).getByText('1 plaza(s) libre(s)')).toBeInTheDocument();
+    expect(within(card).getByText('Provisional')).toBeInTheDocument();
+    expect(within(card).queryByLabelText('Ocupación por noche')).toBeNull(); // misma ocupación todas las noches: sin detalle
     expect(within(screen.getByTestId('room-r2')).getByText('Habitación 204')).toBeInTheDocument();
-    const pending = screen.getByLabelText('Participantes sin unidad');
+    expect(within(screen.getByTestId('room-r2')).queryByText('Provisional')).toBeNull();
+    // Como en octubre: cada tipo muestra sus unidades y, al lado, quienes todavía no tienen unidad.
+    const pending = within(screen.getByLabelText('Unidades Doble')).getByLabelText('Sin unidad · Doble');
+    expect(screen.getByRole('button', { name: /Doble · 2\/20 · 1 sin unidad/ })).toBeInTheDocument();
     expect(within(pending).getByText('Beto Mini')).toBeInTheDocument();
     expect(within(pending).getByLabelText('Asignar unidad a Beto Mini')).toBeEnabled();
     expect(within(card).getByLabelText(/Agregar participante a/)).toBeEnabled();
@@ -56,6 +61,21 @@ describe('Alojamiento compartido Full/Mini', () => {
     expect(within(pending).queryByText('Beto Mini')).toBeNull();
     fireEvent.change(screen.getByLabelText('Buscar participante'), { target: { value: 'mini doble' } });
     expect(within(pending).getByText('Beto Mini')).toBeInTheDocument();
+  });
+
+  it('Full y Mini en la misma unidad: ocupación por noche, completa solo cuando coinciden y sin duplicar plazas', async () => {
+    const mixed = { ...placed, participants: [{ ...rooming.participants[0], room_id: 'r1' }, { ...rooming.participants[1], room_id: 'r1' }] };
+    rpc.mockReset(); rpc.mockResolvedValue(mixed);
+    render(<SharedTripRooming eventId="e" />);
+    const card = await screen.findByTestId('room-r1');
+    expect(within(card).getByText('18/01 · 1/2')).toBeInTheDocument();
+    expect(within(card).getByText('21/01 · 2/2')).toBeInTheDocument();
+    expect(within(card).getByText('Completa')).toBeInTheDocument();
+    expect(within(card).queryByLabelText(/Agregar participante a/)).toBeNull(); // nadie más entra en todas sus noches
+    expect(within(screen.getByLabelText('Sin unidad · Doble')).getByText(/Todas las reservas de este tipo tienen unidad/)).toBeInTheDocument();
+    expect(within(card).getByLabelText('Trasladar a Beto Mini')).toBeEnabled(); // r2 libre: traslado en un paso
+    const box = screen.getByLabelText('Plazas del inventario compartido');
+    expect(within(box).getAllByText('37')).toHaveLength(2); // siguen siendo 2 plazas vendidas de 39
   });
 
   it('quita a un ocupante con nota automática que no afirma comprobaciones', async () => {

@@ -30,7 +30,9 @@ const faqs = [
 export default function SanLuis2027() {
   const initialCamp: CampKey = new URLSearchParams(window.location.search).get('camp') === 'mini' ? 'mini' : 'full';
   const [camp, setCamp] = useState<CampKey>(initialCamp);
-  const [packageId, setPackageId] = useState<string>(sanLuisPackages[initialCamp][3].id);
+  // An invitation link may preselect a package of this camp; anything else falls back to the default.
+  const invited = new URLSearchParams(window.location.search).get('paquete');
+  const [packageId, setPackageId] = useState<string>(sanLuisPackages[initialCamp].find(p => p.id === invited)?.id ?? sanLuisPackages[initialCamp][3].id);
   const select = (key: CampKey, id: string) => { setCamp(key); setPackageId(id); };
   useEffect(() => {
     const previous = document.title;
