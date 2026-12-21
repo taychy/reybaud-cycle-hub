@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 
-import { useNavigate } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { getPublicEventLink, copyToClipboard } from "@/lib/eventLinks";
 import {
   AlertDialog,
@@ -83,6 +83,11 @@ import EventCostSimulator from "@/components/admin/EventCostSimulator";
 import EventPublicationPlaybook from "@/components/admin/EventPublicationPlaybook";
 import EventBudgetStartDialog from "@/components/admin/EventBudgetStartDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+type EventPanel = "editar" | "gestion" | "finanzas" | "presupuesto" | "asistencia";
+
+const eventPanelLink = (eventId: string, panel: EventPanel) =>
+  `/admin/eventos?${new URLSearchParams({ eventId, eventPanel: panel })}`;
 
 /* ─── Type groupings ─── */
 type TabFilter = "todos" | "escuela" | "carrera" | "camp_viaje";
@@ -154,7 +159,11 @@ interface Event {
 
 const EventsList = () => {
   const { toast } = useToast();
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedEventId = searchParams.get("eventId");
+  const linkedPanel = searchParams.get("eventPanel");
+  const appliedPanel = useRef<{ eventId: string; panel: EventPanel } | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<TabFilter>("todos");
@@ -239,6 +248,63 @@ const EventsList = () => {
       setNewReservationsByEvent(counts);
     })();
   }, []);
+
+  // The existing sheets can also be opened directly from a URL (including a
+  // new browser tab). Resolve the event from the authenticated events list.
+  useEffect(() => {
+    if (loading) return;
+    const previous = appliedPanel.current;
+    if (previous?.eventId === linkedEventId && previous?.panel === linkedPanel) return;
+
+    if (previous) {
+      switch (previous.panel) {
+        case "editar": setFormOpen(false); break;
+        case "gestion": setReservationsEvent(null); break;
+        case "finanzas": setFinanceEvent(null); break;
+        case "presupuesto": setBudgetEvent(null); break;
+        case "asistencia": setAttendanceEvent(null); break;
+      }
+      appliedPanel.current = null;
+    }
+
+    if (!linkedEventId || !linkedPanel) return;
+    const event = events.find((e) => e.id === linkedEventId);
+    if (!event) return;
+
+    switch (linkedPanel) {
+      case "editar":
+        setEditingEvent(event);
+        setFormOpen(true);
+        break;
+      case "gestion": setReservationsEvent(event); break;
+      case "finanzas":
+        if (isContactEvent(event.metadata)) return;
+        setFinanceEvent(event);
+        break;
+      case "presupuesto": setBudgetEvent(event); break;
+      case "asistencia":
+        if (!getSpecialJornada(event.metadata)) return;
+        setAttendanceEvent(event);
+        break;
+      default: return;
+    }
+    appliedPanel.current = { eventId: linkedEventId, panel: linkedPanel };
+  }, [events, loading, linkedEventId, linkedPanel]);
+
+  const closeLinkedPanel = (panel: EventPanel) => {
+    if (linkedPanel !== panel) return;
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("eventId");
+      next.delete("eventPanel");
+      return next;
+    }, { replace: true });
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    closeLinkedPanel("editar");
+  };
 
   /* ─── Filtering + Sorting ─── */
   const filtered = events
@@ -341,7 +407,7 @@ const EventsList = () => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     } else {
       toast({ title: editingEvent ? "Actualizado" : "Creado" });
-      setFormOpen(false);
+      closeForm();
       fetchEvents();
     }
     setSaving(false);
@@ -527,12 +593,12 @@ const EventsList = () => {
                     <h3 className="font-semibold text-sm">{ev.title}</h3>
                     {typeBadge(ev.type)}
                     {(newReservationsByEvent[ev.id] || 0) > 0 && (
-                      <button
-                        onClick={() => setReservationsEvent(ev)}
+                      <Link
+                        replace to={eventPanelLink(ev.id, "gestion")}
                         className="text-[10px] font-semibold rounded-full px-2 py-0.5 border border-destructive/50 text-destructive bg-destructive/10 hover:bg-destructive/20 transition-colors"
                       >
                         {newReservationsByEvent[ev.id]} reserva{newReservationsByEvent[ev.id] > 1 ? "s" : ""} nueva{newReservationsByEvent[ev.id] > 1 ? "s" : ""}
-                      </button>
+                      </Link>
                     )}
                   </div>
                   <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
@@ -552,58 +618,73 @@ const EventsList = () => {
 
                 {/* Actions */}
                 <div className="flex items-center gap-2 shrink-0">
-                  <Button variant="outline" size="sm" onClick={() => openEdit(ev)}>
-                    <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
+                  <Button variant="outline" size="sm" asChild>
+                    <Link replace to={eventPanelLink(ev.id, "editar")}>
+                      <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
+                    </Link>
                   </Button>
                   {getSpecialJornada(ev.metadata) && (
-                    <Button variant="outline" size="sm" onClick={() => setAttendanceEvent(ev)}>
-                      <Users className="w-3.5 h-3.5 mr-1.5" /> Asistencia
+                    <Button variant="outline" size="sm" asChild>
+                      <Link replace to={eventPanelLink(ev.id, "asistencia")}>
+                        <Users className="w-3.5 h-3.5 mr-1.5" /> Asistencia
+                      </Link>
                     </Button>
                   )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => window.open(getPublicEventLink(ev.id), "_blank")}
-                  >
-                    Ver
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={getPublicEventLink(ev.id)} target="_blank" rel="noopener noreferrer">Ver</a>
                   </Button>
-                  <DropdownMenu>
+                  <DropdownMenu open={openMenuId === ev.id} onOpenChange={(open) => setOpenMenuId(open ? ev.id : null)}>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" size="icon" className="h-9 w-9">
                         <MoreHorizontal className="w-4 h-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-56">
-                      <DropdownMenuItem onClick={() => setReservationsEvent(ev)}>
-                        <Users className="w-4 h-4 mr-2" /> Gestión
+                      <DropdownMenuItem asChild>
+                        <Link replace to={eventPanelLink(ev.id, "gestion")} onClick={() => setOpenMenuId(null)}>
+                          <Users className="w-4 h-4 mr-2" /> Gestión
+                        </Link>
                       </DropdownMenuItem>
-                      {!isContactEvent(ev.metadata) && <DropdownMenuItem onClick={() => setFinanceEvent(ev)}>
-                        <Wallet className="w-4 h-4 mr-2" /> Finanzas
+                      {!isContactEvent(ev.metadata) && <DropdownMenuItem asChild>
+                        <Link replace to={eventPanelLink(ev.id, "finanzas")} onClick={() => setOpenMenuId(null)}>
+                          <Wallet className="w-4 h-4 mr-2" /> Finanzas
+                        </Link>
                       </DropdownMenuItem>}
-                      <DropdownMenuItem onClick={() => setBudgetEvent(ev)}>
-                        <Calculator className="w-4 h-4 mr-2" />
-                        {eventsWithBudget.has(ev.id) ? "Ver presupuesto" : "Crear presupuesto"}
+                      <DropdownMenuItem asChild>
+                        <Link replace to={eventPanelLink(ev.id, "presupuesto")} onClick={() => setOpenMenuId(null)}>
+                          <Calculator className="w-4 h-4 mr-2" />
+                          {eventsWithBudget.has(ev.id) ? "Ver presupuesto" : "Crear presupuesto"}
+                        </Link>
                       </DropdownMenuItem>
                       {ev.type === "record_hora" && (
-                        <DropdownMenuItem onClick={() => navigate(`/admin/eventos/participantes?eventId=${ev.id}`)}>
-                          <Trophy className="w-4 h-4 mr-2" /> Participantes y resultados
+                        <DropdownMenuItem asChild>
+                          <Link to={`/admin/eventos/participantes?eventId=${ev.id}`} onClick={() => setOpenMenuId(null)}>
+                            <Trophy className="w-4 h-4 mr-2" /> Participantes y resultados
+                          </Link>
                         </DropdownMenuItem>
                       )}
                       {(ev.type === "camp" || ev.type === "viaje") && (
-                        <DropdownMenuItem onClick={() => navigate(`/admin/eventos/testeo-tecnico?eventId=${ev.id}`)}>
-                          <ClipboardList className="w-4 h-4 mr-2" /> Testeo técnico
+                        <DropdownMenuItem asChild>
+                          <Link to={`/admin/eventos/testeo-tecnico?eventId=${ev.id}`} onClick={() => setOpenMenuId(null)}>
+                            <ClipboardList className="w-4 h-4 mr-2" /> Testeo técnico
+                          </Link>
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem onClick={() => {
-                        // Borradores: misma ventana para conservar la sesión admin (una pestaña nueva puede no tenerla).
-                        const isDraft = (ev as any).estado_publicacion === "borrador" || !ev.is_active;
-                        if (isDraft) navigate(`/eventos/${ev.id}`);
-                        else window.open(`/eventos/${ev.id}`, "_blank", "noopener");
-                      }}>
-                        <Eye className="w-4 h-4 mr-2" /> {(ev as any).estado_publicacion === "borrador" || !ev.is_active ? "Vista previa (solo admin)" : "Ver landing"}
+                      <DropdownMenuItem asChild>
+                        {(ev as any).estado_publicacion === "borrador" || !ev.is_active ? (
+                          <Link to={`/eventos/${ev.id}`} onClick={() => setOpenMenuId(null)}>
+                            <Eye className="w-4 h-4 mr-2" /> Vista previa (solo admin)
+                          </Link>
+                        ) : (
+                          <a href={`/eventos/${ev.id}`} target="_blank" rel="noopener noreferrer">
+                            <Eye className="w-4 h-4 mr-2" /> Ver landing
+                          </a>
+                        )}
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => navigate(`/admin/eventos/${ev.id}/lista-espera`)}>
-                        <ClipboardList className="w-4 h-4 mr-2" /> Lista de espera
+                      <DropdownMenuItem asChild>
+                        <Link to={`/admin/eventos/${ev.id}/lista-espera`} onClick={() => setOpenMenuId(null)}>
+                          <ClipboardList className="w-4 h-4 mr-2" /> Lista de espera
+                        </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={async () => {
@@ -679,7 +760,7 @@ const EventsList = () => {
       )}
 
       {/* Create / Edit Sheet – wide right-side drawer */}
-      <Sheet open={formOpen} onOpenChange={setFormOpen}>
+      <Sheet open={formOpen} onOpenChange={(open) => open ? setFormOpen(true) : closeForm()}>
         <SheetContent side="right" className="w-full sm:max-w-3xl lg:max-w-4xl xl:max-w-5xl overflow-y-auto">
           <SheetHeader className="pb-2">
             <SheetTitle className="font-heading uppercase tracking-wider">
@@ -697,9 +778,9 @@ const EventsList = () => {
             eventId={editingEvent?.id}
             saving={saving}
             onSave={saveEvent}
-            onCancel={() => setFormOpen(false)}
-            onDuplicate={editingEvent ? () => { duplicateEvent(editingEvent); setFormOpen(false); } : undefined}
-            onDelete={editingEvent ? () => { deleteEvent(editingEvent.id); setFormOpen(false); } : undefined}
+            onCancel={closeForm}
+            onDuplicate={editingEvent ? () => { duplicateEvent(editingEvent); closeForm(); } : undefined}
+            onDelete={editingEvent ? () => { deleteEvent(editingEvent.id); closeForm(); } : undefined}
           />
         </SheetContent>
       </Sheet>
@@ -710,6 +791,7 @@ const EventsList = () => {
         onOpenChange={(open) => {
           if (!open) {
             setReservationsEvent(null);
+            closeLinkedPanel("gestion");
             fetchBudgets();
           }
         }}
@@ -794,7 +876,7 @@ const EventsList = () => {
       </Sheet>
 
       {/* Attendance Sheet (jornadas especiales) */}
-      <Sheet open={!!attendanceEvent} onOpenChange={(open) => !open && setAttendanceEvent(null)}>
+      <Sheet open={!!attendanceEvent} onOpenChange={(open) => { if (!open) { setAttendanceEvent(null); closeLinkedPanel("asistencia"); } }}>
         <SheetContent side="bottom" className="h-[90vh] overflow-y-auto rounded-t-2xl">
           <SheetHeader className="pb-2">
             <SheetTitle className="font-heading uppercase tracking-wider text-xl">Asistencia — {attendanceEvent?.title}</SheetTitle>
@@ -807,7 +889,7 @@ const EventsList = () => {
       </Sheet>
 
       {/* Finance Sheet */}
-      <Sheet open={!!financeEvent} onOpenChange={(open) => !open && setFinanceEvent(null)}>
+      <Sheet open={!!financeEvent} onOpenChange={(open) => { if (!open) { setFinanceEvent(null); closeLinkedPanel("finanzas"); } }}>
         <SheetContent side="bottom" className="h-[95vh] overflow-y-auto rounded-t-2xl">
           <SheetHeader className="pb-2">
             <SheetTitle className="font-heading uppercase tracking-wider text-xl">
@@ -844,6 +926,7 @@ const EventsList = () => {
         onOpenChange={(open) => {
           if (!open) {
             setBudgetEvent(null);
+            closeLinkedPanel("presupuesto");
             fetchBudgets();
           }
         }}
