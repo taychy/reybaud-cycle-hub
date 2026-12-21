@@ -1212,6 +1212,13 @@
       "when": 1797533616902,
       "tag": "0172_mi_equipamiento",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1797868885543,
+      "tag": "0173_san_luis_ene27_inventory_21",
+      "breakpoints": true
     }
   ]
 }
