@@ -22117,6 +22117,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      _reservation_confirm_on_deposit_terms: {
+        Args: { p_reservation_id: string }
+        Returns: boolean
+      }
       _rs_name_ok: { Args: { given: string; stored: string }; Returns: boolean }
       _rs_norm: { Args: { t: string }; Returns: string }
       _rsvp_lunch_diners: {

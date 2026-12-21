@@ -1219,6 +1219,13 @@
       "when": 1797868885543,
       "tag": "0173_san_luis_ene27_inventory_21",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1797876882951,
+      "tag": "0174_reservation_confirm_on_deposit_and_terms",
+      "breakpoints": true
     }
   ]
 }
