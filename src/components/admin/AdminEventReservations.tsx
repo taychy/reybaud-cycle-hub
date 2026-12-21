@@ -1168,7 +1168,7 @@ const NativeAdminEventReservations = ({
       .eq("id", resId);
 
     if (error) {
-      toast({ title: "Error al actualizar", variant: "destructive" });
+      toast({ title: "No se actualizó", description: intakeBlockMessage(error.message), variant: "destructive" });
     } else {
       await supabase.from("reservation_status_history" as any).insert({
         reservation_id: resId,

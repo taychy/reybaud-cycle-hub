@@ -30,6 +30,9 @@ export function intakeAvailability(c: IntakeCapacity | null | undefined): { canI
 export function intakeBlockMessage(detail: string | undefined) {
   const d = detail ?? '';
   if (/Reserva y cobro bloqueados/i.test(d)) return 'En este viaje Administración no crea la reserva en nombre de la persona: nace cuando el participante elige el paquete y acepta las condiciones desde su enlace. Abrí «Agregar» y copiá el enlace de inscripción.';
+  if (/reactivar un cupo liberado/i.test(d)) return 'En este viaje una reserva cancelada no se reactiva: queda como historial. Para que la persona vuelva, iniciá una inscripción nueva desde «Agregar».';
+  if (/Confirmación bloqueada|Cobro y confirmación bloqueados/i.test(d)) return 'Esta reserva no se confirma a mano: se confirma cuando el participante aceptó las condiciones y la seña queda registrada con «Registrar pago».';
+  if (/inmutables/i.test(d)) return 'El paquete, el precio y la identidad de esta reserva no se editan directamente. Usá el cambio de paquete o la vinculación a ficha, que dejan registro.';
   if (/reserva activa|fechas superpuestas/i.test(d)) return 'Esta persona ya tiene una reserva vigente en estas fechas. Abrila desde el listado; no se crea una segunda.';
   if (/No hay plazas|plazas suficientes/i.test(d)) return 'No quedan plazas para ese paquete en el alojamiento compartido. Elegí otro paquete o liberá una plaza.';
   return d || 'No se pudo completar el alta.';

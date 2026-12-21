@@ -36,6 +36,8 @@ describe('Alta administrativa en viajes con alojamiento compartido', () => {
   it('explica el bloqueo del servidor con la acción que lo resuelve', () => {
     expect(intakeBlockMessage('Reserva y cobro bloqueados: requiere conversión administrativa y condiciones finales validadas')).toMatch(/acepta las condiciones desde su enlace.*copiá el enlace/);
     expect(intakeBlockMessage('Este alumno ya tiene una reserva activa en este evento')).toMatch(/no se crea una segunda/);
+    expect(intakeBlockMessage('No se puede reactivar un cupo liberado')).toMatch(/no se reactiva.*inscripción nueva desde «Agregar»/);
+    expect(intakeBlockMessage('Confirmación bloqueada hasta aceptación y circuito de pago verificado')).toMatch(/aceptó las condiciones y la seña/);
     expect(intakeBlockMessage('Otro error')).toBe('Otro error');
   });
 });
