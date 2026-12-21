@@ -1226,6 +1226,13 @@
       "when": 1797876882951,
       "tag": "0174_reservation_confirm_on_deposit_and_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1797886002433,
+      "tag": "0175_cc_delivery_payment_fx_equivalence",
+      "breakpoints": true
     }
   ]
 }

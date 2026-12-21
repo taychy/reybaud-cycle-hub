@@ -23784,6 +23784,18 @@ export type Database = {
           total_pendiente: number
         }[]
       }
+      delivery_payment_cc_equivalence: {
+        Args: {
+          p_moneda: string
+          p_monto: number
+          p_ob_monedas: string[]
+          p_ob_total: number
+          p_pg_monedas: string[]
+          p_pg_total: number
+          p_tc_usd: number
+        }
+        Returns: Json
+      }
       delivery_toggle_item_by_token: {
         Args: { _item_id: string; _preparado: boolean; _token: string }
         Returns: boolean
