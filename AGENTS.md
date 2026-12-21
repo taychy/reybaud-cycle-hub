@@ -45,4 +45,3 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
-- Standard-flow reservation confirmation: `_reservation_confirm_on_deposit_terms` (opt-in `events.metadata.auto_confirm_deposit_terms`) confirms a live request once the Seña is fully paid by validated money (never condoned) and terms are accepted, in either order; it sends no notice and never bypasses booking guards (a rejected transition leaves the reservation unchanged). Why: one idempotent transition without weakening who may confirm.
