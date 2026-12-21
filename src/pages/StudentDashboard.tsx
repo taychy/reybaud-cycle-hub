@@ -14,6 +14,7 @@ import ClassSchedulesDialog from "@/components/student/ClassSchedulesDialog";
 import { BillingDataSelfSection } from "@/components/student/BillingDataSelfSection";
 import BottomNav from "@/components/BottomNav";
 import { EventosContent } from "@/pages/Eventos";
+import { eventsTabMode, liveOwnEventIds } from "@/lib/ownEventAccess";
 import { StudentProgressContent } from "@/pages/StudentProgress";
 import TrainingDetailView from "@/components/TrainingDetailView";
 import VacationDashboard from "@/components/VacationDashboard";
@@ -89,6 +90,9 @@ const StudentDashboard = () => {
   const [pendingPayments, setPendingPayments] = useState<PendingPaymentInfo[]>([]);
   const [activeTab, setActiveTab] = useState<"hoy" | "eventos" | "tienda" | "progreso" | "mas">(initialTab);
   const [accessPerms, setAccessPerms] = useState<AccessPermissions | null>(null);
+  // Reservas vigentes propias: siguen accesibles desde Eventos aunque la mensualidad esté pendiente.
+  const [liveOwnCount, setLiveOwnCount] = useState(0);
+  const eventsMode = eventsTabMode(accessPerms?.canViewEvents, liveOwnCount);
   // Beneficios: solo si el servidor confirma el acceso (oculto mientras carga o si falla).
   const canViewBenefits = useBenefitsAccess();
   const [paymentNotice, setPaymentNotice] = useState<HomePaymentNotice | null>(null);
@@ -194,6 +198,16 @@ const StudentDashboard = () => {
           origen_registro: s.origen_registro,
         }));
         const perms = getAccessPermissions(subInputs);
+        if (!perms.canViewEvents) {
+          const { data: ownRes } = await supabase
+            .from("event_reservations")
+            .select("event_id, reservation_status, cancelled_at")
+            .eq("alumno_id", alumnoData.id);
+          if (cancelled) return;
+          setLiveOwnCount(liveOwnEventIds(ownRes as any).size);
+        } else {
+          setLiveOwnCount(0);
+        }
 
         // Aviso de pago: solo con mensualidad cobrable real (beca total vigente,
         // canceladas y períodos saldados no generan cartel ni acciones de pago).
@@ -423,7 +437,7 @@ const StudentDashboard = () => {
         toast({ title: "Acceso restringido", description: "Regularizá tu pago para acceder a tu progreso.", variant: "destructive" });
         return;
       }
-      if (tab === "eventos" && !accessPerms.canViewEvents) {
+      if (tab === "eventos" && eventsMode === "blocked") {
         toast({ title: "Acceso restringido", description: "Regularizá tu pago para acceder a eventos.", variant: "destructive" });
         return;
       }
@@ -492,7 +506,7 @@ const StudentDashboard = () => {
   const renderContent = () => {
     switch (activeTab) {
       case "eventos":
-        return accessPerms?.canViewEvents ? <EventosContent /> : null;
+        return eventsMode === "blocked" ? null : <EventosContent ownOnly={eventsMode === "own_only"} />;
       case "progreso":
         return accessPerms?.canViewProgress ? <StudentProgressContent /> : null;
       case "tienda":
@@ -859,7 +873,7 @@ const StudentDashboard = () => {
 
       {/* Bottom navigation */}
       <BottomNav activeTab={activeTab} onTabChange={handleTabChange} blockedTabs={[
-        ...(!accessPerms?.canViewEvents ? ["eventos" as const] : []),
+        ...(eventsMode === "blocked" ? ["eventos" as const] : []),
         ...(!accessPerms?.canViewProgress ? ["progreso" as const] : []),
       ]} />
 

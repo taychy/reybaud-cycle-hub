@@ -3,6 +3,7 @@ import { eventTypeBadgeLabel, getSpecialJornada } from "@/lib/specialJornada";
 import { isEventDateTbd, DATES_TBD_LABEL } from "@/lib/eventDates";
 import { eventRescheduledPresentation } from "@/lib/eventRescheduledPresentation";
 import { useEffect, useState } from "react";
+import { liveOwnEventIds } from "@/lib/ownEventAccess";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -398,7 +399,8 @@ const FeaturedBanner = ({
 };
 
 /* ─── Main Content ─── */
-export const EventosContent = () => {
+/** `ownOnly`: mensualidad pendiente — muestra solo las reservas vigentes propias, sin catálogo ni inscripciones nuevas. */
+export const EventosContent = ({ ownOnly = false }: { ownOnly?: boolean } = {}) => {
   const navigate = useNavigate();
   const { alumno } = useAlumnoSession();
   const { isFavorite, toggleFavorite, favoriteIds } = useEventFavorites(alumno?.id || null);
@@ -406,6 +408,7 @@ export const EventosContent = () => {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<TabFilter>("todos");
   const [reservations, setReservations] = useState<Record<string, string>>({});
+  const [liveOwnIds, setLiveOwnIds] = useState<Set<string>>(new Set());
   const [participantEventIds, setParticipantEventIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -449,7 +452,7 @@ export const EventosContent = () => {
     if (!alumno) return;
     supabase
       .from("event_reservations")
-      .select("event_id, estado, reservation_status")
+      .select("event_id, estado, reservation_status, cancelled_at")
       .eq("alumno_id", alumno.id)
       .then(({ data }) => {
         if (data) {
@@ -459,6 +462,7 @@ export const EventosContent = () => {
             map[r.event_id] = r.reservation_status || r.estado;
           });
           setReservations(map);
+          setLiveOwnIds(liveOwnEventIds(data as any));
         }
       });
 
@@ -488,7 +492,7 @@ export const EventosContent = () => {
   // sin filtrar por fecha. Aplica a TODOS los tipos: carreras, viajes, camps, Record, etc.
   const myEventIds = new Set<string>([...reservedEventIds, ...participantEventIds]);
 
-  const filtered = (tab === "mis_eventos" ? events : upcoming).filter((e) => {
+  const filtered = ownOnly ? events.filter((e) => liveOwnIds.has(e.id)) : (tab === "mis_eventos" ? events : upcoming).filter((e) => {
     if (tab === "escuela" && !escuelaTypes.includes(e.type)) return false;
     if (tab === "carreras" && !carreraTypes.includes(e.type)) return false;
     if (tab === "viajes" && !viajesTypes.includes(e.type)) return false;
@@ -512,6 +516,12 @@ export const EventosContent = () => {
 
   return (
     <div className="w-full max-w-lg mx-auto space-y-5 animate-fade-in pb-4">
+      {ownOnly ? (
+        <div className="pt-2">
+          <h1 className="text-2xl font-heading font-bold text-foreground">Mis reservas</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">Podés gestionar tus reservas vigentes. Para ver el resto de los eventos, regularizá tu mensualidad.</p>
+        </div>
+      ) : (<>
       <div className="pt-2">
         <h1 className="text-2xl font-heading font-bold text-foreground">Eventos</h1>
         <p className="text-xs text-muted-foreground mt-0.5">Encontrá tu próxima experiencia</p>
@@ -525,22 +535,24 @@ export const EventosContent = () => {
         ))}
       </div>
 
+      </>)}
+
       {loading ? (
         <div className="text-center text-muted-foreground animate-pulse py-12">Cargando...</div>
       ) : (
         <>
-          {tab === "todos" && featured.length > 0 && (
+          {!ownOnly && tab === "todos" && featured.length > 0 && (
             <FeaturedBanner events={featured} onSelect={(id) => navigate(`/eventos/${id}`)} isFavorite={isFavorite} onToggleFavorite={toggleFavorite} />
           )}
 
           {filtered.length === 0 ? (
             <div className="text-center py-12 space-y-2">
               <p className="text-muted-foreground text-sm">
-                {tab === "mis_eventos" ? "Aún no reservaste ningún evento."
+                {ownOnly ? "No encontramos reservas vigentes." : tab === "mis_eventos" ? "Aún no reservaste ningún evento."
                   : tab === "favoritos" ? "No tenés eventos favoritos."
                   : "No hay eventos disponibles."}
               </p>
-              {(tab === "mis_eventos" || tab === "favoritos") && (
+              {!ownOnly && (tab === "mis_eventos" || tab === "favoritos") && (
                 <Button variant="outline" size="sm" onClick={() => setTab("todos")} className="mt-2">Ver todos los eventos</Button>
               )}
             </div>
