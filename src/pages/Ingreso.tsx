@@ -66,8 +66,8 @@ function Result({ answers, rec, loading, demo, customMessage, onMessage, onResta
   const message = customMessage ?? suggested;
   const canSend = message.trim().length > 0;
   // Simulación: cada botón explica el próximo paso en lugar de navegar o abrir WhatsApp.
-  const [note, setNote] = useState<{ at: "turnos" | "link" | "whatsapp"; text: string } | null>(null);
-  const Note = ({ at }: { at: "turnos" | "link" | "whatsapp" }) => note?.at === at
+  const [note, setNote] = useState<{ at: "link" | "whatsapp"; text: string } | null>(null);
+  const Note = ({ at }: { at: "link" | "whatsapp" }) => note?.at === at
     ? <p role="status" className="mt-2 whitespace-pre-line rounded-lg border border-cyan/60 bg-cyan/10 p-3 text-sm text-foreground">{note.text}</p> : null;
   const waBtn = "mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border border-cyan px-5 font-heading text-base font-semibold uppercase tracking-wide text-cyan transition-colors hover:bg-cyan/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan disabled:opacity-40";
   const b = rec.booking;
@@ -118,13 +118,10 @@ function Result({ answers, rec, loading, demo, customMessage, onMessage, onResta
           {b.precio != null && <p className="mt-2 text-sm">Valor único: <span className="font-medium">{formatPrice(Number(b.precio), b.moneda)}</span></p>}
           <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-cyan">Horarios habituales que coinciden con tu selección</p>
           <ul className="mt-1 space-y-1 text-sm text-muted-foreground">{b.horarios.map((h) => <li key={h}>{h}</li>)}</ul>
-          {demo ? (
-            <button type="button" className={`${primaryBtn} mt-4`}
-              onClick={() => setNote({ at: "turnos", text: `Próximo paso: se abre la turnera en ${b.bookUrl} para elegir fecha y turno, y ahí se confirma cupo y precio.\nEn la simulación no se navega ni se reserva.` })}>
-              {turnosLabel} <ArrowRight aria-hidden className="h-4 w-4" />
-            </button>
-          ) : <Link to={b.bookUrl} className={`${primaryBtn} mt-4`}>{turnosLabel} <ArrowRight aria-hidden className="h-4 w-4" /></Link>}
-          <Note at="turnos" />
+          <a href={demo ? `https://reybaud-app.com${b.bookUrl}` : b.bookUrl} target="_blank" rel="noopener noreferrer" className={`${primaryBtn} mt-4`}>
+            {turnosLabel} <ArrowRight aria-hidden className="h-4 w-4" />
+          </a>
+          {demo && <p className="mt-2 text-xs text-cyan">Se abre la turnera real en otra pestaña. Ver los turnos no hace una reserva.</p>}
           <p className="mt-2 text-xs text-muted-foreground">El cupo, la fecha y el precio final los confirma la turnera al reservar.</p>
         </div>
       )}
