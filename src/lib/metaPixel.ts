@@ -1,6 +1,6 @@
 /** Meta tracking is disabled until the site has a configured Pixel ID and the visitor opts in. */
 const PIXEL_ID = (import.meta.env.VITE_META_PIXEL_ID as string | undefined) || "862321973574316";
-import { measurementHostAllowed, publicUrl } from "./tripAdMeasurement";
+import { measurementHostAllowed, publicUrl, META_DELIVERY_WINDOW_MS } from "./tripAdMeasurement";
 const CONSENT_KEY = "reybaud_meta_marketing_consent";
 const OUTBOX_KEY = "reybaud_meta_outbox";
 let initialized = false;
@@ -75,6 +75,10 @@ export function initMetaPixel() {
 export type MetaEventName = "PageView" | "ViewContent" | "Contact" | "InitiateCheckout" | "CompleteRegistration" | "Purchase";
 interface Pending { name: MetaEventName; params: Record<string, unknown>; eventId: string; at: number }
 const readOutbox = (): Pending[] => { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? "[]"); } catch { return []; } };
+const freshPixelEvent = (p: Pending) => {
+  const ttl = p.name === "CompleteRegistration" || p.name === "Purchase" ? META_DELIVERY_WINDOW_MS : 7 * 86400_000;
+  return Date.now() - p.at < ttl;
+};
 const writeOutbox = (items: Pending[]) => { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(items.slice(-20))); } catch { /* storage blocked */ } };
 
 /**
@@ -94,19 +98,22 @@ export function trackMetaEvent(name: MetaEventName, params: Record<string, unkno
     if (getMarketingConsent() !== "granted" || !onPublicUrl()) return;
     if (!pixelReady()) { if (++tries < 40) setTimeout(attempt, 250); return; }
     if (eventId) {
-      if (!readOutbox().some(p => p.eventId === eventId)) return; // ya salió por otro camino
-      writeOutbox(readOutbox().filter(p => p.eventId !== eventId));
+      const outbox = readOutbox();
+      const pending = outbox.find(p => p.eventId === eventId);
+      if (!pending) return;
+      writeOutbox(outbox.filter(p => p.eventId !== eventId));
+      if (!freshPixelEvent(pending)) return;
     }
     window.fbq?.("track", name, params, eventId ? { eventID: eventId } : {});
   };
   attempt();
 }
 
-/** Reintenta, en una página pública, los eventos con identificador que quedaron guardados (hasta 7 días). */
+/** Reintenta, en una página pública, los eventos pendientes dentro del plazo de cada tipo. */
 export function flushMetaOutbox() {
   if (getMarketingConsent() !== "granted") { try { localStorage.removeItem(OUTBOX_KEY); } catch { /* storage blocked */ } return; }
   if (!onPublicUrl()) return;
-  const fresh = readOutbox().filter(p => Date.now() - p.at < 7 * 86400_000);
+  const fresh = readOutbox().filter(freshPixelEvent);
   writeOutbox(fresh);
   for (const p of fresh) trackMetaEvent(p.name, p.params, p.eventId);
 }

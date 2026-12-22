@@ -9,7 +9,7 @@ CREATE TYPE public.installment_type_enum AS ENUM ('sena','cuota');
 CREATE TABLE public.events(id uuid PRIMARY KEY, metadata jsonb DEFAULT '{}');
 CREATE TABLE public.event_reservations(id uuid PRIMARY KEY, event_id uuid, created_at timestamptz DEFAULT now(), cancelled_at timestamptz, estado text);
 CREATE TABLE public.reservation_installments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reservation_id uuid, installment_type public.installment_type_enum, status text, amount numeric, paid_amount numeric DEFAULT 0, condoned_amount numeric, currency text);
-CREATE TABLE public.reservation_payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reservation_id uuid, amount numeric, status text, anulado_at timestamptz, mp_payment_id text, obligation_amount_contract numeric, equivalent_amount_event_currency numeric, created_at timestamptz DEFAULT now());
+CREATE TABLE public.reservation_payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reservation_id uuid, installment_id uuid, amount numeric, status text, anulado_at timestamptz, mp_payment_id text, obligation_amount_contract numeric, equivalent_amount_event_currency numeric, created_at timestamptz DEFAULT now());
 CREATE TABLE public.trip_assisted_bookings(id uuid PRIMARY KEY, event_id uuid, receipt_hash text, created_at timestamptz DEFAULT now());
 CREATE TABLE public.trip_assisted_reservations(booking_id uuid, reservation_id uuid);
 \i sql/pending/trip_ad_measurement.sql
@@ -61,13 +61,33 @@ BEGIN
  ASSERT row.value=300000 AND row.source='administrativo' AND row.modality='mini' AND row.capi_status='retenido', 'compra admin Mini';
  SELECT count(*) INTO n FROM trip_ad_conversions WHERE event_name='purchase'; ASSERT n=2, 'cuotas no cuentan';
 
+ -- Verificación final sin efectos sobre las inscripciones.
+ ASSERT NOT has_function_privilege('anon','public.trip_ad_ready_for_delivery(uuid)','EXECUTE');
+ ASSERT NOT has_function_privilege('authenticated','public.trip_ad_ready_for_delivery(uuid)','EXECUTE');
+ ASSERT has_function_privilege('service_role','public.trip_ad_ready_for_delivery(uuid)','EXECUTE');
+ SELECT count(*) INTO n FROM trip_ad_conversions WHERE trip_ad_ready_for_delivery(id);
+ ASSERT n=5, 'tres reservas, dos señas';
+ ASSERT jsonb_array_length(get_trip_ad_purchases(a_b,sec))=1;
+ ASSERT jsonb_array_length(get_trip_ad_purchases(a_b,repeat('x',64)))=0;
+ UPDATE reservation_payments SET installment_id=(SELECT id FROM reservation_installments WHERE reservation_id=a_r AND installment_type='cuota') WHERE mp_payment_id='mp2';
+ UPDATE reservation_payments SET anulado_at=now() WHERE mp_payment_id='mp1';
+ ASSERT NOT trip_ad_ready_for_delivery((SELECT id FROM trip_ad_conversions WHERE reservation_id=a_r)), 'la cuota no reemplaza una seña anulada';
+ ASSERT jsonb_array_length(get_trip_ad_purchases(a_b,sec))=0;
+ UPDATE reservation_payments SET anulado_at=NULL WHERE mp_payment_id='mp1';
+ UPDATE event_reservations SET cancelled_at=now() WHERE id=b_r;
+ ASSERT jsonb_array_length(get_trip_ad_purchases(b_b,sec))=0, 'reserva cancelada';
+ UPDATE event_reservations SET cancelled_at=NULL WHERE id=b_r;
+ ASSERT jsonb_array_length(get_trip_ad_purchases(b_b,sec))=1;
  -- toma concurrente: de dos ejecuciones con la misma lectura, una sola obtiene la fila
  UPDATE trip_ad_conversions SET capi_claimed_at=now(), capi_attempts=1 WHERE meta_event_id='purchase.'||a_r AND capi_status='retenido' AND consent='granted' AND capi_attempts=0 AND capi_claimed_at IS NULL;
  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n=1, 'primera toma';
+ ASSERT jsonb_array_length(get_trip_ad_purchases(a_b,sec))=0, 'en curso';
  UPDATE trip_ad_conversions SET capi_claimed_at=now(), capi_attempts=1 WHERE meta_event_id='purchase.'||a_r AND capi_status='retenido' AND consent='granted' AND capi_attempts=0 AND capi_claimed_at IS NULL;
  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n=0, 'segunda toma rechazada';
  UPDATE trip_ad_conversions SET capi_status='enviado', capi_sent_at=now(), capi_claimed_at=NULL WHERE meta_event_id='purchase.'||a_r;
 
+ ASSERT jsonb_array_length(get_trip_ad_purchases(a_b,sec))=0, 'no repetir venta al volver';
+ ASSERT NOT trip_ad_ready_for_delivery((SELECT id FROM trip_ad_conversions WHERE reservation_id=a_r));
  -- retiro desde el navegador: ids desconocidos, vacíos o excesivos no hacen nada
  PERFORM revoke_trip_ad_consent(ARRAY['reserva.99999999-9999-4999-8999-999999999999']);
  PERFORM revoke_trip_ad_consent(ARRAY[]::text[]); PERFORM revoke_trip_ad_consent(NULL);

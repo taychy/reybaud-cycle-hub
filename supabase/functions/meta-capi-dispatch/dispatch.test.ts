@@ -113,3 +113,39 @@ Deno.test("modo validación: un evento sintético con código de prueba, la cola
   assertEquals([s.calls.length, s.calls[0].testCode, s.calls[0].event.event_name, s.calls[0].event.event_id], [1, "TEST123", "PageView", `validacion.${uuid(7)}`]);
   assertEquals(rows[0].capi_status, "retenido");
 });
+
+Deno.test("seña anulada después de la toma y error de lectura antes de enviar", async () => {
+  const rows = [mk(1), mk(2)];
+  const queue = memQueue(rows), s = sender();
+  queue.stillGranted = (id) => id === rows[0].id ? Promise.resolve(false) : Promise.reject(new Error("lectura"));
+  const first = await dispatchCapi({ queue, send: s.send, startAt: START, now });
+  assertEquals([first.skipped, first.failed, s.calls.length], [1, 1, 0]);
+  assertEquals(rows.map(r => r.capi_status), ["omitido", "retenido"]);
+  assertEquals((await dispatchCapi({ queue: memQueue(rows), send: s.send, startAt: START, now })).sent, 1);
+  assertEquals(s.calls[0].event.event_id, rows[1].meta_event_id);
+});
+
+Deno.test("la tanda horaria excluye filas de más de 46 horas y admite pagos recién acreditados", async () => {
+  const rows = [mk(1, { occurred_at: "2026-12-22T01:00:00.000Z" }), mk(2, { occurred_at: "2026-12-22T03:00:00.000Z" })];
+  const s = sender();
+  await dispatchCapi({ queue: memQueue(rows), send: s.send, startAt: "2026-12-20T00:00:00.000Z", now });
+  assertEquals(s.calls.map(c => c.event.event_id), [rows[1].meta_event_id]);
+  assertEquals(rows[0].capi_attempts, 0);
+});
+
+for (const [modality, event_id] of [["full", FULL], ["mini", MINI]] as const) {
+  Deno.test(modality + " con el navegador cerrado y acreditación de seña tres días después", async () => {
+    const trip = { modality, event_id, public_url: "https://reybaud-app.com/san-luis-2027?camp=" + modality };
+    const rows = [mk(90, { ...trip, event_name: "reservation_created", meta_event_id: "reserva." + uuid(90),
+      value: null, currency: null, occurred_at: "2026-12-23T12:55:00.000Z" })];
+    const queue = memQueue(rows), s = sender();
+    const run = (date: string) => dispatchCapi({ queue, send: s.send, startAt: START, now: new Date(date) });
+    assertEquals((await run("2026-12-23T13:00:00Z")).sent, 1);
+    assertEquals((await run("2026-12-26T13:00:00Z")).sent, 0);
+    rows.push(mk(91, { ...trip, occurred_at: "2026-12-26T13:02:00.000Z", value: modality === "full" ? 585000 : 300000 }));
+    assertEquals((await run("2026-12-26T14:00:00Z")).sent, 1);
+    assertEquals((await run("2026-12-26T15:00:00Z")).sent, 0);
+    assertEquals(s.calls.map(c => c.event.event_name), ["CompleteRegistration", "Purchase"]);
+    assertEquals(s.calls[1].event.custom_data.content_category, "training_camp_" + modality);
+  });
+}

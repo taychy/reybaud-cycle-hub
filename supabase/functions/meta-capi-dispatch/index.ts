@@ -12,10 +12,11 @@ const STALE_MS = 10 * 60_000;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const cronSecret = Deno.env.get("CRON_SECRET") ?? "";
+  const cronSecret = Deno.env.get("META_CAPI_CRON_SECRET") ?? "";
   const byService = serviceKey && req.headers.get("Authorization") === `Bearer ${serviceKey}`;
-  const byCron = cronSecret && req.headers.get("x-cron-secret") === cronSecret;
+  const byCron = cronSecret.length >= 32 && req.headers.get("x-cron-secret") === cronSecret;
   if (!byService && !byCron) return json({ error: "No autorizado" }, 401);
 
   const token = Deno.env.get("META_CAPI_ACCESS_TOKEN");
@@ -38,14 +39,16 @@ Deno.serve(async (req) => {
     },
     async claim(row) {
       const stale = new Date(Date.now() - STALE_MS).toISOString();
-      const { data } = await t().update({ capi_claimed_at: new Date().toISOString(), capi_attempts: row.capi_attempts + 1 })
+      const { data, error } = await t().update({ capi_claimed_at: new Date().toISOString(), capi_attempts: row.capi_attempts + 1 })
         .eq("id", row.id).eq("capi_status", "retenido").eq("consent", "granted").eq("capi_attempts", row.capi_attempts)
         .or(`capi_claimed_at.is.null,capi_claimed_at.lt.${stale}`).select(COLS).maybeSingle();
+      if (error) throw new Error("toma");
       return (data as unknown as QueueRow | null) ?? null;
     },
     async stillGranted(id) {
-      const { data } = await t().select("consent,capi_status").eq("id", id).maybeSingle();
-      return data?.consent === "granted" && data.capi_status === "retenido";
+      const { data, error } = await db.rpc("trip_ad_ready_for_delivery", { p_id: id });
+      if (error || typeof data !== "boolean") throw new Error("verificacion");
+      return data;
     },
     async sent(id) { await t().update({ capi_status: "enviado", capi_sent_at: new Date().toISOString(), capi_claimed_at: null, capi_last_error: null }).eq("id", id); },
     async skipped(id) { await t().update({ capi_status: "omitido", capi_claimed_at: null }).eq("id", id).eq("capi_status", "retenido"); },

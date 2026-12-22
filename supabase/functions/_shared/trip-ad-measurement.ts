@@ -87,6 +87,8 @@ export interface AdConversionRow {
 }
 
 /** Píxel, versión de la API y únicos viajes (con su modalidad) que la salida de servidor puede informar. */
+// Margen para que las dos vías mantengan el mismo evento dentro de las 48 h de deduplicación.
+export const META_DELIVERY_WINDOW_MS = 46 * 3_600_000;
 export const META_PIXEL_ID = "862321973574316";
 export const GRAPH_API_VERSION = "v27.0";
 export const CAPI_TRIPS: Readonly<Record<string, AdModality>> = {
@@ -136,7 +138,7 @@ export function buildCapiEvent(row: AdConversionRow, now: Date = new Date(), sta
   if (!new RegExp(`^${row.event_name === "purchase" ? "purchase" : "reserva"}\\.[0-9a-f-]{36}$`).test(row.meta_event_id)) return null;
   if (startAt && !(Date.parse(row.occurred_at) >= Date.parse(startAt))) return null;
   const at = Date.parse(row.occurred_at);
-  if (!Number.isFinite(at) || now.getTime() - at > 7 * 86400_000 || at > now.getTime() + 60_000) return null;
+  if (!Number.isFinite(at) || now.getTime() - at >= META_DELIVERY_WINDOW_MS || at > now.getTime() + 60_000) return null;
   const tech = sanitizeAttribution(row.attribution, { technical: true });
   if (!tech.ua || !row.public_url || !urlHostAllowed(row.public_url)) return null;
   const purchase = row.event_name === "purchase";
