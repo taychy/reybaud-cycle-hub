@@ -18410,6 +18410,84 @@ export type Database = {
         }
         Relationships: []
       }
+      trip_ad_conversions: {
+        Row: {
+          attribution: NonNullable<Json>
+          booking_id: string | null
+          capi_attempts: number
+          capi_last_error: string | null
+          capi_sent_at: string | null
+          capi_status: string
+          consent: string
+          consent_at: string | null
+          created_at: string
+          currency: string | null
+          event_id: string
+          event_name: string
+          id: string
+          meta_event_id: string
+          modality: string | null
+          occurred_at: string
+          public_url: string | null
+          reservation_id: string | null
+          source: string
+          value: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          attribution?: NonNullable<Json>
+          booking_id?: string | null
+          capi_attempts?: number
+          capi_last_error?: string | null
+          capi_sent_at?: string | null
+          capi_status?: string
+          consent?: string
+          consent_at?: string | null
+          created_at?: string
+          currency?: string | null
+          event_id: string
+          event_name: string
+          id?: string
+          meta_event_id: string
+          modality?: string | null
+          occurred_at?: string
+          public_url?: string | null
+          reservation_id?: string | null
+          source: string
+          value?: number | null
+        }
+        Update: {
+          attribution?: NonNullable<Json>
+          booking_id?: string | null
+          capi_attempts?: number
+          capi_last_error?: string | null
+          capi_sent_at?: string | null
+          capi_status?: string
+          consent?: string
+          consent_at?: string | null
+          created_at?: string
+          currency?: string | null
+          event_id?: string
+          event_name?: string
+          id?: string
+          meta_event_id?: string
+          modality?: string | null
+          occurred_at?: string
+          public_url?: string | null
+          reservation_id?: string | null
+          source?: string
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_ad_conversions_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trip_additional_day_config: {
         Row: {
           addon_id: string
@@ -22158,6 +22236,12 @@ export type Database = {
       }
       _subscription_period_quote: { Args: { p_sub_id: string }; Returns: Json }
       _supplier_variant_norm: { Args: { v: Json }; Returns: string }
+      _trip_ad_clean_attribution: { Args: { p: Json }; Returns: Json }
+      _trip_ad_config: { Args: { p_event_id: string }; Returns: Json }
+      _trip_ad_record_purchase: {
+        Args: { p_reservation_id: string }
+        Returns: boolean
+      }
       _trip_assisted_accept_terms: {
         Args: { p_canal: string; p_reservation_id: string; p_version: string }
         Returns: Json
@@ -24633,6 +24717,10 @@ export type Database = {
           titulo: string
         }[]
       }
+      get_trip_ad_purchases: {
+        Args: { p_booking_id: string; p_secret: string }
+        Returns: Json
+      }
       get_trip_additional_day: {
         Args: { p_reservation_id: string; p_token?: string }
         Returns: Json
@@ -25255,6 +25343,15 @@ export type Database = {
           p_alumno_id: string
           p_grupo_previo: string
           p_nuevo_grupo: string
+        }
+        Returns: Json
+      }
+      record_trip_ad_booking: {
+        Args: {
+          p_attribution?: Json
+          p_booking_id: string
+          p_consent: boolean
+          p_secret: string
         }
         Returns: Json
       }
