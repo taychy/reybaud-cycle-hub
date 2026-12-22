@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREGUNTA_ALTERNATIVA, bookingUrl, franjaOf, groupFees, recommend, whatsappMessage, whatsappUrl, type Answers, type IngresoCtx } from "./ingreso";
+import { PREGUNTA_ALTERNATIVA, bookingUrl, franjaOf, instagramChannel, instagramQuery, withInstagramChannel, groupFees, recommend, whatsappMessage, whatsappUrl, type Answers, type IngresoCtx } from "./ingreso";
 import { DEMO_CTX, DEMO_PLANS, INGRESO_DEMO_HOST, isIngresoDemo } from "./ingresoDemo";
 import { PUBLIC_REFERENCE_SCHEDULE, closureNotices, hasOpenDate, isClosed, referenceSchedule, rowsToSchedule } from "./publicClassSchedule";
 
@@ -243,5 +243,33 @@ describe("cierres fechados y grilla de 14 días", () => {
     expect(closureNotices("2027-01-15", "live")).toHaveLength(1);
     expect(closureNotices("2027-02-01", "live")).toEqual([]);
     expect(closureNotices("2026-12-22", "none")).toEqual([]);
+  });
+});
+
+describe("ingreso · canal de Instagram", () => {
+  const EVAL = "/reservar/clase-evaluatoria?utm_source=encuesta&utm_medium=ingreso";
+  it("reconoce solo instagram con bio, story o dm", () => {
+    expect(instagramChannel("?utm_source=instagram&utm_medium=bio")).toBe("ig_bio");
+    expect(instagramChannel("?utm_medium=story&utm_source=Instagram")).toBe("ig_story");
+    expect(instagramChannel("utm_source=instagram&utm_medium=dm#x")).toBe("ig_dm");
+    for (const s of ["", "?demo=1", "?utm_source=instagram", "?utm_source=instagram&utm_medium=reel", "?utm_source=facebook&utm_medium=bio",
+      "?utm_source=instagram2&utm_medium=bio", "?utm_source=instagram&utm_medium=bio&utm_medium=dm", "?utm_source=instagram&utm_medium=constructor", "?utm_medium=bio"])
+      expect(instagramChannel(s)).toBeNull();
+  });
+  it("suma solo utm_content al enlace de evaluatoria y no copia nada más", () => {
+    const ch = instagramChannel("?utm_source=instagram&utm_medium=story&utm_campaign=x&email=a@b.com&fbclid=123&nombre=Ana");
+    expect(withInstagramChannel(bookingUrl("clase-evaluatoria"), ch)).toBe(`${EVAL}&utm_content=ig_story`);
+    expect(withInstagramChannel(bookingUrl("clase-evaluatoria"), "ig_bio")).toBe(`${EVAL}&utm_content=ig_bio`);
+    expect(withInstagramChannel(bookingUrl("clase-evaluatoria"), "ig_dm")).toBe(`${EVAL}&utm_content=ig_dm`);
+    expect(instagramQuery(ch)).toBe("?utm_source=instagram&utm_medium=story");
+  });
+  it("sin origen válido deja la URL exacta; otros enlaces y WhatsApp no cambian", () => {
+    expect(withInstagramChannel(bookingUrl("clase-evaluatoria"), null)).toBe(EVAL);
+    expect(withInstagramChannel(bookingUrl("clase-evaluatoria"), instagramChannel("?utm_source=tiktok&utm_medium=bio&x=1"))).toBe(EVAL);
+    expect(withInstagramChannel(bookingUrl("personalizada"), "ig_bio")).toBe(bookingUrl("personalizada"));
+    expect(instagramQuery(null)).toBe("");
+    const wa = whatsappUrl("Hola");
+    expect(wa).toBe("https://wa.me/5491140312299?text=Hola");
+    expect(wa).not.toMatch(/utm_|instagram|ig_/);
   });
 });

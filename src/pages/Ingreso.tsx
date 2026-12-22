@@ -13,8 +13,8 @@ import { useTarifasVigentes } from "@/hooks/useTarifasVigentes";
 import { isCatalogSellable } from "@/lib/programCatalogVisibility";
 import { isInternalCatalogPlan, todayAR } from "@/lib/scheduledTariff";
 import {
-  EMPTY_ANSWERS, INGRESO_STEPS, INGRESO_WHATSAPP, SEDE_LABEL, isStepAnswered, recommend, sedeKeyOf, whatsappMessage, whatsappUrl,
-  type Answers, type IngresoBlock, type IngresoCtx, type IngresoPlan, type IngresoService, type Recommendation,
+  EMPTY_ANSWERS, INGRESO_STEPS, INGRESO_WHATSAPP, SEDE_LABEL, instagramChannel, instagramQuery, isStepAnswered, recommend, sedeKeyOf, whatsappMessage, whatsappUrl, withInstagramChannel,
+  type Answers, type IgChannel, type IngresoBlock, type IngresoCtx, type IngresoPlan, type IngresoService, type Recommendation,
 } from "@/lib/ingreso";
 
 const SLUGS = ["clase-evaluatoria", "personalizada", "personalizada-90"];
@@ -58,8 +58,8 @@ async function loadCatalog() {
   return { services, blocks, plans };
 }
 
-function Result({ answers, rec, loading, demo, customMessage, onMessage, onRestart, onBack }: {
-  answers: Answers; rec: Recommendation; loading: boolean; demo: boolean;
+function Result({ answers, rec, loading, demo, igChannel, customMessage, onMessage, onRestart, onBack }: {
+  answers: Answers; rec: Recommendation; loading: boolean; demo: boolean; igChannel: IgChannel | null;
   customMessage: string | null; onMessage: (m: string | null) => void; onRestart: () => void; onBack: () => void;
 }) {
   const suggested = useMemo(() => whatsappMessage(answers, rec.pregunta), [answers, rec.pregunta]);
@@ -71,6 +71,7 @@ function Result({ answers, rec, loading, demo, customMessage, onMessage, onResta
     ? <p role="status" className="mt-2 whitespace-pre-line rounded-lg border border-cyan/60 bg-cyan/10 p-3 text-sm text-foreground">{note.text}</p> : null;
   const waBtn = "mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border border-cyan px-5 font-heading text-base font-semibold uppercase tracking-wide text-cyan transition-colors hover:bg-cyan/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan disabled:opacity-40";
   const b = rec.booking;
+  const bookUrl = b ? withInstagramChannel(b.bookUrl, igChannel) : "";
   const turnosLabel = rec.kind === "grupo" ? "Ver turnos de evaluatoria" : "Ver turnos";
   return (
     <section aria-labelledby="resultado-titulo" className="space-y-4">
@@ -119,7 +120,7 @@ function Result({ answers, rec, loading, demo, customMessage, onMessage, onResta
           {b.precio != null && <p className="mt-2 text-sm">Valor único: <span className="font-medium">{formatPrice(Number(b.precio), b.moneda)}</span></p>}
           <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-cyan">Horarios habituales que coinciden con tu selección</p>
           <ul className="mt-1 space-y-1 text-sm text-muted-foreground">{b.horarios.map((h) => <li key={h}>{h}</li>)}</ul>
-          <a href={demo ? `https://reybaud-app.com${b.bookUrl}` : b.bookUrl} target="_blank" rel="noopener noreferrer" className={`${primaryBtn} mt-4`}>
+          <a href={demo ? `https://reybaud-app.com${bookUrl}` : bookUrl} target="_blank" rel="noopener noreferrer" className={`${primaryBtn} mt-4`}>
             {turnosLabel} <ArrowRight aria-hidden className="h-4 w-4" />
           </a>
           {demo && <p className="mt-2 text-xs text-cyan">Se abre la turnera real en otra pestaña. Ver los turnos no hace una reserva.</p>}
@@ -178,7 +179,9 @@ export default function Ingreso() {
   const [stepIndex, setStepIndex] = useState(0);
   // Mensaje de WhatsApp editado por la persona: se respeta aunque cambie la devolución, hasta reiniciar.
   const [customMessage, setCustomMessage] = useState<string | null>(null);
-  const demo = isIngresoDemo(window.location.hostname, useLocation().search);
+  const search = useLocation().search;
+  const demo = isIngresoDemo(window.location.hostname, search);
+  const igChannel = instagramChannel(search);
   useEffect(() => { document.title = "Encontrá tu entrenamiento · Ciclismo Reybaud"; }, []);
 
   const done = stepIndex >= INGRESO_STEPS.length;
@@ -217,7 +220,7 @@ export default function Ingreso() {
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-background/80 via-background/80 to-background" />
         <Stripes className="-right-6 -top-10 h-44 sm:right-10" />
         <div className="mx-auto max-w-xl px-5 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))]">
-          <Link to={demo ? "/ingreso?demo=1" : "/conecta"} aria-label="Ciclismo Reybaud, volver a Conectá" className="inline-block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
+          <Link to={demo ? "/ingreso?demo=1" : `/conecta${instagramQuery(igChannel)}`} aria-label="Ciclismo Reybaud, volver a Conectá" className="inline-block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
             <img src={logo} alt="" width={56} height={56} className="h-14 w-14" />
           </Link>
           <p className="mt-6 text-xs font-semibold uppercase tracking-[0.3em] text-cyan">5 preguntas · 1 minuto</p>
@@ -229,7 +232,7 @@ export default function Ingreso() {
         {demo && <p role="note" className="mb-4 rounded-lg border border-cyan bg-cyan/10 px-3 py-2 text-center text-sm font-semibold text-cyan">{INGRESO_DEMO_LABEL}</p>}
         {done ? (
           <Result answers={answers} rec={recommend(answers, ctx)} loading={!demo && (catalog.isLoading || schedule.isLoading)}
-            demo={demo} customMessage={customMessage} onMessage={setCustomMessage}
+            demo={demo} igChannel={igChannel} customMessage={customMessage} onMessage={setCustomMessage}
             onRestart={restart} onBack={() => setStepIndex(INGRESO_STEPS.length - 1)} />
         ) : (
           <section aria-labelledby="paso-titulo">

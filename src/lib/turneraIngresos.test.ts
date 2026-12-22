@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideVinculo, estadoGrupo, isMissingRpc, origenOf, planSignal, summarize } from "./turneraIngresos";
+import { decideVinculo, estadoGrupo, isMissingRpc, canalOf, origenOf, planSignal, summarize, summarizeInstagram } from "./turneraIngresos";
 
 describe("ingresos · origen y estados", () => {
   it("atribuye solo por utm_source exacto", () => {
@@ -44,5 +44,36 @@ describe("ingresos · cruce con fichas", () => {
     expect(isMissingRpc({ code: "PGRST202" })).toBe(true);
     expect(isMissingRpc({ code: "42501", message: "Solo administración" })).toBe(false);
     expect(isMissingRpc(null)).toBe(false);
+  });
+});
+
+describe("ingresos · Instagram dentro de Encuesta", () => {
+  const base = "https://reybaud-app.com/reservar/clase-evaluatoria?utm_source=encuesta&utm_medium=ingreso";
+  it("lee el canal solo con origen encuesta y etiqueta exacta", () => {
+    expect([`${base}&utm_content=ig_bio`, `${base}&utm_content=ig_story`, `${base}&utm_content=IG_DM#a`].map(canalOf)).toEqual(["ig_bio", "ig_story", "ig_dm"]);
+    expect(canalOf(base)).toBeNull();
+    expect(canalOf(`${base}&utm_content=ig_reel`)).toBeNull();
+    expect(canalOf("https://reybaud-app.com/reservar/clase-evaluatoria?utm_source=whatsapp&utm_content=ig_bio")).toBeNull();
+    expect(canalOf("https://reybaud-app.com/reservar/clase-evaluatoria?utm_content=ig_bio")).toBeNull();
+    expect(origenOf(`${base}&utm_content=ig_bio`)).toBe("encuesta");
+  });
+  it("es un subconjunto: no suma doble y admite filas previas sin canal", () => {
+    const rows = [
+      { origen: "encuesta" as const, canal: "ig_bio", estado_operativo: "reservada" },
+      { origen: "encuesta" as const, canal: "ig_story", estado_operativo: "realizada" },
+      { origen: "encuesta" as const, canal: "ig_dm", estado_operativo: "cancelada_por_alumno" },
+      { origen: "encuesta" as const, canal: null, estado_operativo: "reservada" },
+      { origen: "encuesta" as const, estado_operativo: "realizada" },
+      { origen: "encuesta" as const, canal: "otro", estado_operativo: "reservada" },
+      { origen: "whatsapp" as const, canal: "ig_bio", estado_operativo: "realizada" },
+      { origen: "sin_atribuir" as const, estado_operativo: "reservada" },
+    ];
+    const r = summarize(rows), ig = summarizeInstagram(rows);
+    expect([r.encuesta.total, r.whatsapp.total, r.sin_atribuir.total]).toEqual([6, 1, 1]);
+    expect(r.encuesta.total + r.whatsapp.total + r.sin_atribuir.total).toBe(rows.length);
+    expect(ig.ig_bio).toMatchObject({ total: 1, reservada: 1 });
+    expect(ig.ig_story).toMatchObject({ total: 1, realizada: 1 });
+    expect(ig.ig_dm).toMatchObject({ total: 1, cancelada: 1 });
+    expect(ig.ig_bio.total + ig.ig_story.total + ig.ig_dm.total).toBeLessThanOrEqual(r.encuesta.total);
   });
 });

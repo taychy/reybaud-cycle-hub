@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ChevronDown, Loader2, CheckCircle2, Calendar, MapPin, Users, Instagram, Phone, Copy, Upload, CreditCard, Building2 } from "lucide-react";
 import heroAsset from "@/assets/formacion-inicial-hero.png.asset.json";
 import { ESCUELA_TRANSFER_INFO } from "@/lib/contactInfo";
+import { CONECTA_INSTAGRAM_URL } from "@/lib/conecta";
 import {
   addDaysISO as addDays,
   computeEnrollmentStatus,
@@ -546,7 +547,7 @@ export default function FormacionInicial() {
               <Phone className="w-5 h-5" />
             </a>
             <a
-              href="https://www.instagram.com/ciclismoreybaud/"
+              href={CONECTA_INSTAGRAM_URL}
               className="w-10 h-10 rounded-full bg-cyan flex items-center justify-center hover:scale-110 transition"
               target="_blank" rel="noreferrer" aria-label="Instagram"
             >

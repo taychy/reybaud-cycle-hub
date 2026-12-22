@@ -11,14 +11,14 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { todayAR } from "@/lib/scheduledTariff";
 import {
-  ESTADOS, ESTADO_LABEL, ORIGENES, ORIGEN_LABEL, VINCULO_LABEL, estadoGrupo, isMissingRpc, origenOf, summarize,
-  type IngresosReport, type Origen,
+  ESTADOS, ESTADO_LABEL, IG_CANALES, IG_CANAL_LABEL, ORIGENES, ORIGEN_LABEL, VINCULO_LABEL, asIgCanal, canalOf, estadoGrupo, isMissingRpc, origenOf, summarize, summarizeInstagram,
+  type IgCanal, type IngresosReport, type Origen,
 } from "@/lib/turneraIngresos";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const dmy = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const PAGE = 500;
-type Row = { origen: Origen; estado_operativo: string | null };
+type Row = { origen: Origen; canal?: IgCanal | null; estado_operativo: string | null };
 type Loaded = { report: IngresosReport | null; rows: Row[] };
 
 async function load(desde: string, hasta: string): Promise<Loaded> {
@@ -37,7 +37,7 @@ async function load(desde: string, hasta: string): Promise<Loaded> {
     const { data, error } = await supabase.from("reservas_turnera").select("id, estado_operativo, origen_link")
       .in("servicio_id", ids).gte("fecha", desde).lte("fecha", hasta).order("id").range(from, from + PAGE - 1);
     if (error) throw error;
-    rows.push(...(data ?? []).map((r) => ({ origen: origenOf(r.origen_link), estado_operativo: r.estado_operativo })));
+    rows.push(...(data ?? []).map((r) => ({ origen: origenOf(r.origen_link), canal: canalOf(r.origen_link), estado_operativo: r.estado_operativo })));
     if ((data ?? []).length === 0) break;
   }
   return { report: null, rows };
@@ -56,12 +56,13 @@ export default function TurneraIngresosTab() {
     setParams((prev) => { const n = new URLSearchParams(prev); n.set("ing_desde", draft.desde); n.set("ing_hasta", draft.hasta); return n; });
   };
   const resumen = q.data ? summarize(q.data.rows) : null;
+  const instagram = q.data ? summarizeInstagram(q.data.rows) : null;
   const report = q.data?.report ?? null;
   const count = <T,>(xs: T[], f: (x: T) => boolean) => xs.filter(f).length;
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Evaluatorias por origen y estado, según la fecha de la clase (Argentina). Es una lectura de seguimiento: no modifica reservas ni atribuye ventas.</p>
+      <p className="text-sm text-muted-foreground">Evaluatorias por origen y estado, según la fecha de la clase (Argentina). Es una lectura de seguimiento: no modifica reservas ni atribuye ventas. Las filas de Instagram son parte de Encuesta de ingreso y no se suman aparte; las reservas anteriores a esta etiqueta quedan solo en Encuesta.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div><Label htmlFor="ing-desde">Desde</Label><Input id="ing-desde" type="date" value={draft.desde} onChange={(e) => setDraft({ ...draft, desde: e.target.value })} className="w-44" /></div>
         <div><Label htmlFor="ing-hasta">Hasta</Label><Input id="ing-hasta" type="date" value={draft.hasta} onChange={(e) => setDraft({ ...draft, hasta: e.target.value })} className="w-44" /></div>
@@ -87,13 +88,21 @@ export default function TurneraIngresosTab() {
                 <TableHead className="text-right">Total</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {ORIGENES.map((o) => (
+                {ORIGENES.flatMap((o) => [
                   <TableRow key={o}>
                     <TableCell className="font-medium">{ORIGEN_LABEL[o]}</TableCell>
                     {ESTADOS.map((e) => <TableCell key={e} className="text-right tabular-nums">{resumen[o][e]}</TableCell>)}
                     <TableCell className="text-right font-medium tabular-nums">{resumen[o].total}</TableCell>
-                  </TableRow>
-                ))}
+                  </TableRow>,
+                  // Subconjunto de Encuesta: ya está contado en la fila de arriba.
+                  ...(o === "encuesta" && instagram ? IG_CANALES.map((c) => (
+                    <TableRow key={c} className="text-muted-foreground">
+                      <TableCell className="pl-8">de las cuales Instagram · {IG_CANAL_LABEL[c]}</TableCell>
+                      {ESTADOS.map((e) => <TableCell key={e} className="text-right tabular-nums">{instagram[c][e]}</TableCell>)}
+                      <TableCell className="text-right tabular-nums">{instagram[c].total}</TableCell>
+                    </TableRow>
+                  )) : []),
+                ])}
               </TableBody>
             </Table>
           </CardContent></Card>
@@ -113,7 +122,7 @@ export default function TurneraIngresosTab() {
                       <TableRow key={r.id}>
                         <TableCell className="tabular-nums">{dmy(r.fecha)}</TableCell>
                         <TableCell>{r.nombre ?? "Sin nombre"}</TableCell>
-                        <TableCell>{ORIGEN_LABEL[r.origen]}</TableCell>
+                        <TableCell>{ORIGEN_LABEL[r.origen]}{r.origen === "encuesta" && asIgCanal(r.canal) ? ` · Instagram ${IG_CANAL_LABEL[asIgCanal(r.canal)!]}` : ""}</TableCell>
                         <TableCell>{ESTADO_LABEL[estadoGrupo(r.estado_operativo)]}</TableCell>
                         <TableCell><Badge variant={r.vinculo === "revisar" ? "destructive" : "outline"}>{VINCULO_LABEL[r.vinculo]}</Badge></TableCell>
                         <TableCell>{r.plan_previo ? "Sí" : "No"}</TableCell>

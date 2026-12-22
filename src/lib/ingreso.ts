@@ -106,6 +106,25 @@ export interface Recommendation {
 
 export const bookingUrl = (slug: string) => `/reservar/${slug}?${INGRESO_UTM}`;
 
+/** Canal de Instagram por el que llegó la persona. Solo se reconoce utm_source=instagram con utm_medium bio, story o dm. */
+export type IgChannel = "ig_bio" | "ig_story" | "ig_dm";
+const IG_MEDIUM: Record<string, IgChannel> = { bio: "ig_bio", story: "ig_story", dm: "ig_dm" };
+const IG_MEDIUM_OF = Object.fromEntries(Object.entries(IG_MEDIUM).map(([m, c]) => [c, m])) as Record<IgChannel, string>;
+const single = (p: URLSearchParams, key: string) => { const all = p.getAll(key); return all.length === 1 ? all[0].trim().toLowerCase() : null; };
+/** Un parámetro repetido, otro origen u otro medio no se reconocen: ante duda, sin canal. */
+export function instagramChannel(search: string | null | undefined): IgChannel | null {
+  const p = new URLSearchParams(String(search ?? "").split("#")[0].replace(/^[^?]*\?/, ""));
+  if (single(p, "utm_source") !== "instagram") return null;
+  const medium = single(p, "utm_medium");
+  return medium && Object.prototype.hasOwnProperty.call(IG_MEDIUM, medium) ? IG_MEDIUM[medium] : null;
+}
+/** Query canónica para llevar el canal entre /conecta e /ingreso: nunca copia otros parámetros. Sin canal, cadena vacía. */
+export const instagramQuery = (ch: IgChannel | null) => (ch ? `?utm_source=instagram&utm_medium=${IG_MEDIUM_OF[ch]}` : "");
+const EVALUATORIA_URL = bookingUrl("clase-evaluatoria");
+/** Solo el enlace de evaluatoria de la encuesta suma utm_content; cualquier otra URL, o sin canal, queda exactamente igual. */
+export const withInstagramChannel = (url: string, ch: IgChannel | null) =>
+  ch && url === EVALUATORIA_URL ? `${url}&utm_content=${ch}` : url;
+
 const FRECUENCIAS = [["1x_semana", "1 vez por semana"], ["2x_semana", "2 veces por semana"], ["mensual_libre", "Pase libre"]] as const;
 /**
  * Cuotas mensuales grupales: solo categoría grupal con frecuencia exacta 1x / 2x / libre.

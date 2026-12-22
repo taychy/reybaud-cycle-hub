@@ -1,5 +1,5 @@
 -- PENDIENTE · NO EJECUTADO. Seguimiento de ingresos para AdminTurnera · Ingresos.
--- Solo lectura y solo administración. Devuelve por reserva: fecha, nombre de la reserva, estado, origen,
+-- Solo lectura y solo administración. Devuelve por reserva: fecha, nombre de la reserva, estado, origen, canal de Instagram (solo etiqueta, nunca el enlace),
 -- tipo de vínculo y señales de plan. Nunca email, teléfono, documento ni identificadores de fichas.
 -- Espejo de src/lib/turneraIngresos.ts; mantener iguales. No atribuye ventas ni conversión.
 CREATE OR REPLACE FUNCTION public.admin_turnera_ingresos_report(p_desde date, p_hasta date)
@@ -34,7 +34,12 @@ BEGIN
            NULLIF(btrim(concat_ws(' ', r.nombre, r.apellido)), '') AS nombre,
            CASE WHEN r.origen_link ~* '[?&]utm_source=encuesta(&|#|$)' THEN 'encuesta'
                 WHEN r.origen_link ~* '[?&]utm_source=whatsapp(&|#|$)' THEN 'whatsapp'
-                ELSE 'sin_atribuir' END AS origen
+                ELSE 'sin_atribuir' END AS origen,
+           -- Canal de Instagram: subconjunto de 'encuesta' (utm_content exacto). Reservas previas o sin etiqueta: NULL.
+           CASE WHEN r.origen_link !~* '[?&]utm_source=encuesta(&|#|$)' THEN NULL
+                WHEN r.origen_link ~* '[?&]utm_content=ig_bio(&|#|$)' THEN 'ig_bio'
+                WHEN r.origen_link ~* '[?&]utm_content=ig_story(&|#|$)' THEN 'ig_story'
+                WHEN r.origen_link ~* '[?&]utm_content=ig_dm(&|#|$)' THEN 'ig_dm' END AS canal
     FROM public.reservas_turnera r JOIN public.servicios_turnera sv ON sv.id = r.servicio_id
     WHERE (sv.tipo_actividad = 'evaluatoria' OR sv.slug = 'clase-evaluatoria')
       AND r.fecha BETWEEN p_desde AND p_hasta
@@ -64,7 +69,7 @@ BEGIN
     'evaluatorias', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'id', e.id, 'fecha', e.fecha, 'nombre', e.nombre, 'estado_operativo', e.estado_operativo,
-        'origen', e.origen, 'vinculo', e.vinculo,
+        'origen', e.origen, 'canal', e.canal, 'vinculo', e.vinculo,
         -- Referencia: creación de la reserva (created_at), no la fecha de la clase ni la asistencia.
         'plan_previo', EXISTS (SELECT 1 FROM subs s WHERE s.alumno_id = e.vid AND s.created_at < e.created_at),
         'primer_plan_posterior', (

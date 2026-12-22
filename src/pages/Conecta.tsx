@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ArrowUpRight, Bike, CalendarDays, ChevronRight, Clock, Instagram, MapPin, MessageCircle, Plane } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,6 +15,7 @@ import {
   formatConectaEventDate, localToday, pickConectaEvents, type ConectaEvent,
 } from "@/lib/conecta";
 import { CONECTA_SPONSORS } from "@/lib/conectaSponsors";
+import { instagramChannel, instagramQuery } from "@/lib/ingreso";
 import { getMarketingConsent, trackMetaEvent } from "@/lib/metaPixel";
 
 /** Franjas diagonales de marca (naranja + celeste), como en el isologo. */
@@ -42,6 +43,7 @@ const LinkRow = ({ icon, title, hint, external }: { icon: React.ReactNode; title
 );
 
 export default function Conecta() {
+  const { search } = useLocation();
   useEffect(() => {
     document.title = "Conectá con Reybaud · Ciclismo Reybaud";
     // Medición existente: solo si la persona ya dio su permiso de publicidad.
@@ -92,7 +94,7 @@ export default function Conecta() {
       </header>
 
       <main className="mx-auto max-w-xl space-y-10 px-5 pb-[max(3rem,env(safe-area-inset-bottom))]">
-        <Link to="/ingreso" className="group relative flex min-h-[88px] items-center gap-4 overflow-hidden rounded-2xl border border-cyan/60 bg-card p-5 transition-colors hover:border-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
+        <Link to={`/ingreso${instagramQuery(instagramChannel(search))}`} className="group relative flex min-h-[88px] items-center gap-4 overflow-hidden rounded-2xl border border-cyan/60 bg-card p-5 transition-colors hover:border-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
           <Stripes className="-right-2 -top-4 h-28 opacity-50" />
           <span className="relative min-w-0 flex-1">
             <span className="block font-heading text-2xl font-bold uppercase leading-tight tracking-wide">Encontrá tu entrenamiento</span>

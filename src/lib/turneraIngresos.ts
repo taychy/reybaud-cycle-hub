@@ -11,6 +11,18 @@ export function origenOf(link: string | null | undefined): Origen {
   return src === "encuesta" || src === "whatsapp" ? src : "sin_atribuir";
 }
 
+/** Canal de Instagram dentro de Encuesta (utm_content del enlace de evaluatoria). Reservas previas o sin etiqueta: null. */
+export type IgCanal = "ig_bio" | "ig_story" | "ig_dm";
+export const IG_CANALES: IgCanal[] = ["ig_bio", "ig_story", "ig_dm"];
+export const IG_CANAL_LABEL: Record<IgCanal, string> = { ig_bio: "Bio", ig_story: "Historias", ig_dm: "Mensajes" };
+export const asIgCanal = (v: unknown): IgCanal | null => (IG_CANALES.includes(v as IgCanal) ? (v as IgCanal) : null);
+/** Solo es canal si el origen es Encuesta: es un subconjunto, nunca un origen aparte. */
+export function canalOf(link: string | null | undefined): IgCanal | null {
+  if (origenOf(link) !== "encuesta") return null;
+  const q = String(link ?? "").split("#")[0].split("?")[1] ?? "";
+  return asIgCanal((new URLSearchParams(q).get("utm_content") ?? "").trim().toLowerCase());
+}
+
 export type EstadoGrupo = "reservada" | "realizada" | "cancelada" | "ausente" | "otro";
 export const ESTADOS: EstadoGrupo[] = ["reservada", "realizada", "cancelada", "ausente", "otro"];
 export const ESTADO_LABEL: Record<EstadoGrupo, string> = { reservada: "Reservadas", realizada: "Realizadas", cancelada: "Canceladas", ausente: "Ausentes", otro: "Otro estado" };
@@ -29,6 +41,18 @@ export function summarize(rows: { origen: Origen; estado_operativo: string | nul
   const zero = () => ({ reservada: 0, realizada: 0, cancelada: 0, ausente: 0, otro: 0, total: 0 });
   const out: Resumen = { encuesta: zero(), whatsapp: zero(), sin_atribuir: zero() };
   for (const r of rows) { out[r.origen][estadoGrupo(r.estado_operativo)]++; out[r.origen].total++; }
+  return out;
+}
+
+export type ResumenInstagram = Record<IgCanal, Record<EstadoGrupo, number> & { total: number }>;
+/** Desglose de Encuesta por canal de Instagram. Son filas ya contadas en Encuesta: no se suman al total. */
+export function summarizeInstagram(rows: { origen: Origen; canal?: string | null; estado_operativo: string | null }[]): ResumenInstagram {
+  const zero = () => ({ reservada: 0, realizada: 0, cancelada: 0, ausente: 0, otro: 0, total: 0 });
+  const out: ResumenInstagram = { ig_bio: zero(), ig_story: zero(), ig_dm: zero() };
+  for (const r of rows) {
+    const c = r.origen === "encuesta" ? asIgCanal(r.canal) : null;
+    if (c) { out[c][estadoGrupo(r.estado_operativo)]++; out[c].total++; }
+  }
   return out;
 }
 
@@ -56,6 +80,6 @@ export function isMissingRpc(error: { code?: string; message?: string } | null |
   return !!error && (error.code === "PGRST202" || error.code === "42883" || /could not find the function|does not exist/i.test(error.message ?? ""));
 }
 
-export interface IngresoEvaluatoria { id: string; fecha: string; nombre: string | null; estado_operativo: string | null; origen: Origen; vinculo: Vinculo; plan_previo: boolean; primer_plan_posterior: { plan: string; tipo: string; fecha: string } | null }
+export interface IngresoEvaluatoria { id: string; fecha: string; nombre: string | null; estado_operativo: string | null; origen: Origen; canal?: IgCanal | null; vinculo: Vinculo; plan_previo: boolean; primer_plan_posterior: { plan: string; tipo: string; fecha: string } | null }
 export interface IngresoPreinscripto { id: string; fecha: string; nombre: string | null; estado: string | null; vinculo: Vinculo; plan_a_revisar: boolean }
 export interface IngresosReport { evaluatorias: IngresoEvaluatoria[]; preinscriptos: IngresoPreinscripto[] }
