@@ -1,0 +1,213 @@
+// Encuesta pública de ingreso (/ingreso): lógica pura. Las respuestas viven solo en memoria del navegador.
+import type { ClassDay, SedeSchedule } from "@/lib/classSchedules";
+import type { PublicSchedule } from "@/lib/publicClassSchedule";
+
+export const INGRESO_WHATSAPP = "5491140312299";
+export const INGRESO_UTM = "utm_source=encuesta&utm_medium=ingreso";
+
+export type Experiencia = "no_se_andar" | "empiezo" | "solo" | "grupo" | "compito";
+export type Bici = "ruta" | "gravel" | "mtb" | "urbana" | "ninguna";
+export type Objetivo = "tecnica" | "grupo" | "plan" | "camp" | "conocer" | "fondos";
+export type SedeKey = "kdt" | "parque" | "villa_nueva";
+export type SedeChoice = SedeKey | "distancia" | "cualquiera";
+export type Franja = "semana_manana" | "semana_tarde" | "sabado" | "domingo";
+export type Disponibilidad = Franja | "variable";
+
+export interface Answers { experiencia?: Experiencia; bici?: Bici; objetivo?: Objetivo; sede?: SedeChoice; disponibilidad: Disponibilidad[] }
+export const EMPTY_ANSWERS: Answers = { disponibilidad: [] };
+
+interface Opt { value: string; label: string; frase: string }
+export interface Step { key: keyof Answers; title: string; hint?: string; multi?: boolean; options: Opt[] }
+
+export const INGRESO_STEPS: Step[] = [
+  { key: "experiencia", title: "Cuánta experiencia tenés arriba de la bici?", options: [
+    { value: "no_se_andar", label: "Todavía no sé andar", frase: "todavía no sé andar en bici" },
+    { value: "empiezo", label: "Ya pedaleo y estoy empezando", frase: "ya pedaleo y estoy empezando" },
+    { value: "solo", label: "Salgo a rodar por mi cuenta", frase: "salgo a rodar por mi cuenta" },
+    { value: "grupo", label: "Ruedo en grupo", frase: "ya ruedo en grupo" },
+    { value: "compito", label: "Compito", frase: "compito" },
+  ] },
+  { key: "bici", title: "Qué bici tenés?", options: [
+    { value: "ruta", label: "Ruta", frase: "tengo bici de ruta" },
+    { value: "gravel", label: "Gravel", frase: "tengo bici de gravel" },
+    { value: "mtb", label: "MTB", frase: "tengo una MTB" },
+    { value: "urbana", label: "Urbana u otra", frase: "tengo una bici urbana u otra" },
+    { value: "ninguna", label: "Todavía no tengo", frase: "todavía no tengo bici" },
+  ] },
+  { key: "objetivo", title: "Qué estás buscando?", options: [
+    { value: "tecnica", label: "Técnica y confianza", frase: "busco mejorar técnica y confianza" },
+    { value: "grupo", label: "Entrenar en grupo", frase: "busco entrenar en grupo" },
+    { value: "plan", label: "Un plan personal", frase: "busco un plan personal" },
+    { value: "camp", label: "Un camp o viaje", frase: "me interesa un camp o viaje" },
+    { value: "fondos", label: "Salidas de fondo", frase: "me interesan las salidas de fondo" },
+    { value: "conocer", label: "Conocer la escuela", frase: "quiero conocer la escuela" },
+  ] },
+  { key: "sede", title: "Dónde te queda mejor?", options: [
+    { value: "kdt", label: "KDT · Palermo", frase: "me queda mejor KDT, en Palermo" },
+    { value: "parque", label: "Parque Sarmiento · Saavedra", frase: "me queda mejor Parque Sarmiento, en Saavedra" },
+    { value: "villa_nueva", label: "Villa Nueva · Zona Norte", frase: "me queda mejor Villa Nueva, en Zona Norte" },
+    { value: "distancia", label: "A distancia", frase: "prefiero entrenar a distancia" },
+    { value: "cualquiera", label: "Cualquiera", frase: "puedo ir a cualquier sede" },
+  ] },
+  { key: "disponibilidad", title: "Cuándo podés entrenar?", hint: "Podés marcar más de una.", multi: true, options: [
+    { value: "semana_manana", label: "Días de semana a la mañana", frase: "los días de semana a la mañana" },
+    { value: "semana_tarde", label: "Días de semana a la tarde", frase: "los días de semana a la tarde" },
+    { value: "sabado", label: "Sábado", frase: "los sábados" },
+    { value: "domingo", label: "Domingo", frase: "los domingos" },
+    { value: "variable", label: "Mis horarios varían", frase: "con horarios variables" },
+  ] },
+];
+
+export const isStepAnswered = (step: Step, a: Answers) =>
+  step.multi ? (a[step.key] as string[]).length > 0 : a[step.key] != null;
+
+const SEDE_PATTERN: Record<SedeKey, RegExp> = { kdt: /kdt/i, parque: /sarmiento/i, villa_nueva: /villa\s*nueva/i };
+export const SEDE_LABEL: Record<SedeKey, string> = { kdt: "KDT", parque: "Parque Sarmiento", villa_nueva: "Villa Nueva" };
+export function sedeKeyOf(name: string | null | undefined): SedeKey | null {
+  return (Object.keys(SEDE_PATTERN) as SedeKey[]).find((k) => SEDE_PATTERN[k].test(name ?? "")) ?? null;
+}
+
+const DAY_INDEX: Record<ClassDay, number> = { Domingo: 0, Lunes: 1, Martes: 2, Miércoles: 3, Jueves: 4, Viernes: 5, Sábado: 6 };
+const DAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+/** Franja de una clase o bloque (0 = domingo). La tarde empieza a las 13:00. */
+export function franjaOf(diaSemana: number, horaInicio: string): Franja {
+  if (diaSemana === 6) return "sabado";
+  if (diaSemana === 0) return "domingo";
+  return horaInicio.slice(0, 5) < "13:00" ? "semana_manana" : "semana_tarde";
+}
+const franjas = (a: Answers) => a.disponibilidad.filter((d): d is Franja => d !== "variable");
+
+export interface IngresoService { id: string; slug: string; nombre: string; precio: number | null; moneda: string }
+export interface IngresoBlock { slug: string; sede: SedeKey; dia_semana: number; hora_inicio: string; hora_fin: string }
+export interface IngresoPlan { id: string; nombre: string; precio: number; moneda: string; clases_por_semana: number | null; categoria?: string | null; tipo_consumo?: string | null; es_programa_cerrado?: boolean | null }
+export interface IngresoCtx { schedule: PublicSchedule; services: IngresoService[]; blocks: IngresoBlock[]; plans: IngresoPlan[] }
+
+export interface SlotLine { sede: SedeKey; text: string }
+export interface Fee { label: string; precio: number; moneda: string }
+export interface Booking { servicio: string; precio: number | null; moneda: string; horarios: string[]; bookUrl: string | null }
+export interface Recommendation {
+  kind: "equipo" | "grupo" | "tecnica" | "fondos" | "camp" | "asesoria" | "conocer";
+  titulo: string;
+  /** Motivo concreto, se muestra primero. */
+  motivo: string;
+  slots?: SlotLine[];
+  scheduleSource?: PublicSchedule["source"];
+  fees?: Fee[];
+  booking?: Booking;
+  link?: { label: string; to: string };
+  /** Pregunta útil para cerrar el mensaje de WhatsApp. */
+  pregunta: string;
+}
+
+export const bookingUrl = (slug: string) => `/reservar/${slug}?${INGRESO_UTM}`;
+
+/** Cuotas mensuales grupales 1x / 2x / libre, solo las que existen en el catálogo visible. */
+export function groupFees(plans: IngresoPlan[]): Fee[] {
+  const grupales = plans.filter((p) =>
+    p.categoria !== "asesoria" && p.categoria !== "formacion" && p.categoria !== "pausa" && !p.es_programa_cerrado &&
+    p.tipo_consumo !== "bono" && !/asesor[ií]a|formaci[oó]n|\btest\b/i.test(p.nombre));
+  const pick = (label: string, test: (p: IngresoPlan) => boolean): Fee[] => {
+    const found = grupales.filter(test).sort((a, b) => a.precio - b.precio)[0];
+    return found ? [{ label, precio: found.precio, moneda: found.moneda }] : [];
+  };
+  const libre = (p: IngresoPlan) => /libre/i.test(p.nombre);
+  return [
+    ...pick("1 vez por semana", (p) => !libre(p) && p.clases_por_semana === 1),
+    ...pick("2 veces por semana", (p) => !libre(p) && p.clases_por_semana === 2),
+    ...pick("Pase libre", libre),
+  ];
+}
+
+const levelOk = (a: Answers, pelotones: string[]) =>
+  a.experiencia === "empiezo"
+    ? pelotones.some((g) => /^(g4|inicial|principiante)$/i.test(g))
+    : pelotones.some((g) => /^g[123]$/i.test(g));
+
+/** Clases regulares compatibles con nivel, sede y disponibilidad elegidos. */
+export function matchingSlots(a: Answers, sedes: SedeSchedule[]): SlotLine[] {
+  const wanted = franjas(a);
+  const out: SlotLine[] = [];
+  for (const s of sedes) {
+    const key = sedeKeyOf(s.sede);
+    if (!key || (a.sede !== "cualquiera" && a.sede !== key)) continue;
+    for (const sl of s.slots) {
+      if (!levelOk(a, sl.pelotones)) continue;
+      const days = sl.days.filter((d) => wanted.includes(franjaOf(DAY_INDEX[d], sl.time)));
+      if (days.length) out.push({ sede: key, text: `${days.map((d) => DAY_SHORT[DAY_INDEX[d]]).join(" y ")} ${sl.time} · ${sl.pelotones.join(" · ")}` });
+    }
+  }
+  return out;
+}
+
+const blockLine = (b: IngresoBlock) => `${SEDE_LABEL[b.sede]} · ${DAY_SHORT[b.dia_semana]} ${b.hora_inicio.slice(0, 5)}–${b.hora_fin.slice(0, 5)}`;
+const uniq = (xs: string[]) => Array.from(new Set(xs));
+
+function bookingFor(a: Answers, ctx: IngresoCtx, slug: string, sedesOk: SedeKey[] | null): Booking | undefined {
+  const svc = ctx.services.find((s) => s.slug === slug);
+  if (!svc) return undefined;
+  const blocks = ctx.blocks.filter((b) => b.slug === slug && (a.sede === "cualquiera" || a.sede === b.sede))
+    .sort((x, y) => x.dia_semana - y.dia_semana || x.hora_inicio.localeCompare(y.hora_inicio));
+  const wanted = franjas(a);
+  // El botón solo aparece si el turno coincide con la disponibilidad elegida en una sede válida.
+  const fits = blocks.some((b) => wanted.includes(franjaOf(b.dia_semana, b.hora_inicio)) && (!sedesOk || sedesOk.includes(b.sede)));
+  return { servicio: svc.nombre, precio: svc.precio, moneda: svc.moneda, horarios: uniq(blocks.map(blockLine)), bookUrl: fits ? bookingUrl(slug) : null };
+}
+
+const equipo = (motivo: string, pregunta: string): Recommendation =>
+  ({ kind: "equipo", titulo: "Lo vemos con vos", motivo, pregunta });
+
+export function recommend(a: Answers, ctx: IngresoCtx): Recommendation {
+  if (a.experiencia === "no_se_andar")
+    return equipo("Todavía no andás en bici, así que antes de proponerte una clase queremos entender tu punto de partida.", "Tienen alguna propuesta para aprender a andar desde cero?");
+  if (a.bici === "ninguna")
+    return equipo("Todavía no tenés bici, y para entrenar con nosotros hace falta una de ruta o gravel. Te orientamos antes de que compres o reserves algo.", "Qué bici me recomiendan para empezar?");
+  if (a.bici === "mtb" || a.bici === "urbana")
+    return equipo("Nuestras clases están pensadas para bici de ruta o gravel. Con tu bici conviene que lo charlemos antes de reservar.", "Puedo sumarme con mi bici o necesito otra?");
+  const needsSchedule = a.objetivo === "grupo" || a.objetivo === "tecnica";
+  if (needsSchedule && a.sede !== "distancia" && franjas(a).length === 0)
+    return equipo("Tus horarios cambian de una semana a otra, y las clases tienen días fijos. Te ayudamos a encontrar la opción que te sirva.", "Qué opción me conviene si mis horarios cambian cada semana?");
+  if (a.objetivo === "fondos")
+    return { kind: "fondos", titulo: "Los fondos son para alumnos", motivo: "Las salidas de fondo son parte del entrenamiento de quienes ya son alumnos de la escuela, porque se rueda con un grupo y un nivel conocidos.", link: { label: "Quiero ser alumno", to: "/registro" }, pregunta: "Cómo hago para sumarme a los fondos?" };
+  if (a.objetivo === "camp")
+    return { kind: "camp", titulo: "Mirá las próximas experiencias", motivo: "Buscás un camp o viaje. Cada experiencia tiene su nivel, fechas y condiciones publicadas.", link: { label: "Ver camps y viajes", to: "/eventos" }, pregunta: "Qué camp me recomiendan para mi nivel?" };
+  if (a.objetivo === "conocer")
+    return { kind: "conocer", titulo: "Conocé la escuela", motivo: "Querés conocernos antes de decidir. Ahí tenés sedes, horarios y las próximas experiencias.", link: { label: "Ir a Conectá", to: "/conecta" }, pregunta: "Puedo acercarme a ver una clase?" };
+  if (a.objetivo === "plan" || a.sede === "distancia")
+    return { kind: "asesoria", titulo: "Asesoría personalizada", motivo: a.sede === "distancia" ? "Preferís entrenar a distancia: la asesoría te da un plan propio y seguimiento, sin depender de una sede." : "Buscás un plan personal: la asesoría arma tu entrenamiento según tu objetivo y tu semana.", link: { label: "Ver asesoría y tarifas", to: "/asesoria" }, pregunta: "Cómo funciona la asesoría y cuándo podría empezar?" };
+
+  if (a.objetivo === "tecnica") {
+    const inicial = a.experiencia === "empiezo";
+    // La de 90 minutos es para quien empieza y solo si tiene turno compatible; si no, la personalizada común.
+    const larga = inicial ? bookingFor(a, ctx, "personalizada-90", null) : undefined;
+    const booking = larga?.bookUrl ? larga : bookingFor(a, ctx, "personalizada", null) ?? larga;
+    return { kind: "tecnica", titulo: "Clase individual de técnica", booking,
+      motivo: inicial ? "Estás empezando y buscás técnica y confianza: una clase individual te da tiempo y atención solo para vos." : "Buscás técnica y confianza: en una clase individual se trabaja lo que vos necesitás.",
+      pregunta: booking?.bookUrl ? "Qué tengo que llevar a la clase?" : "Hay turnos de clase individual en mi sede y horario?" };
+  }
+
+  const slots = matchingSlots(a, ctx.schedule.sedes);
+  const sedesOk = uniq(slots.map((s) => s.sede)) as SedeKey[];
+  const booking = bookingFor(a, ctx, "clase-evaluatoria", sedesOk);
+  if (booking && !slots.length) booking.bookUrl = null;
+  return { kind: "grupo", titulo: a.experiencia === "empiezo" ? "Grupo inicial (G4)" : "Entrenamiento en grupo",
+    slots, scheduleSource: ctx.schedule.source, fees: groupFees(ctx.plans), booking,
+    motivo: a.experiencia === "empiezo" ? "Ya pedaleás y estás empezando: el grupo inicial (G4) trabaja técnica y ritmo desde la base." : "Ya rodás y buscás grupo: los pelotones G1 a G3 se arman por nivel, y el tuyo se define en la clase evaluatoria.",
+    pregunta: slots.length ? "En qué grupo empezaría?" : "Hay algún horario de grupo que me sirva?" };
+}
+
+const fraseOf = (key: keyof Answers, value: string | undefined) =>
+  INGRESO_STEPS.find((s) => s.key === key)?.options.find((o) => o.value === value)?.frase;
+const joinY = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+
+/** Resumen natural de las respuestas más una pregunta útil. El interesado lo edita y decide si lo envía. */
+export function whatsappMessage(a: Answers, pregunta: string): string {
+  const perfil = [fraseOf("experiencia", a.experiencia), fraseOf("bici", a.bici), fraseOf("objetivo", a.objetivo)].filter(Boolean) as string[];
+  const disp = a.disponibilidad.map((d) => fraseOf("disponibilidad", d)).filter(Boolean) as string[];
+  const sede = fraseOf("sede", a.sede);
+  const parts = ["Hola, completé la encuesta de ingreso de Reybaud."];
+  if (perfil.length) parts.push(`${perfil[0][0].toUpperCase()}${joinY(perfil).slice(1)}.`);
+  if (sede || disp.length) parts.push(`${[sede && `${sede[0].toUpperCase()}${sede.slice(1)}`, disp.length && `${sede ? "y puedo" : "Puedo"} ${joinY(disp)}`].filter(Boolean).join(" ")}.`);
+  parts.push(pregunta);
+  return parts.join(" ");
+}
+export const whatsappUrl = (text: string) => `https://wa.me/${INGRESO_WHATSAPP}?text=${encodeURIComponent(text.trim())}`;

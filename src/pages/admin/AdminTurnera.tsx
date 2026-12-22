@@ -22,6 +22,8 @@ import {
 import { ServicioConfigDialog } from "@/components/admin/ServicioConfigDialog";
 import { DisponibilidadManager } from "@/components/admin/DisponibilidadEditor";
 import { DisponibilidadAjustadaManager } from "@/components/admin/DisponibilidadAjustadaManager";
+import TurneraIngresosTab from "@/components/admin/TurneraIngresosTab";
+import { useAdminRole } from "@/hooks/useAdminRole";
 import TurneraTransferenciasTab from "@/components/admin/TurneraTransferenciasTab";
 import TurneraBancariosConfig from "@/components/admin/TurneraBancariosConfig";
 import TurneraReprogramarDialog from "@/components/admin/TurneraReprogramarDialog";
@@ -44,6 +46,7 @@ const estadoBadgeClasses = (estado: string) => {
 
 const AdminTurnera = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { isAdmin } = useAdminRole();
   const initialTab = searchParams.get("tab") || "servicios";
   const [tab, setTab] = useState(initialTab);
   useEffect(() => {
@@ -393,6 +396,7 @@ const AdminTurnera = () => {
           <TabsTrigger value="reservas">Reservas</TabsTrigger>
           <TabsTrigger value="transferencias">Transferencias</TabsTrigger>
           <TabsTrigger value="config-pagos">Config. pagos</TabsTrigger>
+          {isAdmin && <TabsTrigger value="ingresos">Ingresos</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="servicios" className="space-y-4 mt-4">
@@ -842,6 +846,12 @@ const AdminTurnera = () => {
         <TabsContent value="transferencias" className="mt-4 space-y-4">
           <TurneraTransferenciasTab />
         </TabsContent>
+
+        {isAdmin && (
+          <TabsContent value="ingresos" className="mt-4 space-y-4">
+            <TurneraIngresosTab />
+          </TabsContent>
+        )}
 
         <TabsContent value="config-pagos" className="mt-4 space-y-4">
           <TurneraBancariosConfig />

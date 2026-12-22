@@ -1,12 +1,14 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Bike, CalendarDays, ChevronRight, Clock, Instagram, MapPin, MessageCircle, Plane } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bike, CalendarDays, ChevronRight, Clock, Instagram, MapPin, MessageCircle, Plane } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import logo from "@/assets/logo.png";
 import heroPhoto from "@/assets/events/tour-uruguay-largada.jpg.asset.json";
 import ConectaNewsletterForm from "@/components/conecta/ConectaNewsletterForm";
-import { CLASS_SCHEDULE_LABEL, DECEMBER_2026_SCHEDULE, formatPelotones, slotsByDay } from "@/lib/classSchedules";
+import { formatPelotones, slotsByDay } from "@/lib/classSchedules";
+import { REFERENCE_LABEL } from "@/lib/publicClassSchedule";
+import { usePublicSchedule } from "@/hooks/usePublicSchedule";
 import {
   CONECTA_EVENT_TYPE_LABEL, CONECTA_INSTAGRAM_URL, CONECTA_WHATSAPP_URL,
   formatConectaEventDate, localToday, pickConectaEvents, type ConectaEvent,
@@ -68,6 +70,7 @@ export default function Conecta() {
       return data ?? [];
     },
   });
+  const schedule = usePublicSchedule();
   const addressOf = (sede: string) =>
     sedes.data?.find((s) => s.nombre?.trim().toLowerCase() === sede.trim().toLowerCase())?.direccion ?? null;
 
@@ -88,6 +91,15 @@ export default function Conecta() {
       </header>
 
       <main className="mx-auto max-w-xl space-y-10 px-5 pb-[max(3rem,env(safe-area-inset-bottom))]">
+        <Link to="/ingreso" className="group relative flex min-h-[88px] items-center gap-4 overflow-hidden rounded-2xl border border-cyan/60 bg-card p-5 transition-colors hover:border-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
+          <Stripes className="-right-2 -top-4 h-28 opacity-50" />
+          <span className="relative min-w-0 flex-1">
+            <span className="block font-heading text-2xl font-bold uppercase leading-tight tracking-wide">Encontrá tu entrenamiento</span>
+            <span className="mt-1 block text-sm font-medium text-cyan">5 preguntas · 1 minuto</span>
+          </span>
+          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><ArrowRight aria-hidden className="h-5 w-5" /></span>
+        </Link>
+
         <section aria-labelledby="novedades-titulo" className="relative overflow-hidden rounded-2xl border border-primary/50 bg-card p-5 shadow-[0_0_40px_-12px_hsl(var(--primary)/0.5)]">
           <Stripes className="-bottom-6 -right-3 h-20 opacity-40" />
           <div className="relative">
@@ -151,9 +163,13 @@ export default function Conecta() {
 
         <section id="sedes" aria-labelledby="sedes-titulo" className="scroll-mt-6">
           <h2 id="sedes-titulo" className="font-heading text-2xl font-bold uppercase tracking-wide">Sedes y horarios</h2>
-          <p className="mt-1 text-sm text-cyan">{CLASS_SCHEDULE_LABEL.split(" · ")[0]}</p>
+          {schedule.isLoading && <p role="status" className="mt-2 text-sm text-muted-foreground">Cargando horarios…</p>}
+          {schedule.data?.source === "reference" && <p className="mt-1 text-sm text-cyan">{REFERENCE_LABEL}</p>}
+          {schedule.data && schedule.data.sedes.length === 0 && (
+            <p className="mt-2 text-sm text-muted-foreground">Estamos actualizando los horarios. Escribinos y te decimos qué grupo y día te sirven.</p>
+          )}
           <div className="mt-4 space-y-3">
-            {DECEMBER_2026_SCHEDULE.map((schedule) => {
+            {(schedule.data?.sedes ?? []).map((schedule) => {
               const address = addressOf(schedule.sede);
               return (
                 <article key={schedule.sede} className="rounded-xl border border-border bg-card p-4">

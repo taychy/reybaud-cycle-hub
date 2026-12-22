@@ -163,6 +163,7 @@ const queryClient = new QueryClient();
 const SanLuis2027Page = lazy(() => import("./pages/SanLuis2027"));
 const MundialUciPage = lazy(() => import("./pages/MundialUci"));
 const ConectaPage = lazy(() => import("./pages/Conecta"));
+const IngresoPage = lazy(() => import("./pages/Ingreso"));
 const VerifyStudentTokenPage = lazy(() => import("./pages/VerifyStudentToken"));
 
 const App = () => (
@@ -235,6 +236,7 @@ const App = () => (
           <Route path="/admin/chequeo-alumnos" element={<ProtectedRoute allowedRoles={["admin"]} loginPath="/admin/login"><CoachChequeoAlumnos adminMode /></ProtectedRoute>} />
           <Route path="/eventos" element={<Eventos />} />
           <Route path="/verificar-alumno" element={<Suspense fallback={<div role="status" className="p-8">Cargando…</div>}><VerifyStudentTokenPage /></Suspense>} />
+          <Route path="/ingreso" element={<Suspense fallback={<div role="status" className="p-8">Cargando…</div>}><IngresoPage /></Suspense>} />
           <Route path="/conecta" element={<Suspense fallback={<div role="status" className="p-8">Cargando…</div>}><ConectaPage /></Suspense>} />
           <Route path="/mundial-uci" element={<Suspense fallback={<div role="status" className="p-8">Cargando…</div>}><MundialUciPage /></Suspense>} />
           <Route path="/san-luis-2027" element={<Suspense fallback={<div role="status" className="p-8">Cargando San Luis…</div>}><SanLuis2027Page /></Suspense>} />
