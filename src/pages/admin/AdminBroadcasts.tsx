@@ -74,7 +74,12 @@ const emptyComposer = {
   waitlist_event_ids: [] as string[],
   waitlist_estados: ["nuevo", "contactado"] as string[],
   promo_product_ids: [] as string[],
+  // Comercial por defecto; "operativo" es explícito y solo para alumnos activos.
+  tipo_envio: "comercial" as "comercial" | "operativo",
+  plan_activo: "" as "" | "con_plan" | "revision",
 };
+
+const TIPO_ENVIO_LABEL = { comercial: "Comercial", operativo: "Aviso operativo" } as const;
 
 const WAITLIST_ESTADOS = ["nuevo", "contactado", "convertido", "descartado"];
 
@@ -84,6 +89,33 @@ const DEFAULT_CTA_PRESETS: CtaPreset[] = [
   { name: "Mi plan / pagos", url: "https://reybaud-app.com/alumno/pagos", label: "Ver mi plan" },
 ];
 
+
+/** Totales y motivos de exclusión que devuelve el servidor antes de enviar. */
+function PreviewTotals({ info, tipo }: { info: { breakdown?: any; excluded_summary?: { motivo: string; label: string; count: number }[] }; tipo: "comercial" | "operativo" }) {
+  const b = info.breakdown;
+  const ex = info.excluded_summary || [];
+  return (
+    <div className="rounded-md border border-border/60 p-3 text-xs space-y-1.5" data-testid="mailing-preview-totals">
+      <p><b>{TIPO_ENVIO_LABEL[tipo]}</b></p>
+      {b && (
+        <p className="text-muted-foreground">
+          Alumnos: <b className="text-foreground">{b.alumnos}</b> (con plan activo {b.con_plan} · revisión sin plan activo {b.revision_sin_plan} · staff con ficha {b.staff})
+          {b.otros > 0 && <> · Otros contactos: <b className="text-foreground">{b.otros}</b></>}
+        </p>
+      )}
+      {ex.length === 0 ? (
+        <p className="text-muted-foreground">Sin excluidos por reglas.</p>
+      ) : (
+        <div>
+          <p className="text-muted-foreground">No reciben este envío:</p>
+          <ul className="list-disc pl-4">
+            {ex.map((e) => <li key={e.motivo}>{e.label}: <b>{e.count}</b></li>)}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
 
 async function fnErrorMessage(error: any): Promise<string> {
   try {
@@ -116,6 +148,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
   });
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [previewSample, setPreviewSample] = useState<any[]>([]);
+  const [previewInfo, setPreviewInfo] = useState<{ breakdown?: any; excluded_summary?: { motivo: string; label: string; count: number }[]; excluded?: any[] } | null>(null);
   const [fullRecipients, setFullRecipients] = useState<any[]>([]);
   const [excludedEmails, setExcludedEmails] = useState<Set<string>>(new Set());
   const [recipientsDialogOpen, setRecipientsDialogOpen] = useState(false);
@@ -210,6 +243,8 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
     waitlist_estados: composer.waitlist_estados.length ? composer.waitlist_estados : undefined,
     cta_url: composer.cta_url || undefined,
     cta_label: composer.cta_label || undefined,
+    tipo_envio: composer.tipo_envio,
+    plan_activo: composer.plan_activo || undefined,
   }), [composer]);
 
   const [waitlistEvents, setWaitlistEvents] = useState<Array<{ id: string; title: string; count: number }>>([]);
@@ -274,6 +309,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
     setPreviewCount(null);
     setPreviewSample([]);
     setFullRecipients([]);
+    setPreviewInfo(null);
     if (composer.marketing_ignore_frequency && composer.marketing_frequency_reason.trim().length < 15) {
       toast({ title: "Falta el motivo", description: "Para ignorar el tope de 7 días escribí el motivo de la excepción (mínimo 15 caracteres).", variant: "destructive" });
       return;
@@ -292,6 +328,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
       setPreviewCount(data.count);
       setPreviewSample(data.sample || []);
       setFullRecipients(data.recipients || []);
+      setPreviewInfo({ breakdown: data.breakdown, excluded_summary: data.excluded_summary, excluded: data.excluded });
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
     } finally {
@@ -366,6 +403,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
       });
       setComposer(emptyComposer);
       setPreviewCount(null);
+      setPreviewInfo(null);
       setFullRecipients([]);
       setExcludedEmails(new Set());
       setTab("history");
@@ -396,8 +434,12 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
 
   const duplicateBroadcast = (b: Broadcast & { content_html?: string; preheader?: string }) => {
     const seg = (b.segment_filters as any) || {};
+    setPreviewCount(null);
+    setPreviewInfo(null);
     setComposer({
       ...emptyComposer,
+      tipo_envio: seg.tipo_envio === "operativo" ? "operativo" : "comercial",
+      plan_activo: seg.plan_activo === "con_plan" || seg.plan_activo === "revision" ? seg.plan_activo : "",
       subject: b.subject,
       preheader: (b as any).preheader || "",
       content_html: (b as any).content_html || "",
@@ -738,6 +780,34 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
 
           <Card className="p-4 space-y-3">
             <div className="flex items-center gap-2"><Users className="w-4 h-4" /><b>Segmentación</b></div>
+            <div className="space-y-1.5" role="group" aria-label="Tipo de envío">
+              <Label className="text-xs">Tipo de envío</Label>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge
+                  variant={composer.tipo_envio === "comercial" ? "default" : "outline"}
+                  className="cursor-pointer"
+                  onClick={() => { setPreviewCount(null); setPreviewInfo(null); setComposer({ ...composer, tipo_envio: "comercial" }); }}>
+                  Comercial (por defecto)
+                </Badge>
+                <Badge
+                  variant={composer.tipo_envio === "operativo" ? "default" : "outline"}
+                  className="cursor-pointer"
+                  onClick={() => {
+                    setPreviewCount(null); setPreviewInfo(null);
+                    setComposer({
+                      ...composer, tipo_envio: "operativo", audience: ["students"], estados: ["activo"],
+                      coach_ids: [], promo_product_ids: [], marketing_ignore_frequency: false, marketing_frequency_reason: "",
+                    });
+                  }}>
+                  Aviso operativo
+                </Badge>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {composer.tipo_envio === "operativo"
+                  ? "Solo para alumnos activos: horarios y cambios de clase, sin promociones. No llega a quien pidió la baja ni a emails rebotados, con queja o suprimidos."
+                  : "Novedades, promociones y eventos. Respeta bajas, rebotes, quejas, supresiones y la falta de aceptación de envíos comerciales."}
+              </p>
+            </div>
             <div className="flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-2 cursor-pointer">
                 <Checkbox
@@ -869,7 +939,7 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
                 </p>
               </div>
             )}
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid md:grid-cols-4 gap-4">
               <div className="space-y-2">
                 <Label className="text-xs">Estados</Label>
                 <div className="flex flex-wrap gap-1.5">
@@ -879,6 +949,19 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
                       className="cursor-pointer capitalize"
                       onClick={() => setComposer({ ...composer, estados: toggleArr(composer.estados, s) })}>
                       {s}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs">Plan de los alumnos</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {([["", "Todos"], ["con_plan", "Con plan activo"], ["revision", "Revisión: sin plan activo"]] as const).map(([v, l]) => (
+                    <Badge key={v || "todos"}
+                      variant={composer.plan_activo === v ? "default" : "outline"}
+                      className="cursor-pointer"
+                      onClick={() => { setPreviewCount(null); setPreviewInfo(null); setComposer({ ...composer, plan_activo: v }); }}>
+                      {l}
                     </Badge>
                   ))}
                 </div>
@@ -985,6 +1068,9 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
                 </>
               )}
             </div>
+            {previewCount !== null && !missingEstado && previewInfo && (
+              <PreviewTotals info={previewInfo} tipo={composer.tipo_envio} />
+            )}
           </Card>
 
           <Card className="p-4 space-y-3">
@@ -1029,6 +1115,9 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge variant={b.status === "sent" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>
                     {b.status}
+                  </Badge>
+                  <Badge variant="outline">
+                    {TIPO_ENVIO_LABEL[(b.segment_filters as any)?.tipo_envio === "operativo" ? "operativo" : "comercial"]}
                   </Badge>
                   <span className="font-medium truncate">{b.subject}</span>
                 </div>
@@ -1085,9 +1174,11 @@ export default function AdminBroadcasts({ embedded = false }: { embedded?: boole
           <AlertDialogHeader>
             <AlertDialogTitle>¿Enviar a {previewCount} destinatario{previewCount === 1 ? "" : "s"}?</AlertDialogTitle>
             <AlertDialogDescription>
+              Tipo: <b>{TIPO_ENVIO_LABEL[composer.tipo_envio]}</b><br />
               Asunto: <b>{composer.subject}</b><br />
               Esta acción no se puede deshacer. Se enviarán los emails ahora mismo.
             </AlertDialogDescription>
+            {previewInfo && <PreviewTotals info={previewInfo} tipo={composer.tipo_envio} />}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>

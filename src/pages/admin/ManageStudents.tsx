@@ -60,6 +60,8 @@ import { RegisterPaymentModal } from "@/components/admin/RegisterPaymentModal";
 import { checkDocumento, formatDocumento, normalizeTipoDocumento, TIPO_DOCUMENTO_LABEL, type TipoDocumento } from "@/lib/documentoAlumno";
 import { ManageSubscriptionModal } from "@/components/admin/ManageSubscriptionModal";
 import StudentPortalAccessReviews from "@/components/admin/StudentPortalAccessReviews";
+import { isActivoAdministrativo, isPlanEfectivamenteActivo, isStaffFicha, isTestAlumno } from "@/lib/studentAudience";
+import { useStaffUserIds } from "@/hooks/useStaffUserIds";
 
 type Alumno = Tables<"alumnos">;
 type Plan = Tables<"planes">;
@@ -335,10 +337,11 @@ const ManageStudents = () => {
   }, []);
 
 
-  const isSubEfectivamenteActiva = (s: SuscripcionConPlan) => {
-    const eff = getEffectiveSubStatus({ estado: s.estado, fecha_fin: s.fecha_fin, cancelada_at: s.cancelada_at, cancelada_motivo: ((s as any).cancelada_motivo), mp_status: ((s as any).mp_status), origen_registro: ((s as any).origen_registro) });
-    return eff === "activa" || eff === "pendiente_verificacion" || eff === "pausa" || eff === "pago_pendiente";
-  };
+  // Regla compartida con Resumen y Mailing (src/lib/studentAudience.ts).
+  const isSubEfectivamenteActiva = (s: SuscripcionConPlan) => isPlanEfectivamenteActivo(s as any);
+  const esActivoAdm = (a: Alumno) => isActivoAdministrativo(a as any);
+  const { data: staffUserIds = null } = useStaffUserIds();
+  const esStaff = (a: Alumno) => esActivoAdm(a) && isStaffFicha(a as any, staffUserIds ?? new Set());
 
   const getActiveSub = (alumnoId: string) =>
     suscripciones.find(s => s.alumno_id === alumnoId && isSubEfectivamenteActiva(s));
@@ -391,17 +394,17 @@ const ManageStudents = () => {
 
   // --- Counts ---
   const pendingCount = alumnos.filter(a => a.estado === "pendiente").length;
-  const activeCount = alumnos.filter(a => a.estado === "activo").length;
+  const activeCount = alumnos.filter(a => esActivoAdm(a)).length;
   const vacacionesCount = alumnos.filter(a => a.estado === "vacaciones").length;
   const inactiveCount = alumnos.filter(a => a.estado === "inactivo").length;
   const blockedCount = alumnos.filter(a => a.estado === "bloqueado").length;
   const vencidosCount = alumnos.filter(a => {
     const subE = getSubEstadoLabel(a.id);
-    return subE === "vencida" && a.estado === "activo";
+    return subE === "vencida" && esActivoAdm(a);
   }).length;
   const pagoPendienteCount = alumnos.filter(a => getSubEstadoLabel(a.id) === "pago_pendiente").length;
   const accesoPausadoCount = alumnos.filter(a => getSubEstadoLabel(a.id) === "acceso_pausado").length;
-  const sinGrupoCount = alumnos.filter(a => a.grupo === "Sin grupo" && a.estado === "activo").length;
+  const sinGrupoCount = alumnos.filter(a => a.grupo === "Sin grupo" && esActivoAdm(a)).length;
   const inconsistentCount = alumnos.filter(a => getAlumnoInconsistency(a) !== null).length;
   const incompletosCount = alumnos.filter(a => isProfileIncomplete(a, getSubEstadoLabel(a.id))).length;
   const thirtyDaysAgoIso = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -457,12 +460,15 @@ const ManageStudents = () => {
   const sinPlanCount = sinPlanIds.size;
 
   // Alumnos activos sin suscripción activa vigente (= "sin plan activo")
-  const sinPlanActivoCount = alumnos.filter(a => a.estado === "activo" && !getActiveSub(a.id)).length;
+  const sinPlanActivoCount = alumnos.filter(a => esActivoAdm(a) && !getActiveSub(a.id)).length;
+  const conPlanActivoCount = activeCount - sinPlanActivoCount;
+  const staffCount = alumnos.filter(esStaff).length;
+  const pruebaCount = alumnos.filter(a => isTestAlumno(a.id)).length;
 
   // --- Distribución de activos (mismo denominador que el chip "Activos") ---
   const activosDist = alumnos
-    .filter(a => a.estado === "activo")
-    .map(a => ({ id: a.id, grupo: (a as any).grupo ?? null, user_id: a.user_id ?? null }));
+    .filter(a => esActivoAdm(a))
+    .map(a => ({ id: a.id, grupo: (a as any).grupo ?? null, user_id: a.user_id ?? null, es_staff: !!(a as any).es_staff }));
   const planEntriesActivos = activosDist.flatMap(a =>
     getActiveSubs(a.id)
       .filter(s => !!s.planes)
@@ -518,14 +524,14 @@ const ManageStudents = () => {
     if (!matchesSearch) return false;
     switch (statusFilter) {
       case "pendientes": return a.estado === "pendiente";
-      case "activos": return a.estado === "activo";
+      case "activos": return esActivoAdm(a);
       case "vacaciones": return a.estado === "vacaciones";
       case "inactivos": return a.estado === "inactivo";
       case "bloqueados": return a.estado === "bloqueado";
-      case "vencidos": return getSubEstadoLabel(a.id) === "vencida" && a.estado === "activo";
+      case "vencidos": return getSubEstadoLabel(a.id) === "vencida" && esActivoAdm(a);
       case "pago_pendiente": return getSubEstadoLabel(a.id) === "pago_pendiente";
       case "acceso_pausado": return getSubEstadoLabel(a.id) === "acceso_pausado";
-      case "sin_grupo": return a.grupo === "Sin grupo" && a.estado === "activo";
+      case "sin_grupo": return a.grupo === "Sin grupo" && esActivoAdm(a);
       case "inconsistentes": return getAlumnoInconsistency(a) !== null;
       case "incompletos": return isProfileIncomplete(a, getSubEstadoLabel(a.id));
       case "duplicados": return isDuplicate(a);
@@ -533,17 +539,20 @@ const ManageStudents = () => {
       case "con_acceso": return !!a.user_id;
       case "sin_acceso": return !a.user_id;
       case "sin_plan": return sinPlanIds.has(a.id);
-      case "sin_plan_activo": return a.estado === "activo" && !getActiveSub(a.id);
+      case "sin_plan_activo": return esActivoAdm(a) && !getActiveSub(a.id);
+      case "con_plan_activo": return esActivoAdm(a) && !!getActiveSub(a.id);
+      case "staff": return esStaff(a);
+      case "prueba": return isTestAlumno(a.id);
       case "nuevos": return !!a.created_at && a.created_at >= thirtyDaysAgoIso;
       default:
         if (statusFilter.startsWith("grupo_op_")) {
           // Grupo OPERATIVO derivado (bloque "Distribución de activos")
           const grupo = statusFilter.replace("grupo_op_", "");
-          return a.estado === "activo" && grupoOperativoDe(a.id) === grupo;
+          return esActivoAdm(a) && grupoOperativoDe(a.id) === grupo;
         }
         if (statusFilter.startsWith("grupo_")) {
           const grupo = statusFilter.replace("grupo_", "");
-          return a.estado === "activo" && (a.grupo || "Sin grupo") === grupo;
+          return esActivoAdm(a) && (a.grupo || "Sin grupo") === grupo;
         }
 
         if (statusFilter.startsWith("active_plan_")) {
@@ -1171,6 +1180,8 @@ const ManageStudents = () => {
     { key: "vacaciones", label: "Vacaciones", count: vacacionesCount },
     { key: "inactivos", label: "Inactivos", count: inactiveCount },
     { key: "bloqueados", label: "Bloqueados", count: blockedCount },
+    { key: "staff", label: "Staff con ficha", count: staffCount },
+    { key: "prueba", label: "Cuentas de prueba", count: pruebaCount },
     ...(pagoPendienteCount > 0 ? [{ key: "pago_pendiente", label: "Pago pendiente", count: pagoPendienteCount }] : []),
     ...(accesoPausadoCount > 0 ? [{ key: "acceso_pausado", label: "Acceso pausado", count: accesoPausadoCount }] : []),
   ];
@@ -1183,7 +1194,8 @@ const ManageStudents = () => {
   const planesActivosIds = new Set(planes.map(p => p.id));
   const planFiltersBase: FilterOpt[] = [
     { key: "sin_plan", label: "Sin plan", count: sinPlanCount },
-    ...(sinPlanActivoCount > 0 ? [{ key: "sin_plan_activo", label: "Sin plan activo", count: sinPlanActivoCount }] : []),
+    { key: "con_plan_activo", label: "Con plan activo", count: conPlanActivoCount },
+    ...(sinPlanActivoCount > 0 ? [{ key: "sin_plan_activo", label: "Revisión: sin plan activo", count: sinPlanActivoCount }] : []),
   ];
   const planFiltersVigentes: FilterOpt[] = Object.entries(planCounts)
     .filter(([planId]) => planesActivosIds.has(planId))
@@ -1298,6 +1310,9 @@ const ManageStudents = () => {
             onSelectGrupo={(g) => setStatusFilter(grupoOperativoFilterKey(g as any))}
             onSelectPlan={(planId) => setStatusFilter(`active_plan_${planId}`)}
             onSelectSinPlanActivo={() => setStatusFilter("sin_plan_activo")}
+            staffUserIds={staffUserIds}
+            pruebaCount={pruebaCount}
+            onSelectKey={setStatusFilter}
           />
 
 

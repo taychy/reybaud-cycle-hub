@@ -8,7 +8,11 @@ const decorateRsvpRecipients = async (a: any, rows: any[], f: any, t = false) =>
   decorateDatePollRecipients(a, await decorateRsvpOnly(a, rows, f, t), f, t);
 const markRsvpSent = async (a: any, r: any, f: any, t = false) => { await markRsvpOnly(a, r, f, t); await markDatePollSent(a, r, f, t); };
 
-import { keepAllowedEstados, missingEstadoError, recheckStudentRecipient } from "./segment-eligibility.ts";
+import { keepAllowedEstados, loadPlanActivoIds, missingEstadoError, recheckStudentRecipient } from "./segment-eligibility.ts";
+import {
+  alumnoBlockMotivo, emailBlockMotivo, isStaffFicha, operativoError, planFiltroOf, resumenMotivos, tipoEnvioOf,
+  type Motivo,
+} from "../_shared/student-audience.ts";
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/brevo";
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY");
@@ -47,6 +51,10 @@ interface SegmentFilters {
   rsvp_kind?: "invitacion" | "almuerzo" | "recordatorio";
   // Encuesta de preferencia de fecha (date_polls.slug); placeholders {poll_url_<opcion>}.
   date_poll_slug?: string;
+  // "operativo": aviso solo para alumnos activos (horarios, cambios de clase). Sin dato = comercial.
+  tipo_envio?: "comercial" | "operativo";
+  // Desglose de alumnos: con plan activo / en revisión sin plan activo. Sin dato = ambos.
+  plan_activo?: "con_plan" | "revision";
 }
 
 interface SendBody {
@@ -216,7 +224,14 @@ function personalize(value: string | undefined, recipient: any) {
     .replaceAll("{rsvp_under_4_price}", recipient?.rsvp_under_4_price || "");
 }
 
-async function loadRecipients(supabase: any, filters: SegmentFilters) {
+type Excluded = { email: string; nombre: string; type: string; motivo: Motivo };
+
+// Devuelve solo los destinatarios (compatibilidad) y deja los excluidos con su motivo en `out`.
+async function loadRecipients(supabase: any, filters: SegmentFilters, out: Excluded[] = []) {
+  const drop = (r: any, motivo: Motivo) => out.push({
+    email: r.email || "", nombre: r.display_name || `${r.nombre ?? ""} ${r.apellido ?? ""}`.trim(),
+    type: r.contact_type, motivo,
+  });
   // Selección puntual por tipo: se suma al segmento amplio marcado.
   // Ej: alumnos activos + Claudio puntual = ambos conjuntos, deduplicados por email.
   const explicitAlumnos = Boolean(filters.alumno_ids?.length);
@@ -227,7 +242,7 @@ async function loadRecipients(supabase: any, filters: SegmentFilters) {
 
   // --- ALUMNOS ---
   if (audience.includes("students")) {
-    let q = supabase.from("alumnos").select("id, nombre, apellido, email, estado, sede_id, grupo");
+    let q = supabase.from("alumnos").select("id, nombre, apellido, email, estado, sede_id, grupo, fusionada_en, es_staff, user_id");
     if (filters.estados?.length) q = q.in("estado", filters.estados);
     if (filters.sede_ids?.length) q = q.in("sede_id", filters.sede_ids);
     if (filters.grupos?.length) q = q.in("grupo", filters.grupos);
@@ -242,7 +257,7 @@ async function loadRecipients(supabase: any, filters: SegmentFilters) {
   if (explicitAlumnos) {
     const { data, error } = await supabase
       .from("alumnos")
-      .select("id, nombre, apellido, email, estado, sede_id, grupo")
+      .select("id, nombre, apellido, email, estado, sede_id, grupo, fusionada_en, es_staff, user_id")
       .in("id", filters.alumno_ids!);
     if (error) throw error;
     rows.push(...keepAllowedEstados(data || [], filters).map((a: any) => ({
@@ -250,6 +265,30 @@ async function loadRecipients(supabase: any, filters: SegmentFilters) {
       contact_type: "alumno",
       display_name: `${a.nombre ?? ""} ${a.apellido ?? ""}`.trim(),
     })));
+  }
+
+  // Mismo criterio que Resumen y Alumnos: sin fichas fusionadas ni cuentas de prueba verificadas;
+  // el staff con ficha sigue recibiendo y se informa aparte.
+  if (rows.length) {
+    const byId = new Map<string, any>();
+    for (const r of rows) if (!byId.has(r.id)) byId.set(r.id, r);
+    const alumnos = Array.from(byId.values());
+    const planIds = await loadPlanActivoIds(supabase, alumnos.map((a) => a.id));
+    const [co, ro, ad] = await Promise.all([
+      supabase.from("coaches").select("user_id"),
+      supabase.from("user_roles").select("user_id").in("role", ["coach", "admin"]),
+      supabase.from("admin_profiles").select("user_id"),
+    ]);
+    const staffIds = new Set<string>(
+      [...(co.data || []), ...(ro.data || []), ...(ad.data || [])].map((x: any) => x.user_id).filter(Boolean),
+    );
+    rows = [];
+    for (const a of alumnos) {
+      a.plan_activo = planIds.has(a.id);
+      a.staff_ficha = isStaffFicha(a, staffIds);
+      const m = alumnoBlockMotivo(filters, a, a.plan_activo);
+      if (m) drop(a, m); else rows.push(a);
+    }
   }
 
   // --- COACHES ---
@@ -345,30 +384,44 @@ async function loadRecipients(supabase: any, filters: SegmentFilters) {
     })));
   }
 
-  rows = rows.filter((a: any) => a.email && a.email.includes("@") && !/\.invalid$/i.test(String(a.email).trim()));
+  rows = rows.filter((a: any) => {
+    const ok = a.email && a.email.includes("@") && !/\.invalid$/i.test(String(a.email).trim());
+    if (!ok) drop(a, "email_invalido");
+    return ok;
+  });
 
-  // exclude suppressed (rebotes / quejas)
-  const emails = rows.map((r: any) => r.email.toLowerCase());
-  if (emails.length) {
-    const { data: sup } = await supabase
-      .from("suppressed_emails")
-      .select("email")
-      .in("email", emails);
-    const supSet = new Set((sup || []).map((s: any) => s.email.toLowerCase()));
-    rows = rows.filter((r: any) => !supSet.has(r.email.toLowerCase()));
-  }
-
-  // exclude opt-out global: si el email pidió la baja en marketing_contacts,
-  // no se le envía aunque entre por alumnos, coaches o listas de espera.
-  if (!filters.marketing_include_opt_out && rows.length) {
-    const { data: outs } = await supabase
-      .from("marketing_contacts")
-      .select("email")
-      .eq("opt_in_marketing", false);
-    const outSet = new Set(
-      (outs || []).filter((o: any) => o?.email).map((o: any) => String(o.email).toLowerCase()),
-    );
-    if (outSet.size) rows = rows.filter((r: any) => !outSet.has(r.email.toLowerCase()));
+  // Supresiones (baja, rebote, queja) y bajas de marketing: valen para todo envío, sin excepción.
+  // La falta de aceptación comercial solo frena los envíos comerciales.
+  if (rows.length) {
+    // Lectura completa por páginas; si falla, se corta: sin bajas ni supresiones no se envía a nadie.
+    const all = async (make: () => any) => {
+      const acc: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await make().order("id").range(from, from + 999);
+        if (error) throw error;
+        acc.push(...(data || []));
+        if ((data || []).length < 1000) return acc;
+      }
+    };
+    const [sup, outs] = await Promise.all([
+      all(() => supabase.from("suppressed_emails").select("id, email, reason")),
+      all(() => supabase.from("marketing_contacts").select("id, email, opt_out_at").eq("opt_in_marketing", false)),
+    ]);
+    const supMap = new Map<string, string>();
+    for (const x of sup) if (x?.email) supMap.set(String(x.email).trim().toLowerCase(), x.reason || "supresion");
+    const express = new Set<string>(), noOptIn = new Set<string>();
+    for (const o of outs) {
+      if (!o?.email) continue;
+      (o.opt_out_at ? express : noOptIn).add(String(o.email).trim().toLowerCase());
+    }
+    rows = rows.filter((r: any) => {
+      const k = r.email.trim().toLowerCase();
+      const m = emailBlockMotivo(filters, {
+        suppressedReason: supMap.get(k) ?? null, optOutExpress: express.has(k), noOptIn: noOptIn.has(k),
+      });
+      if (m) drop(r, m);
+      return !m;
+    });
   }
 
   // de-dupe by email (prioriza alumno > coach > marketing)
@@ -378,7 +431,7 @@ async function loadRecipients(supabase: any, filters: SegmentFilters) {
   const seen = new Set<string>();
   return rows.filter((r: any) => {
     const k = r.email.toLowerCase();
-    if (seen.has(k)) return false;
+    if (seen.has(k)) { drop(r, "duplicado"); return false; }
     seen.add(k);
     return true;
   });
@@ -480,17 +533,40 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Aviso operativo: solo alumnos activos y nada comercial. Se valida en vista previa y envío.
+    const opErr = body.mode === "retry_failed" ? null : operativoError(filters, body.promo_product_ids);
+    if (opErr) {
+      return new Response(JSON.stringify({ error: opErr }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const excludedSet = new Set((body.excluded_emails || []).map((e) => e.toLowerCase()));
 
     if (body.mode === "preview_count") {
-      const rows = await filterRsvpRecipients(admin, await loadRecipients(admin, filters), filters);
+      const excluded: Excluded[] = [];
+      const rows = await filterRsvpRecipients(admin, await loadRecipients(admin, filters, excluded), filters);
       const filtered = rows.filter((r: any) => !excludedSet.has(r.email.toLowerCase()));
+      const al = filtered.filter((r: any) => r.contact_type === "alumno");
       const mapped = filtered.map((r: any) => ({
         email: r.email,
         nombre: r.display_name || `${r.nombre ?? ""} ${r.apellido ?? ""}`.trim(),
         type: r.contact_type,
+        staff: r.staff_ficha || undefined,
+        plan_activo: r.contact_type === "alumno" ? !!r.plan_activo : undefined,
       }));
       return new Response(JSON.stringify({
+        tipo_envio: tipoEnvioOf(filters),
+        plan_activo: planFiltroOf(filters),
+        breakdown: {
+          alumnos: al.length,
+          con_plan: al.filter((r: any) => r.plan_activo).length,
+          revision_sin_plan: al.filter((r: any) => !r.plan_activo).length,
+          staff: al.filter((r: any) => r.staff_ficha).length,
+          otros: filtered.length - al.length,
+        },
+        excluded_summary: resumenMotivos(excluded),
+        excluded: body.include_full_list ? excluded : undefined,
         count: filtered.length,
         sample: mapped.slice(0, 5),
         recipients: body.include_full_list ? mapped : undefined,
@@ -567,7 +643,8 @@ Deno.serve(async (req) => {
         sender_email: senderEmail,
         sender_name: senderName,
         reply_to: replyTo,
-        segment_filters: filters as any,
+        // El tipo queda siempre escrito en el historial, también cuando llegó sin dato.
+        segment_filters: { ...filters, tipo_envio: tipoEnvioOf(filters) } as any,
         status: "sending",
         total_recipients: recipients.length,
         created_by: user.id,
@@ -700,6 +777,13 @@ Deno.serve(async (req) => {
       if (bcErr || !bc) {
         return new Response(JSON.stringify({ error: "Broadcast no encontrado" }), {
           status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      // Un reintento respeta el tipo guardado: si la campaña ya no cumple sus reglas, no sale.
+      const retryErr = operativoError((bc.segment_filters as any) || {}, (bc as any).promo_product_ids);
+      if (retryErr) {
+        return new Response(JSON.stringify({ error: retryErr }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
       const { data: failedRows } = await admin

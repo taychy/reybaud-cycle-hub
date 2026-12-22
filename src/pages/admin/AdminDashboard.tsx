@@ -28,6 +28,7 @@ interface Counter {
   to: string;
 }
 
+import { VERIFIED_TEST_ALUMNO_IDS } from "@/lib/studentAudience";
 const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [alumnosActivos, setAlumnosActivos] = useState<number | null>(null);
@@ -42,7 +43,9 @@ const AdminDashboard = () => {
       const today = new Date().toISOString().split("T")[0];
       try {
         const [alumnosRes, subsRes, facturasRes, solicitudesRes] = await Promise.all([
-          supabase.from("alumnos").select("id", { count: "exact", head: true }).eq("estado", "activo"),
+          // Mismo criterio que Alumnos y Mailing: sin fichas fusionadas ni cuentas de prueba verificadas.
+          supabase.from("alumnos").select("id", { count: "exact", head: true }).eq("estado", "activo")
+            .is("fusionada_en", null).not("id", "in", `(${VERIFIED_TEST_ALUMNO_IDS.join(",")})`),
           // Mismo criterio conservador que se venía usando: estados vigentes,
           // no cancelada y período no cerrado.
           supabase
@@ -78,7 +81,7 @@ const AdminDashboard = () => {
 
   const counters: Counter[] = [
     {
-      label: "Alumnos activos", value: alumnosActivos, hint: "Ver lista de alumnos activos",
+      label: "Alumnos activos", value: alumnosActivos, hint: "Sin cuentas de prueba · ver desglose",
       icon: Users, color: "text-primary", to: "/admin/alumnos?filter=activos",
     },
     {
