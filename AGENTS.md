@@ -45,3 +45,4 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
+- Trip ad measurement: rules in `_shared/trip-ad-measurement.ts` (re-exported by `src/lib/tripAdMeasurement.ts`); browser events go only through `trackMetaEvent`, which sends from public URLs with the pixel ready and parks id-bearing events in an outbox otherwise; attribution is stored only with marketing consent; Purchase comes only from the server registry (`trip_ad_conversions`, per-event `metadata.ad_measurement`), once per reservation when the deposit is fully credited; CAPI stays closed behind `capiGate`. Why: no private booking links or PII to Meta, no double counting.

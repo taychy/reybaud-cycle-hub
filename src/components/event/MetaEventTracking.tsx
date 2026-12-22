@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getMarketingConsent, hasMetaPixel, initMetaPixel, setMarketingConsent, trackMetaEvent } from "@/lib/metaPixel";
+import { captureAttribution } from "@/lib/tripAdTracking";
+import { getMarketingConsent, hasMetaPixel, flushMetaOutbox, initMetaPixel, setMarketingConsent, trackMetaEvent } from "@/lib/metaPixel";
 
 /** Show marketing consent only on public event pages, where the pixel is relevant. */
 export default function MetaEventTracking() {
   const { pathname } = useLocation();
-  const isEvent = /^\/eventos\/[^/]+\/?$/.test(pathname);
+  const isEvent = /^\/(eventos\/[^/]+|san-luis-2027)\/?$/.test(pathname);
   const [consent, setConsent] = useState(getMarketingConsent);
   useEffect(() => {
     if (!isEvent || consent !== "granted") return;
     initMetaPixel();
+    captureAttribution();
     trackMetaEvent("PageView");
     trackMetaEvent("ViewContent");
+    flushMetaOutbox();
   }, [isEvent, pathname, consent]);
   if (!isEvent || !hasMetaPixel() || consent !== null) return null;
   return (

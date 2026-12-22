@@ -12,6 +12,7 @@ import { sanLuisCamps, sanLuisPackages, type CampKey } from '@/lib/sanLuisPreReg
 import { assistedOfferSchema, assistedPersonSchema, assistedReceiptSchema, assistedRpc, newAssistedAccess, readAssistedAccess, type AssistedOffer, type AssistedReceipt, type AssistedPerson } from '@/lib/tripAssistedSale';
 import { formatPrice } from '@/lib/currency';
 import TripAssistedReceipt from './TripAssistedReceipt';
+import { trackTripCheckoutStart, trackTripPurchases, trackTripReservationCreated } from '@/lib/tripAdTracking';
 
 export default function TripAssistedBookingForm({camp,packageId,onSelectionChange}:{camp:CampKey;packageId:string;onSelectionChange:(camp:CampKey,id:string)=>void}) {
   const session = useTripBookingIdentity();
@@ -32,6 +33,8 @@ function BookingForm({camp,packageId,onSelectionChange,identity,identityLoading,
   useEffect(()=>{let alive=true;setOffer(null);setAccepted(false);setError('');void assistedRpc('get_trip_assisted_offer',{p_event_id:sanLuisCamps[camp].id,p_package_id:packageId}).then(data=>{if(!alive)return;const parsed=assistedOfferSchema.safeParse(data);if(parsed.success)setOffer(parsed.data);else setError('Las reservas están temporalmente cerradas. No se guardaron datos ni se solicitó dinero.');}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[camp,packageId]);
   const refresh=async()=>{if(!access.current||locked.current)return;locked.current=true;setBusy(true);setError('');try{setReceipt(assistedReceiptSchema.parse(await assistedRpc('get_trip_assisted_booking',{p_booking_id:access.current.id,p_secret:access.current.secret})));}catch(e){setError(e instanceof Error?e.message:'No pudimos consultar la reserva');}finally{locked.current=false;setBusy(false);}};
   useEffect(()=>{if(access.current)void refresh();},[]);
+  // Compra: solo la que el servidor registró al acreditarse la seña.
+  useEffect(()=>{if(receipt&&access.current&&receipt.reservations.some(r=>r.paid>0))void trackTripPurchases(access.current.id,access.current.secret);},[receipt]);
   const update=(index:number,key:keyof AssistedPerson,value:string)=>setPeople(current=>current.map((p,i)=>i===index?{...p,[key]:value}:p));
   const submit=async(e:React.FormEvent)=>{e.preventDefault();if(locked.current||!offer||!accepted||identityLoading)return;locked.current=true;setBusy(true);setError('');try{
     if(contact.website)throw new Error('No pudimos validar el formulario');
@@ -39,12 +42,14 @@ function BookingForm({camp,packageId,onSelectionChange,identity,identityLoading,
     if(new Set(attendees.map(p=>p.email.toLowerCase())).size!==attendees.length)throw new Error('Cada participante necesita un email individual diferente.');
     if(!/^[+\d\s().-]+$/.test(contact.phone)||contact.phone.replace(/\D/g,'').length<8)throw new Error('Revisá el teléfono de contacto.');
     if(!access.current)access.current=newAssistedAccess();
-    const result=assistedReceiptSchema.parse(await assistedRpc('submit_trip_assisted_booking',{p_booking_id:access.current.id,p_secret:access.current.secret,p_event_id:sanLuisCamps[camp].id,p_package_id:packageId,p_attendees:attendees,p_email:contact.email,p_phone:contact.phone,p_terms_version:offer.terms.version,p_accept:true,p_extra_night:camp==='full'&&extra,p_comment:contact.comment}));
+    const raw=await assistedRpc('submit_trip_assisted_booking',{p_booking_id:access.current.id,p_secret:access.current.secret,p_event_id:sanLuisCamps[camp].id,p_package_id:packageId,p_attendees:attendees,p_email:contact.email,p_phone:contact.phone,p_terms_version:offer.terms.version,p_accept:true,p_extra_night:camp==='full'&&extra,p_comment:contact.comment});const result=assistedReceiptSchema.parse(raw);
+    // Medición antes de sumar el enlace privado a la dirección.
+    void trackTripReservationCreated({modality:camp,eventId:sanLuisCamps[camp].id,bookingId:access.current.id,secret:access.current.secret,people:count,duplicate:(raw as {duplicate?:unknown}|null)?.duplicate===true});
     if(!mounted.current)return;
     const url=new URL(window.location.href);url.searchParams.set('reserva',access.current.id);url.searchParams.set('camp',camp);url.hash=access.current.secret;window.history.replaceState(null,'',url);setReceipt(result);
   }catch(e){setError(e instanceof Error?e.message:'No pudimos crear la reserva. Tus datos siguen cargados.');}finally{locked.current=false;setBusy(false);}};
   if(receipt)return <div className="space-y-3"><TripAssistedReceipt receipt={receipt} onRefresh={()=>void refresh()} privateLink={window.location.href} allowPay payAuth={access.current?{booking_id:access.current.id,secret:access.current.secret}:undefined}/>{error&&<p role="alert" className="text-destructive">{error}</p>}</div>;
-  return <form onSubmit={submit} className="space-y-6" aria-label="Reserva pendiente de seña"><fieldset disabled={busy} className="space-y-6">
+  return <form onSubmit={submit} onFocusCapture={()=>trackTripCheckoutStart(camp,sanLuisCamps[camp].id)} className="space-y-6" aria-label="Reserva pendiente de seña"><fieldset disabled={busy} className="space-y-6">
     <div className="border-b border-border pb-4 space-y-2">
       <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{sanLuisCamps[camp].label} · {sanLuisCamps[camp].dates} de 2027</p><p className="text-sm">{selected?.label} · {sanLuisCamps[camp].nights} noches</p></div><Button type="button" variant="ghost" onClick={()=>setChoosing(v=>!v)} aria-expanded={choosing} aria-controls="tsa-selection"><Pencil className="h-4 w-4"/>Cambiar</Button></div>
       {choosing&&<div id="tsa-selection" className="grid sm:grid-cols-2 gap-4 pt-3"><div className="space-y-2"><Label htmlFor="tsa-camp">Camp *</Label><select id="tsa-camp" className="w-full min-h-12 rounded-md border border-input bg-background px-3 text-sm" value={camp} onChange={e=>{const key=e.target.value as CampKey;setExtra(false);onSelectionChange(key,sanLuisPackages[key][3].id);}}><option value="full">Camp completo · 18–24 enero</option><option value="mini">Mini Camp · 21–24 enero</option></select></div><div className="space-y-2"><Label htmlFor="tsa-package">Alojamiento *</Label><select id="tsa-package" className="w-full min-h-12 rounded-md border border-input bg-background px-3 text-sm" value={packageId} onChange={e=>onSelectionChange(camp,e.target.value)}>{sanLuisPackages[camp].map(p=><option key={p.id} value={p.id}>{p.label} · {formatPrice(p.price,'ARS')}</option>)}</select></div></div>}

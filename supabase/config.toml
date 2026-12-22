@@ -162,3 +162,6 @@ verify_jwt = false
 
 [functions.event-rsvp]
 verify_jwt = false
+
+[functions.meta-capi-dispatch]
+verify_jwt = false
