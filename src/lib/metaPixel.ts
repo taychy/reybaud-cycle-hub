@@ -5,8 +5,16 @@ const CONSENT_KEY = "reybaud_meta_marketing_consent";
 const OUTBOX_KEY = "reybaud_meta_outbox";
 let initialized = false;
 let configLoadedAt = 0;
-/** Una dirección con enlace privado de reserva (u otro parámetro no público) nunca se informa. */
-const onPublicUrl = () => publicUrl(window.location.href) === window.location.href;
+/** Solo las anclas fijas del formulario son públicas. Una clave de reserva nunca lo es. */
+export function isPublicPixelUrl(href: string) {
+  const url = new URL(href);
+  if (url.protocol !== "https:" || !measurementHostAllowed(url.hostname) || url.username || url.password || url.port) return false;
+  if (/^\/san-luis-2027\/?$/.test(url.pathname) && (url.hash === "#inscripcion" || url.hash === "#preinscripcion")) {
+    url.hash = "";
+  }
+  return publicUrl(url.href) === url.href;
+}
+const onPublicUrl = () => isPublicPixelUrl(window.location.href);
 /** La librería envía en el acto (y por lo tanto con la dirección actual) solo cuando ya cargó su configuración. */
 const pixelReady = () => Boolean((window.fbq as any)?.callMethod) && configLoadedAt > 0 && performance.now() - configLoadedAt > 500;
 declare global {
