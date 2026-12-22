@@ -7,7 +7,7 @@ import logo from "@/assets/logo.png";
 import heroPhoto from "@/assets/events/tour-uruguay-largada.jpg.asset.json";
 import { Textarea } from "@/components/ui/textarea";
 import { formatPrice } from "@/lib/currency";
-import { fetchPublicSchedule, REFERENCE_NOTICES } from "@/lib/publicClassSchedule";
+import { fetchPublicSchedule } from "@/lib/publicClassSchedule";
 import { DEMO_CTX, INGRESO_DEMO_LABEL, isIngresoDemo } from "@/lib/ingresoDemo";
 import { useTarifasVigentes } from "@/hooks/useTarifasVigentes";
 import { isCatalogSellable } from "@/lib/programCatalogVisibility";
@@ -91,12 +91,13 @@ function Result({ answers, rec, loading, demo, customMessage, onMessage, onResta
               {rec.slots.map((s) => <li key={`${s.sede}-${s.text}`} className="border-l-2 border-cyan/40 pl-3"><span className="font-medium">{SEDE_LABEL[s.sede]}</span> · <span className="text-muted-foreground">{s.text}</span></li>)}
             </ul>
           ) : <p className="mt-2 text-sm text-muted-foreground">No encontramos una clase regular que coincida con tu sede y tus horarios. Escribinos y coordinamos una alternativa.</p>}
-          {rec.scheduleSource === "reference" && (
-            <div className="mt-3 text-xs text-muted-foreground">
-              <p>Horarios de referencia de diciembre. El equipo te confirma el grupo y la fecha de inicio.</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4">{REFERENCE_NOTICES.map((n) => <li key={n}>{n}</li>)}</ul>
-            </div>
-          )}
+          {rec.scheduleSource === "reference" && <p className="mt-3 text-xs text-muted-foreground">Horarios de referencia de diciembre. El equipo te confirma el grupo y la fecha de inicio.</p>}
+        </div>
+      )}
+      {!!rec.avisos?.length && !loading && (
+        <div role="note" className="rounded-xl border border-cyan/60 bg-cyan/10 p-4 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-widest text-cyan">Cierres de estas semanas</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-foreground/90">{rec.avisos.map((n) => <li key={n}>{n}</li>)}</ul>
         </div>
       )}
 
@@ -190,11 +191,11 @@ export default function Ingreso() {
 
   const ctx: IngresoCtx = useMemo(() => demo ? DEMO_CTX : ({
     schedule: schedule.data ?? { source: "none", sedes: [] },
-    blocks: catalog.data?.blocks ?? [],
+    blocks: catalog.data?.blocks ?? [], today,
     // Tarifa vigente del servidor cuando existe; si no, la de catálogo.
     services: (catalog.data?.services ?? []).map((s) => ({ ...s, precio: servTarifas[s.id] ?? s.precio })),
     plans: (catalog.data?.plans ?? []).map((p) => ({ ...p, precio: Number(planTarifas[p.id] ?? p.precio) })),
-  }), [demo, schedule.data, catalog.data, planTarifas, servTarifas]);
+  }), [demo, schedule.data, catalog.data, planTarifas, servTarifas, today]);
 
   const step = INGRESO_STEPS[Math.min(stepIndex, INGRESO_STEPS.length - 1)];
   const restart = () => { setAnswers(EMPTY_ANSWERS); setStepIndex(0); setCustomMessage(null); };

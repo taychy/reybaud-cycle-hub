@@ -1,6 +1,7 @@
 // Encuesta pública de ingreso (/ingreso): lógica pura. Las respuestas viven solo en memoria del navegador.
 import type { ClassDay, SedeSchedule } from "@/lib/classSchedules";
-import type { PublicSchedule } from "@/lib/publicClassSchedule";
+import { closureNotices, hasOpenDate, type PublicSchedule } from "@/lib/publicClassSchedule";
+import { todayAR } from "@/lib/scheduledTariff";
 
 export const INGRESO_WHATSAPP = "5491140312299";
 export const INGRESO_UTM = "utm_source=encuesta&utm_medium=ingreso";
@@ -80,7 +81,9 @@ const franjas = (a: Answers) => a.disponibilidad.filter((d): d is Franja => d !=
 export interface IngresoService { id: string; slug: string; nombre: string; precio: number | null; moneda: string }
 export interface IngresoBlock { slug: string; sede: SedeKey; dia_semana: number; hora_inicio: string; hora_fin?: string | null }
 export interface IngresoPlan { id: string; nombre: string; precio: number; moneda: string; clases_por_semana?: number | null; frecuencia?: string | null; tipo?: string | null; categoria?: string | null; tipo_consumo?: string | null; es_programa_cerrado?: boolean | null }
-export interface IngresoCtx { schedule: PublicSchedule; services: IngresoService[]; blocks: IngresoBlock[]; plans: IngresoPlan[] }
+export interface IngresoCtx { schedule: PublicSchedule; services: IngresoService[]; blocks: IngresoBlock[]; plans: IngresoPlan[];
+  /** Fecha de Buenos Aires (YYYY-MM-DD) desde la que se miran los próximos 14 días. Por defecto, hoy. */
+  today?: string }
 
 export interface SlotLine { sede: SedeKey; text: string }
 export interface Fee { label: string; precio: number; moneda: string }
@@ -92,6 +95,8 @@ export interface Recommendation {
   motivo: string;
   slots?: SlotLine[];
   scheduleSource?: PublicSchedule["source"];
+  /** Cierres fechados vigentes en los próximos 14 días. */
+  avisos?: string[];
   fees?: Fee[];
   booking?: Booking;
   link?: { label: string; to: string };
@@ -146,14 +151,16 @@ export const PREGUNTA_ALTERNATIVA = "Qué alternativa podemos coordinar para mi 
 
 /**
  * Turnos habituales del servicio que coinciden con la sede y la franja elegidas (y, para grupos, con una
- * sede que tenga clase compatible). Sin combinación no hay turnos ni enlace: solo consulta.
+ * sede que tenga clase compatible). Un turno habitual sin ninguna fecha posible en los próximos 14 días
+ * por los cierres no se muestra. Sin combinación no hay turnos ni enlace: solo consulta.
  */
 function bookingFor(a: Answers, ctx: IngresoCtx, slug: string, sedesOk: SedeKey[] | null): Booking | undefined {
   const svc = ctx.services.find((s) => s.slug === slug);
   if (!svc) return undefined;
   const wanted = franjas(a);
+  const today = ctx.today ?? todayAR();
   const blocks = ctx.blocks
-    .filter((b) => b.slug === slug && (a.sede === "cualquiera" || a.sede === b.sede) && (!sedesOk || sedesOk.includes(b.sede)) && wanted.includes(franjaOf(b.dia_semana, b.hora_inicio)))
+    .filter((b) => b.slug === slug && hasOpenDate(b.sede, b.dia_semana, b.hora_inicio, today) && (a.sede === "cualquiera" || a.sede === b.sede) && (!sedesOk || sedesOk.includes(b.sede)) && wanted.includes(franjaOf(b.dia_semana, b.hora_inicio)))
     .sort((x, y) => x.dia_semana - y.dia_semana || x.hora_inicio.localeCompare(y.hora_inicio));
   if (!blocks.length) return undefined;
   return { servicio: svc.nombre, precio: svc.precio, moneda: svc.moneda, horarios: uniq(blocks.map(blockLine)), bookUrl: bookingUrl(slug) };
@@ -185,7 +192,7 @@ export function recommend(a: Answers, ctx: IngresoCtx): Recommendation {
     const inicial = a.experiencia === "empiezo";
     // Quien empieza va a la de 90 minutos; si no tiene turno compatible se consulta, no se reemplaza por la común.
     const booking = bookingFor(a, ctx, inicial ? "personalizada-90" : "personalizada", null);
-    return { kind: "tecnica", titulo: "Clase individual de técnica", booking,
+    return { kind: "tecnica", titulo: "Clase individual de técnica", booking, avisos: closureNotices(ctx.today ?? todayAR(), "live"),
       motivo: inicial ? "Estás empezando y buscás técnica y confianza: una clase individual te da tiempo y atención solo para vos." : "Buscás técnica y confianza: en una clase individual se trabaja lo que vos necesitás.",
       pregunta: booking ? "Qué tengo que llevar a la clase?" : PREGUNTA_ALTERNATIVA };
   }
@@ -194,7 +201,7 @@ export function recommend(a: Answers, ctx: IngresoCtx): Recommendation {
   const sedesOk = uniq(slots.map((s) => s.sede)) as SedeKey[];
   const booking = bookingFor(a, ctx, "clase-evaluatoria", sedesOk);
   return { kind: "grupo", titulo: a.experiencia === "empiezo" ? "Grupo inicial (G4)" : "Entrenamiento en grupo",
-    slots, scheduleSource: ctx.schedule.source, fees: groupFees(ctx.plans), booking,
+    slots, scheduleSource: ctx.schedule.source, avisos: closureNotices(ctx.today ?? todayAR(), ctx.schedule.source), fees: groupFees(ctx.plans), booking,
     motivo: a.experiencia === "empiezo" ? "Ya pedaleás y estás empezando: el grupo inicial (G4) trabaja técnica y ritmo desde la base." : "Ya rodás y buscás grupo: los pelotones G1 a G3 se arman por nivel, y el tuyo se define en la clase evaluatoria.",
     pregunta: slots.length && booking ? "En qué grupo empezaría?" : PREGUNTA_ALTERNATIVA };
 }

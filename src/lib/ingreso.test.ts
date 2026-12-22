@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PREGUNTA_ALTERNATIVA, bookingUrl, franjaOf, groupFees, recommend, whatsappMessage, whatsappUrl, type Answers, type IngresoCtx } from "./ingreso";
 import { DEMO_CTX, DEMO_PLANS, INGRESO_DEMO_HOST, isIngresoDemo } from "./ingresoDemo";
-import { PUBLIC_REFERENCE_SCHEDULE, referenceSchedule, rowsToSchedule } from "./publicClassSchedule";
+import { PUBLIC_REFERENCE_SCHEDULE, closureNotices, hasOpenDate, isClosed, referenceSchedule, rowsToSchedule } from "./publicClassSchedule";
 
 const ctx: IngresoCtx = {
   schedule: { source: "reference", sedes: PUBLIC_REFERENCE_SCHEDULE },
@@ -15,7 +15,7 @@ const ctx: IngresoCtx = {
     { slug: "clase-evaluatoria", sede: "villa_nueva", dia_semana: 2, hora_inicio: "08:00:00", hora_fin: "09:00:00" },
     { slug: "personalizada", sede: "kdt", dia_semana: 3, hora_inicio: "15:00:00", hora_fin: "16:00:00" },
   ],
-  plans: DEMO_PLANS,
+  plans: DEMO_PLANS, today: "2026-12-01",
 };
 const base: Answers = { experiencia: "empiezo", bici: "ruta", objetivo: "grupo", sede: "kdt", disponibilidad: ["sabado"] };
 const rec = (a: Partial<Answers>, c: IngresoCtx = ctx) => recommend({ ...base, ...a }, c);
@@ -68,7 +68,7 @@ describe("encuesta de ingreso · compatibilidad", () => {
     expect(r.booking?.horarios).toEqual(["KDT · Sáb 11:30", "KDT · Sáb 12:30"]);
   });
   it("sin horario publicado ni servicios no promete nada", () => {
-    const r = rec({}, { schedule: referenceSchedule("2027-01-02"), services: [], blocks: [], plans: [] });
+    const r = rec({}, { schedule: referenceSchedule("2027-01-02"), services: [], blocks: [], plans: [], today: "2027-01-02" });
     expect(r.slots).toEqual([]);
     expect(r.booking).toBeUndefined();
     expect(r.fees).toEqual([]);
@@ -88,10 +88,13 @@ describe("encuesta de ingreso · compatibilidad", () => {
     const sin90 = rec({ objetivo: "tecnica", disponibilidad: ["semana_tarde"] });
     expect(sin90.booking).toBeUndefined();
     expect(sin90.pregunta).toBe(PREGUNTA_ALTERNATIVA);
-    const t = (a: Partial<Answers>) => recommend({ ...base, objetivo: "tecnica", ...a }, DEMO_CTX).booking;
-    expect(t({ sede: "parque", disponibilidad: ["semana_manana"] })).toMatchObject({ bookUrl: bookingUrl("personalizada-90"), precio: 75750, horarios: ["Parque Sarmiento · Jue 10:30"] });
-    expect(t({ sede: "kdt", disponibilidad: ["sabado"] })).toBeUndefined();
-    expect(t({ experiencia: "solo", sede: "parque", disponibilidad: ["sabado"] })).toMatchObject({ precio: 50500, horarios: ["Parque Sarmiento · Sáb 10:00"] });
+    const con90: IngresoCtx = { ...ctx, blocks: [...ctx.blocks, { slug: "personalizada-90", sede: "parque", dia_semana: 4, hora_inicio: "10:30:00" }] };
+    expect(rec({ objetivo: "tecnica", sede: "parque", disponibilidad: ["semana_manana"] }, con90).booking).toMatchObject({ bookUrl: bookingUrl("personalizada-90"), precio: 300, horarios: ["Parque Sarmiento · Jue 10:30"] });
+    // Simulación al 22/12: sin personalizada-90 (inactiva) ni jueves de Parque; la común sigue con sus otros días.
+    const t = (a: Partial<Answers>) => recommend({ ...base, objetivo: "tecnica", ...a }, DEMO_CTX);
+    expect(t({ sede: "parque", disponibilidad: ["semana_manana"] })).toMatchObject({ booking: undefined, pregunta: PREGUNTA_ALTERNATIVA });
+    expect(t({ experiencia: "solo", sede: "parque", disponibilidad: ["semana_manana"] }).booking).toBeUndefined();
+    expect(t({ experiencia: "solo", sede: "parque", disponibilidad: ["sabado", "semana_tarde"] }).booking).toMatchObject({ precio: 50500, horarios: ["Parque Sarmiento · Lun 18:00", "Parque Sarmiento · Lun 19:00", "Parque Sarmiento · Sáb 10:00"] });
   });
 });
 
@@ -140,5 +143,74 @@ describe("horario público compartido", () => {
   });
   it("clasifica franjas con 0 = domingo", () => {
     expect([franjaOf(0, "09:00"), franjaOf(6, "09:00"), franjaOf(2, "08:30"), franjaOf(2, "18:30")]).toEqual(["domingo", "sabado", "semana_manana", "semana_tarde"]);
+  });
+});
+
+describe("cierres fechados y grilla de 14 días", () => {
+  // Las 8 filas públicas de la grilla real al 22/12/2026 (0 = domingo).
+  const row = (sede: string, dia_semana: number, hora_inicio: string, hora_fin: string, grupos: string[]) => ({ sede, dia_semana, hora_inicio, hora_fin, grupos });
+  const ROWS = [
+    row("KDT", 2, "08:30:00", "10:00:00", ["G1", "G2", "G3"]), row("KDT", 2, "18:30:00", "20:00:00", ["G1"]),
+    row("KDT", 3, "18:30:00", "20:00:00", ["G1", "G2", "G3"]), row("KDT", 6, "09:00:00", "11:00:00", ["G1", "G2", "G3"]),
+    row("KDT", 6, "11:00:00", "12:30:00", ["G4", "Inicial"]), row("Parque Sarmiento", 3, "18:00:00", "19:30:00", ["G3", "G4"]),
+    row("Villa Nueva", 2, "08:00:00", "10:00:00", ["G1", "G2", "G3"]), row("Villa Nueva", 4, "08:00:00", "10:00:00", ["G1", "G2", "G3"]),
+  ];
+  const live = (today: string): IngresoCtx => ({ ...DEMO_CTX, today, schedule: { source: "live", sedes: rowsToSchedule(ROWS) } });
+  const at = (today: string, a: Partial<Answers>) => recommend({ ...base, ...a }, live(today));
+
+  it("grilla real: G4 de Parque el miércoles con evaluatoria del lunes, G4 de KDT el sábado y Villa Nueva habitual", () => {
+    const parque = at("2026-12-22", { sede: "parque", disponibilidad: ["semana_tarde"] });
+    expect(parque.slots?.map((s) => s.text)).toEqual(["Mié 18:00–19:30 · G3 · G4"]);
+    expect(parque.booking).toMatchObject({ bookUrl: bookingUrl("clase-evaluatoria"), horarios: ["Parque Sarmiento · Lun 18:00", "Parque Sarmiento · Lun 19:00"] });
+    const kdt = at("2026-12-22", {});
+    expect(kdt.slots?.map((s) => s.text)).toEqual(["Sáb 11:00–12:30 · G4 · Inicial"]);
+    expect(kdt.booking?.horarios).toEqual(["KDT · Sáb 11:30", "KDT · Sáb 12:30"]);
+    const vn = at("2026-12-22", { experiencia: "grupo", sede: "villa_nueva", disponibilidad: ["semana_manana"] });
+    expect(vn.slots?.map((s) => s.text)).toEqual(["Mar y Jue 08:00–10:00 · G1 · G2 · G3"]);
+    expect(vn.booking?.horarios).toEqual(["Villa Nueva · Lun 08:00", "Villa Nueva · Mié 08:00", "Villa Nueva · Vie 08:00"]);
+  });
+  it("la referencia de diciembre deja de ofrecer jueves en KDT y Parque después del 17/12", () => {
+    const days = (today: string, sede: string) => referenceSchedule(today).sedes.find((s) => s.sede === sede)?.slots.flatMap((s) => s.days) ?? [];
+    expect(days("2026-12-17", "KDT")).toContain("Jueves");
+    expect(days("2026-12-17", "Parque Sarmiento")).toContain("Jueves");
+    expect(days("2026-12-18", "KDT")).not.toContain("Jueves");
+    expect(days("2026-12-22", "Parque Sarmiento")).toEqual(["Miércoles"]);
+    expect(days("2026-12-22", "Villa Nueva")).toEqual(["Martes", "Jueves"]);
+    expect(recommend({ ...base, experiencia: "solo", sede: "parque", disponibilidad: ["semana_manana"] }, DEMO_CTX).slots).toEqual([]);
+  });
+  it("cierres: 25/12 nadie, 24 y 31/12 solo Villa Nueva, enero en KDT y Parque de lunes a viernes desde las 17", () => {
+    expect(["KDT", "villa_nueva"].map((s) => isClosed(s, "2026-12-25", "08:00"))).toEqual([true, true]);
+    expect(["kdt", "Parque Sarmiento", "Villa Nueva", "villa_nueva"].map((s) => isClosed(s, "2026-12-24", "18:00"))).toEqual([true, true, false, false]);
+    expect(isClosed("kdt", "2026-12-31", "18:30")).toBe(true);
+    // 05/01/2027 es martes; 09/01/2027, sábado.
+    expect([isClosed("kdt", "2027-01-05", "08:30"), isClosed("parque", "2027-01-05", "16:59"), isClosed("kdt", "2027-01-05", "17:00"), isClosed("kdt", "2027-01-09", "09:00"), isClosed("villa_nueva", "2027-01-05", "08:00"), isClosed("kdt", "2027-02-02", "08:30")])
+      .toEqual([true, true, false, false, false, false]);
+  });
+  it("un turno habitual sin ninguna fecha posible en 14 días no se muestra, y el enlace sigue si queda otro día", () => {
+    // Jueves de KDT desde el 22/12: solo caen el 24 y el 31.
+    expect(hasOpenDate("kdt", 4, "18:30", "2026-12-22")).toBe(false);
+    expect(hasOpenDate("villa_nueva", 4, "08:00", "2026-12-22")).toBe(true);
+    // Viernes de Villa Nueva: el 25/12 cierra pero queda otro viernes dentro del período.
+    expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-22")).toBe(true);
+    expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-25", "2026-12-25")).toBe(false);
+    const c: IngresoCtx = { ...live("2027-01-04"), blocks: [
+      { slug: "clase-evaluatoria", sede: "kdt", dia_semana: 2, hora_inicio: "08:30:00" },
+      { slug: "clase-evaluatoria", sede: "kdt", dia_semana: 2, hora_inicio: "18:00:00" },
+    ] };
+    const manana = recommend({ ...base, experiencia: "grupo", disponibilidad: ["semana_manana"] }, c);
+    expect(manana.booking).toBeUndefined();
+    expect(manana.pregunta).toBe(PREGUNTA_ALTERNATIVA);
+    const ambas = recommend({ ...base, experiencia: "grupo", disponibilidad: ["semana_manana", "semana_tarde"] }, c);
+    expect(ambas.booking).toMatchObject({ bookUrl: bookingUrl("clase-evaluatoria"), horarios: ["KDT · Mar 18:00"] });
+  });
+  it("avisos fechados, sin vencidos", () => {
+    expect(closureNotices("2026-12-22", "live")).toEqual(["24 y 31/12: solo hay actividad en Villa Nueva.", "25/12: sin actividad en ninguna sede.", "Enero 2027: KDT y Parque Sarmiento, de lunes a viernes solo desde las 17:00. Sábados y Villa Nueva, horario normal."]);
+    expect(closureNotices("2026-12-22", "reference")).toContain("KDT y Parque Sarmiento: no quedan jueves con clase en diciembre.");
+    expect(closureNotices("2026-12-26", "live")[0]).toBe("31/12: solo hay actividad en Villa Nueva.");
+    expect(closureNotices("2026-12-26", "live").join()).not.toMatch(/25\/12|24/);
+    expect(closureNotices("2026-12-01", "live")).toEqual([]);
+    expect(closureNotices("2027-01-15", "live")).toHaveLength(1);
+    expect(closureNotices("2027-02-01", "live")).toEqual([]);
+    expect(closureNotices("2026-12-22", "none")).toEqual([]);
   });
 });

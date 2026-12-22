@@ -1,7 +1,7 @@
 // Simulación de /ingreso para revisar la devolución completa en el borrador privado.
 // Solo se activa con el hostname exacto del borrador y ?demo=1. Son datos de prueba separados:
 // nunca reemplazan al catálogo real, y en simulación no se navega, reserva ni envía nada.
-import { PUBLIC_REFERENCE_SCHEDULE } from "@/lib/publicClassSchedule";
+import { referenceSchedule } from "@/lib/publicClassSchedule";
 import type { IngresoBlock, IngresoCtx, IngresoPlan, IngresoService, SedeKey } from "@/lib/ingreso";
 
 export const INGRESO_DEMO_HOST = "id-preview-19--6a1f3174-a013-459c-8bd9-30c01c52e32a.lovable.app";
@@ -26,14 +26,13 @@ export const DEMO_PLANS: IngresoPlan[] = [
 const DEMO_SERVICES: IngresoService[] = [
   { id: "demo-eval", slug: "clase-evaluatoria", nombre: "Clase evaluatoria", precio: 50500, moneda: "ARS" },
   { id: "demo-pers", slug: "personalizada", nombre: "Clase personalizada", precio: 50500, moneda: "ARS" },
-  { id: "demo-pers90", slug: "personalizada-90", nombre: "Clase personalizada de 90 minutos", precio: 75750, moneda: "ARS" },
 ];
 
-const LUN = 1, MIE = 3, JUE = 4, VIE = 5, SAB = 6;
+const LUN = 1, MIE = 3, VIE = 5, SAB = 6;
 const at = (slug: string, sede: SedeKey, dia_semana: number, ...horas: string[]): IngresoBlock[] =>
   horas.map((hora_inicio) => ({ slug, sede, dia_semana, hora_inicio }));
 
-/** Bloques habituales verificados al 22/12/2026 (solo hora de inicio). */
+/** Bloques habituales verificados al 22/12/2026 (solo hora de inicio). Sin jueves de Parque ni personalizada-90, hoy inactiva. */
 const DEMO_BLOCKS: IngresoBlock[] = [
   ...at("clase-evaluatoria", "kdt", SAB, "11:30", "12:30"),
   ...at("clase-evaluatoria", "parque", LUN, "18:00", "19:00"),
@@ -41,12 +40,13 @@ const DEMO_BLOCKS: IngresoBlock[] = [
   ...[LUN, MIE, VIE].flatMap((d) => at("clase-evaluatoria", "villa_nueva", d, "08:00")),
   ...at("personalizada", "kdt", SAB, "11:30", "12:30"),
   ...at("personalizada", "parque", LUN, "18:00", "19:00"),
-  ...at("personalizada", "parque", JUE, "10:30", "12:30"),
   ...at("personalizada", "parque", SAB, "10:00"),
-  ...at("personalizada-90", "parque", JUE, "10:30"),
 ];
 
+/** La simulación está fechada: no depende del día en que se abre. */
+export const DEMO_TODAY = "2026-12-22";
+
 export const DEMO_CTX: IngresoCtx = {
-  schedule: { source: "reference", sedes: PUBLIC_REFERENCE_SCHEDULE },
+  schedule: referenceSchedule(DEMO_TODAY), today: DEMO_TODAY,
   services: DEMO_SERVICES, blocks: DEMO_BLOCKS, plans: DEMO_PLANS,
 };

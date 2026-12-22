@@ -1,6 +1,6 @@
 // Horario regular público, compartido por /conecta e /ingreso.
-// Fuente: RPC `get_public_class_schedule` (sql/pending/public_class_schedule.sql). Mientras no esté
-// instalada se usa la grilla de referencia de diciembre, válida solo hasta REFERENCE_VALID_UNTIL.
+// Fuente: RPC `get_public_class_schedule` (drizzle/migrations/0179_get_public_class_schedule.sql, próximos
+// 14 días). Si no responde se usa la grilla de referencia de diciembre, válida solo hasta REFERENCE_VALID_UNTIL.
 // Nunca simula disponibilidad: sin datos, la pantalla deriva al equipo.
 import { supabase } from "@/integrations/supabase/client";
 import { CLASS_DAYS, type ClassDay, type SedeSchedule } from "@/lib/classSchedules";
@@ -8,13 +8,7 @@ import { todayAR } from "@/lib/scheduledTariff";
 
 export const REFERENCE_VALID_UNTIL = "2026-12-31";
 export const REFERENCE_LABEL = "Horarios de referencia de diciembre";
-/** Avisos de cierre de diciembre 2026: acompañan siempre a la grilla de referencia, en /conecta y en /ingreso. */
-export const REFERENCE_NOTICES = [
-  "24 y 31/12: solo hay actividad en Villa Nueva.",
-  "25/12: sin actividad en ninguna sede.",
-  "KDT y Parque Sarmiento: desde el 18/12 no quedan jueves con clase en diciembre.",
-];
-
+const DOW: ClassDay[] = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const slot = (days: ClassDay[], time: string, pelotones: string[]) => ({ days, time, pelotones, teachers: [] as string[] });
 
 /** Referencia de diciembre 2026 aprobada para público. Sin profesores ni Formación (programa cerrado). */
@@ -35,15 +29,64 @@ export const PUBLIC_REFERENCE_SCHEDULE: SedeSchedule[] = [
 
 export interface PublicSchedule { source: "live" | "reference" | "none"; sedes: SedeSchedule[] }
 
+const hhmm = (t: string) => String(t ?? "").slice(0, 5);
+const utc = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)); };
+const addDays = (d: string, n: number) => new Date(utc(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+/** La grilla y los turnos se evalúan sobre los próximos 14 días de Buenos Aires, igual que la RPC. */
+export const SCHEDULE_WINDOW_DAYS = 14;
+const windowEnd = (today: string) => addDays(today, SCHEDULE_WINDOW_DAYS - 1);
+
+/**
+ * Cierres fechados (fecha literal de Buenos Aires). 25/12/2026: sin actividad. 24 y 31/12/2026: solo
+ * Villa Nueva. Enero 2027: KDT y Parque Sarmiento de lunes a viernes solo desde las 17:00; sábados y
+ * Villa Nueva, normales.
+ */
+export function isClosed(sede: string, date: string, horaInicio: string): boolean {
+  if (date === "2026-12-25") return true;
+  const villaNueva = /villa[\s_]*nueva/i.test(sede);
+  if (date === "2026-12-24" || date === "2026-12-31") return !villaNueva;
+  if (date >= "2027-01-01" && date <= "2027-01-31" && /kdt|sarmiento|parque/i.test(sede)) {
+    const dow = utc(date).getUTCDay();
+    return dow >= 1 && dow <= 5 && hhmm(horaInicio) < "17:00";
+  }
+  return false;
+}
+
+/** Hay al menos una fecha sin cierre para ese día de la semana (0 = domingo) entre `today` y `until`. */
+export function hasOpenDate(sede: string, diaSemana: number, horaInicio: string, today: string, until: string = windowEnd(today)): boolean {
+  for (let d = today; d <= until; d = addDays(d, 1))
+    if (utc(d).getUTCDay() === diaSemana && !isClosed(sede, d, horaInicio)) return true;
+  return false;
+}
+
+/** Quita de una grilla los días que no tienen ninguna fecha con clase en el período. */
+export function applyClosures(sedes: SedeSchedule[], today: string, until: string = windowEnd(today)): SedeSchedule[] {
+  return sedes.map((s) => ({
+    ...s,
+    slots: s.slots.map((sl) => ({ ...sl, days: sl.days.filter((d) => hasOpenDate(s.sede, DOW.indexOf(d), sl.time, today, until)) })).filter((sl) => sl.days.length),
+  })).filter((s) => s.slots.length);
+}
+
+/** Avisos de cierre vigentes para el período que se muestra. Nunca incluye fechas ya pasadas. */
+export function closureNotices(today: string, source: PublicSchedule["source"]): string[] {
+  if (source === "none") return [];
+  const until = windowEnd(today);
+  const out: string[] = [];
+  const visperas = ["2026-12-24", "2026-12-31"].filter((d) => d >= today && d <= until).map((d) => d.slice(8));
+  if (visperas.length) out.push(`${visperas.join(" y ")}/12: solo hay actividad en Villa Nueva.`);
+  if (today <= "2026-12-25" && until >= "2026-12-25") out.push("25/12: sin actividad en ninguna sede.");
+  if (source === "reference" && today >= "2026-12-18" && today <= REFERENCE_VALID_UNTIL) out.push("KDT y Parque Sarmiento: no quedan jueves con clase en diciembre.");
+  if (until >= "2027-01-01" && today <= "2027-01-31") out.push("Enero 2027: KDT y Parque Sarmiento, de lunes a viernes solo desde las 17:00. Sábados y Villa Nueva, horario normal.");
+  return out;
+}
+
 export function referenceSchedule(today: string): PublicSchedule {
-  return today <= REFERENCE_VALID_UNTIL
-    ? { source: "reference", sedes: PUBLIC_REFERENCE_SCHEDULE }
-    : { source: "none", sedes: [] };
+  if (today > REFERENCE_VALID_UNTIL) return { source: "none", sedes: [] };
+  const until = windowEnd(today) < REFERENCE_VALID_UNTIL ? windowEnd(today) : REFERENCE_VALID_UNTIL;
+  return { source: "reference", sedes: applyClosures(PUBLIC_REFERENCE_SCHEDULE, today, until) };
 }
 
 export interface PublicScheduleRow { sede: string; dia_semana: number; hora_inicio: string; hora_fin: string; grupos: string[] | null }
-const DOW: ClassDay[] = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-const hhmm = (t: string) => String(t ?? "").slice(0, 5);
 const isClosedProgram = (g: string) => /formaci/i.test(g);
 
 /** Filas de la RPC (0 = domingo) → grilla por sede, uniendo días que comparten franja y grupos. */
