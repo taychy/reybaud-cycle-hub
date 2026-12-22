@@ -151,7 +151,7 @@ describe("cierres fechados y grilla de 14 días", () => {
   const row = (sede: string, dia_semana: number, hora_inicio: string, hora_fin: string, grupos: string[]) => ({ sede, dia_semana, hora_inicio, hora_fin, grupos });
   const ROWS = [
     row("KDT", 2, "08:30:00", "10:00:00", ["G1", "G2", "G3"]), row("KDT", 2, "18:30:00", "20:00:00", ["G1"]),
-    row("KDT", 3, "18:30:00", "20:00:00", ["G1", "G2", "G3"]), row("KDT", 6, "09:00:00", "11:00:00", ["G1", "G2", "G3"]),
+    row("KDT", 3, "18:30:00", "20:00:00", ["G1"]), row("KDT", 6, "09:00:00", "11:00:00", ["G1", "G2", "G3"]),
     row("KDT", 6, "11:00:00", "12:30:00", ["G4", "Inicial"]), row("Parque Sarmiento", 3, "18:00:00", "19:30:00", ["G3", "G4"]),
     row("Villa Nueva", 2, "08:00:00", "10:00:00", ["G1", "G2", "G3"]), row("Villa Nueva", 4, "08:00:00", "10:00:00", ["G1", "G2", "G3"]),
   ];
@@ -167,7 +167,10 @@ describe("cierres fechados y grilla de 14 días", () => {
     expect(kdt.booking?.horarios).toEqual(["KDT · Sáb 11:30", "KDT · Sáb 12:30"]);
     const vn = at("2026-12-22", { experiencia: "grupo", sede: "villa_nueva", disponibilidad: ["semana_manana"] });
     expect(vn.slots?.map((s) => s.text)).toEqual(["Mar y Jue 08:00–10:00 · G1 · G2 · G3"]);
-    expect(vn.booking?.horarios).toEqual(["Villa Nueva · Lun 08:00", "Villa Nueva · Mié 08:00", "Villa Nueva · Vie 08:00"]);
+    // Desde el 22/12 los dos viernes del período (25/12 y 01/01) están cerrados; lunes y miércoles siguen.
+    expect(vn.booking?.horarios).toEqual(["Villa Nueva · Lun 08:00", "Villa Nueva · Mié 08:00"]);
+    // El viernes vuelve cuando el 08/01 entra en el período.
+    expect(at("2026-12-26", { experiencia: "grupo", sede: "villa_nueva", disponibilidad: ["semana_manana"] }).booking?.horarios).toContain("Villa Nueva · Vie 08:00");
   });
   it("la referencia de diciembre deja de ofrecer jueves en KDT y Parque después del 17/12", () => {
     const days = (today: string, sede: string) => referenceSchedule(today).sedes.find((s) => s.sede === sede)?.slots.flatMap((s) => s.days) ?? [];
@@ -190,8 +193,12 @@ describe("cierres fechados y grilla de 14 días", () => {
     // Jueves de KDT desde el 22/12: solo caen el 24 y el 31.
     expect(hasOpenDate("kdt", 4, "18:30", "2026-12-22")).toBe(false);
     expect(hasOpenDate("villa_nueva", 4, "08:00", "2026-12-22")).toBe(true);
-    // Viernes de Villa Nueva: el 25/12 cierra pero queda otro viernes dentro del período.
-    expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-22")).toBe(true);
+    // Viernes de Villa Nueva: 25/12 y 01/01 cerrados en todas las sedes; el 08/01 abre al entrar en el período.
+    expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-22")).toBe(false);
+    expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-26")).toBe(true);
+    expect(["kdt", "parque", "villa_nueva"].map((s) => isClosed(s, "2027-01-01", "18:00"))).toEqual([true, true, true]);
+    expect(isClosed("villa_nueva", "2027-01-08", "08:00")).toBe(false);
+    expect(referenceSchedule("2026-12-22").sedes.find((s) => s.sede === "KDT")?.slots.find((s) => s.days.includes("Miércoles"))?.pelotones).toEqual(["G1"]);
     expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-25", "2026-12-25")).toBe(false);
     const c: IngresoCtx = { ...live("2027-01-04"), blocks: [
       { slug: "clase-evaluatoria", sede: "kdt", dia_semana: 2, hora_inicio: "08:30:00" },
@@ -204,11 +211,12 @@ describe("cierres fechados y grilla de 14 días", () => {
     expect(ambas.booking).toMatchObject({ bookUrl: bookingUrl("clase-evaluatoria"), horarios: ["KDT · Mar 18:00"] });
   });
   it("avisos fechados, sin vencidos", () => {
-    expect(closureNotices("2026-12-22", "live")).toEqual(["24 y 31/12: solo hay actividad en Villa Nueva.", "25/12: sin actividad en ninguna sede.", "Enero 2027: KDT y Parque Sarmiento, de lunes a viernes solo desde las 17:00. Sábados y Villa Nueva, horario normal."]);
+    expect(closureNotices("2026-12-22", "live")).toEqual(["24 y 31/12: solo hay actividad en Villa Nueva.", "25/12: sin actividad en ninguna sede.", "01/01: feriado, sin actividad en ninguna sede.", "Enero 2027: KDT y Parque Sarmiento, de lunes a viernes solo desde las 17:00. Sábados y Villa Nueva, horario normal."]);
     expect(closureNotices("2026-12-22", "reference")).toContain("KDT y Parque Sarmiento: no quedan jueves con clase en diciembre.");
     expect(closureNotices("2026-12-26", "live")[0]).toBe("31/12: solo hay actividad en Villa Nueva.");
     expect(closureNotices("2026-12-26", "live").join()).not.toMatch(/25\/12|24/);
     expect(closureNotices("2026-12-01", "live")).toEqual([]);
+    expect(closureNotices("2027-01-02", "live").join()).not.toMatch(/01\/01/);
     expect(closureNotices("2027-01-15", "live")).toHaveLength(1);
     expect(closureNotices("2027-02-01", "live")).toEqual([]);
     expect(closureNotices("2026-12-22", "none")).toEqual([]);

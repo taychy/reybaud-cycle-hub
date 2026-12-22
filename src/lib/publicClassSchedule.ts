@@ -16,7 +16,7 @@ export const PUBLIC_REFERENCE_SCHEDULE: SedeSchedule[] = [
   { sede: "KDT", slots: [
     slot(["Martes", "Jueves"], "08:30–10:00", ["G1", "G2", "G3"]),
     slot(["Martes", "Jueves"], "18:30–20:00", ["G1"]),
-    slot(["Miércoles"], "18:30–20:00", ["G1", "G2", "G3"]),
+    slot(["Miércoles"], "18:30–20:00", ["G1"]),
     slot(["Sábado"], "09:00–11:00", ["G1", "G2", "G3"]),
     slot(["Sábado"], "11:00–12:30", ["G4", "Inicial"]),
   ] },
@@ -37,12 +37,12 @@ export const SCHEDULE_WINDOW_DAYS = 14;
 const windowEnd = (today: string) => addDays(today, SCHEDULE_WINDOW_DAYS - 1);
 
 /**
- * Cierres fechados (fecha literal de Buenos Aires). 25/12/2026: sin actividad. 24 y 31/12/2026: solo
+ * Cierres fechados (fecha literal de Buenos Aires). 25/12/2026 y 01/01/2027: sin actividad en ninguna sede. 24 y 31/12/2026: solo
  * Villa Nueva. Enero 2027: KDT y Parque Sarmiento de lunes a viernes solo desde las 17:00; sábados y
  * Villa Nueva, normales.
  */
 export function isClosed(sede: string, date: string, horaInicio: string): boolean {
-  if (date === "2026-12-25") return true;
+  if (date === "2026-12-25" || date === "2027-01-01") return true;
   const villaNueva = /villa[\s_]*nueva/i.test(sede);
   if (date === "2026-12-24" || date === "2026-12-31") return !villaNueva;
   if (date >= "2027-01-01" && date <= "2027-01-31" && /kdt|sarmiento|parque/i.test(sede)) {
@@ -75,6 +75,7 @@ export function closureNotices(today: string, source: PublicSchedule["source"]):
   const visperas = ["2026-12-24", "2026-12-31"].filter((d) => d >= today && d <= until).map((d) => d.slice(8));
   if (visperas.length) out.push(`${visperas.join(" y ")}/12: solo hay actividad en Villa Nueva.`);
   if (today <= "2026-12-25" && until >= "2026-12-25") out.push("25/12: sin actividad en ninguna sede.");
+  if (today <= "2027-01-01" && until >= "2027-01-01") out.push("01/01: feriado, sin actividad en ninguna sede.");
   if (source === "reference" && today >= "2026-12-18" && today <= REFERENCE_VALID_UNTIL) out.push("KDT y Parque Sarmiento: no quedan jueves con clase en diciembre.");
   if (until >= "2027-01-01" && today <= "2027-01-31") out.push("Enero 2027: KDT y Parque Sarmiento, de lunes a viernes solo desde las 17:00. Sábados y Villa Nueva, horario normal.");
   return out;
