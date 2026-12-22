@@ -61,3 +61,8 @@ export function assistedErrorMessage(detail: string) {
   if (/saldo|distribución/i.test(detail)) return 'El importe no coincide con el saldo disponible por participante. Revisá la distribución.';
   return 'No se pudo completar la operación. Actualizá la reserva y revisá los datos antes de reintentar.';
 }
+
+export type AssistedReopenCandidate = { created_by?: string | null; reservation_status: string; amount_paid?: number | null };
+/** Panel offer only; the server rechecks admin role, single-use authorization, expiry cancellation, validated payment and capacity. */
+export const canOfferAssistedReopen = (r: AssistedReopenCandidate) =>
+  r.created_by === 'public_assisted' && r.reservation_status === 'cancelada' && Number(r.amount_paid ?? 0) > 0;

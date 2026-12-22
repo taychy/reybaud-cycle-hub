@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assistedAdminState, assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, shouldOpenAssistedCheckout, type AssistedReceipt } from './tripAssistedSale';
+import { assistedAdminState, assistedState, assistedSplit, assistedOfferSchema, readAssistedAccess, shouldOpenAssistedCheckout, canOfferAssistedReopen, type AssistedReceipt } from './tripAssistedSale';
 import { sanLuisPackages } from './sanLuisPreRegistration';
 describe('Venta asistida real', () => {
   it('una reserva propia verificada permanece en Mis Reservas, no vuelve a nueva inscripción', () => expect(shouldOpenAssistedCheckout('00000000-0000-4000-8000-000000000002')).toBe(false));
@@ -37,5 +37,14 @@ describe('reservas sin vencimiento (circuito de Eventos y Viajes)', () => {
   it('con vencimiento real se conserva la regla anterior', async () => {
     const { assistedAdminState } = await import('./tripAssistedSale');
     expect(assistedAdminState({ expires_at: '2026-12-01T00:00:00Z', validated: true, reservations: [{ status: 'pendiente_pago', paid: 0, confirmed_at: null }] }, Date.parse('2026-12-05T00:00:00Z'))).toBe('vencida');
+  });
+});
+
+describe('reapertura desde el panel', () => {
+  it('solo se ofrece a una reserva asistida cancelada con pago validado', () => {
+    expect(canOfferAssistedReopen({ created_by: 'public_assisted', reservation_status: 'cancelada', amount_paid: 408030 })).toBe(true);
+    expect(canOfferAssistedReopen({ created_by: 'public_assisted', reservation_status: 'cancelada', amount_paid: 0 })).toBe(false);
+    expect(canOfferAssistedReopen({ created_by: 'public_assisted', reservation_status: 'pendiente_pago', amount_paid: 408030 })).toBe(false);
+    expect(canOfferAssistedReopen({ created_by: 'admin', reservation_status: 'cancelada', amount_paid: 408030 })).toBe(false);
   });
 });

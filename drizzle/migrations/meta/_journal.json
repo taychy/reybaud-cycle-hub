@@ -1240,6 +1240,20 @@
       "when": 1797904052146,
       "tag": "0176_trip_assisted_reopen_paid",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1797908539753,
+      "tag": "0177_trip_assisted_terms_reaccept_panel_reopen",
+      "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1797908614126,
+      "tag": "0178_trip_assisted_reopen_expired_no_expiry",
+      "breakpoints": true
     }
   ]
 }

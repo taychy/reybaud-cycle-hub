@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import TripAssistedReopen from "./TripAssistedReopen";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/currency";
@@ -2256,6 +2257,7 @@ const NativeAdminEventReservations = ({
               </div>
 
               {usesAssistedManualFlow(selectedRes) && <p className="text-sm text-muted-foreground">Disponibilidad, identidad e ingresos: <Link className="text-primary underline" to={`/admin/eventos/${selectedRes.event_id}/lista-espera`}>Abrir gestión de reserva asistida</Link>. Los estados se actualizan desde ese flujo.</p>}
+              <TripAssistedReopen key={selectedRes.id} reservation={selectedRes} onDone={async () => { setSelectedRes(null); await loadReservations(); toast({ title: "Reserva reabierta", description: "Quedó pendiente de pago. Revisá la asignación de habitación." }); }} />
               {/* Status controls */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">

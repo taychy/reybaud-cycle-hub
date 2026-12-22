@@ -22158,6 +22158,10 @@ export type Database = {
       }
       _subscription_period_quote: { Args: { p_sub_id: string }; Returns: Json }
       _supplier_variant_norm: { Args: { v: Json }; Returns: string }
+      _trip_assisted_accept_terms: {
+        Args: { p_canal: string; p_reservation_id: string; p_version: string }
+        Returns: Json
+      }
       _trip_assisted_identity_link_allowed: {
         Args: {
           n: Omit<
@@ -22275,6 +22279,10 @@ export type Database = {
         }
       }
       _trip_assisted_terms: { Args: { p_event_id: string }; Returns: Json }
+      _trip_assisted_terms_view: {
+        Args: { p_reservation_id: string }
+        Returns: Json
+      }
       _trip_assisted_verified_holder: {
         Args: { p_email: string; p_index: number }
         Returns: string
@@ -22832,6 +22840,14 @@ export type Database = {
       }
       admin_renew_reservation_terms_link: {
         Args: { p_reservation_id: string }
+        Returns: Json
+      }
+      admin_reopen_trip_assisted_reservation: {
+        Args: { p_reason: string; p_reservation_id: string }
+        Returns: Json
+      }
+      admin_request_trip_assisted_terms: {
+        Args: { p_reason: string; p_reservation_id: string }
         Returns: Json
       }
       admin_rescheduling_comm_list: {
