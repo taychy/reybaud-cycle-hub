@@ -24581,6 +24581,16 @@ export type Database = {
         }[]
       }
       get_prospect_roadbook: { Args: { _token: string }; Returns: Json }
+      get_public_class_schedule: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          dia_semana: number
+          grupos: string[]
+          hora_fin: string
+          hora_inicio: string
+          sede: string
+        }[]
+      }
       get_public_jornada: {
         Args: { p_slug: string; p_token?: string }
         Returns: Json

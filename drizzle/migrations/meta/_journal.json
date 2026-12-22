@@ -1254,6 +1254,13 @@
       "when": 1797908614126,
       "tag": "0178_trip_assisted_reopen_expired_no_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1797960735280,
+      "tag": "0179_get_public_class_schedule",
+      "breakpoints": true
     }
   ]
 }
