@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import { AdConsentControl } from "@/components/event/MetaEventTracking";
 
 const PrivacyPolicy = () => {
   const navigate = useNavigate();
@@ -97,6 +98,14 @@ const PrivacyPolicy = () => {
             <p>
               Para ejercer estos derechos, podés contactarnos a través de los canales indicados en la sección de contacto.
             </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold text-foreground">Medición publicitaria (Meta)</h2>
+            <p>
+              En las páginas públicas de eventos y viajes, y solo si lo aceptás, usamos el píxel de Meta (Instagram y Facebook) para medir las visitas, el inicio y la creación de una reserva, el valor de la seña cuando se acredita y la campaña o el anuncio desde el que llegaste. No enviamos nombre, email, teléfono, documento ni enlaces privados de reserva. Podés retirar tu consentimiento en cualquier momento: desde entonces no se envía ninguna medición y se borran de este navegador la campaña guardada y los identificadores de Meta.
+            </p>
+            <AdConsentControl />
           </section>
 
           <section>

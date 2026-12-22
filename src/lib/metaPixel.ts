@@ -1,6 +1,6 @@
 /** Meta tracking is disabled until the site has a configured Pixel ID and the visitor opts in. */
 const PIXEL_ID = (import.meta.env.VITE_META_PIXEL_ID as string | undefined) || "862321973574316";
-import { publicUrl } from "./tripAdMeasurement";
+import { measurementHostAllowed, publicUrl } from "./tripAdMeasurement";
 const CONSENT_KEY = "reybaud_meta_marketing_consent";
 const OUTBOX_KEY = "reybaud_meta_outbox";
 let initialized = false;
@@ -12,7 +12,9 @@ const pixelReady = () => Boolean((window.fbq as any)?.callMethod) && configLoade
 declare global {
   interface Window { fbq?: (...args: unknown[]) => void; _fbq?: (...args: unknown[]) => void }
 }
-export const hasMetaPixel = () => Boolean(PIXEL_ID && /^\d+$/.test(PIXEL_ID));
+/** Solo el sitio público mide: en vistas previas, borradores y localhost no sale ni se registra nada. */
+export const measurementAllowed = () => typeof window !== "undefined" && measurementHostAllowed(window.location.hostname);
+export const hasMetaPixel = () => Boolean(PIXEL_ID && /^\d+$/.test(PIXEL_ID)) && measurementAllowed();
 export const getMarketingConsent = (): "granted" | "denied" | null => {
   try {
     const value = localStorage.getItem(CONSENT_KEY);
@@ -21,7 +23,14 @@ export const getMarketingConsent = (): "granted" | "denied" | null => {
 };
 export function setMarketingConsent(value: "granted" | "denied") {
   try { localStorage.setItem(CONSENT_KEY, value); } catch { /* storage blocked */ }
-  if (value === "granted") initMetaPixel();
+  if (value === "granted") { window.fbq?.("consent", "grant"); initMetaPixel(); return; }
+  // Revocación: nada pendiente, ninguna campaña guardada y sin identificadores de Meta en el navegador.
+  window.fbq?.("consent", "revoke");
+  try {
+    for (const k of [OUTBOX_KEY, "reybaud_ad_attribution"]) localStorage.removeItem(k);
+    const host = window.location.hostname.replace(/^www\./, "");
+    for (const c of ["_fbp", "_fbc"]) for (const d of ["", `; domain=${host}`, `; domain=.${host}`]) document.cookie = `${c}=; path=/; max-age=0${d}`;
+  } catch { /* storage blocked */ }
 }
 export function initMetaPixel() {
   if (!hasMetaPixel() || getMarketingConsent() !== "granted" || initialized || typeof window === "undefined" || !onPublicUrl()) return;

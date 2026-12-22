@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { getMarketingConsent, trackMetaEvent } from "./metaPixel";
+import { getMarketingConsent, measurementAllowed, trackMetaEvent } from "./metaPixel";
 import { adEventId, attributionFromSearch, modalityParams, sanitizeAttribution, type AdModality } from "./tripAdMeasurement";
 
 const ATTR_KEY = "reybaud_ad_attribution";
 const SENT_KEY = "reybaud_ad_sent";
 const ATTR_TTL_MS = 30 * 86400_000;
-const granted = () => getMarketingConsent() === "granted";
+const granted = () => measurementAllowed() && getMarketingConsent() === "granted";
 
 /** Guarda la campaña de llegada únicamente con consentimiento de publicidad. Una visita sin campaña no pisa la anterior. */
 export function captureAttribution(search: string = window.location.search, now = Date.now()) {
@@ -59,7 +59,7 @@ export function trackTripCheckoutStart(modality: AdModality, eventId: string) {
 
 /** Reserva creada con éxito (nunca en reintentos). También deja el registro interno con la decisión de publicidad. */
 export async function trackTripReservationCreated(input: { modality: AdModality; eventId: string; bookingId: string; secret: string; people: number; duplicate: boolean }) {
-  if (input.duplicate) return;
+  if (input.duplicate || !measurementAllowed()) return; // fuera del sitio público no hay registro de conversiones
   const eventId = adEventId("reserva", input.bookingId);
   if (!firstTime(eventId)) return;
   const consent = granted();

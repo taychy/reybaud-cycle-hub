@@ -57,6 +57,11 @@ export function modalityParams(modality: AdModality, eventId: string) {
   };
 }
 
+/** Únicos sitios desde los que se mide: el dominio público. Previews, borradores y localhost quedan afuera. */
+export const MEASUREMENT_HOSTS: readonly string[] = ["reybaud-app.com", "www.reybaud-app.com"];
+export const measurementHostAllowed = (hostname: string) => MEASUREMENT_HOSTS.includes(String(hostname ?? "").trim().toLowerCase());
+const urlHostAllowed = (href: string) => { try { const u = new URL(href); return u.protocol === "https:" && measurementHostAllowed(u.hostname); } catch { return false; } };
+
 /** Dirección pública que puede informarse: sin fragmento y solo con parámetros de campaña o modalidad. */
 const PUBLIC_PARAMS = new Set<string>([...ATTRIBUTION_KEYS, "camp"]);
 export function publicUrl(href: string): string {
@@ -95,7 +100,7 @@ export function buildCapiEvent(row: AdConversionRow, now: Date = new Date()) {
   const at = Date.parse(row.occurred_at);
   if (!Number.isFinite(at) || now.getTime() - at > 7 * 86400_000 || at > now.getTime() + 60_000) return null;
   const tech = sanitizeAttribution(row.attribution, { technical: true });
-  if (!tech.ua || !row.public_url) return null;
+  if (!tech.ua || !row.public_url || !urlHostAllowed(row.public_url)) return null;
   const purchase = row.event_name === "purchase";
   if (purchase && !(Number(row.value) > 0 && /^[A-Z]{3}$/.test(row.currency ?? ""))) return null;
   const modality: AdModality = row.modality === "mini" ? "mini" : "full";

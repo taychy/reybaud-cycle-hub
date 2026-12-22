@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { adEventId, attributionFromSearch, buildCapiEvent, capiGate, modalityParams, publicUrl, sanitizeAttribution, type AdConversionRow } from "./tripAdMeasurement";
+import { measurementHostAllowed, adEventId, attributionFromSearch, buildCapiEvent, capiGate, modalityParams, publicUrl, sanitizeAttribution, type AdConversionRow } from "./tripAdMeasurement";
 
 const RES = "a0000000-0000-4000-8000-000000000001";
 const FULL = "408a8eb8-fb62-4a50-ad6d-040bd5716797";
@@ -22,6 +22,18 @@ describe("atribución de campaña", () => {
     expect(publicUrl(`https://reybaud-app.com/san-luis-2027?reserva=${RES}&camp=mini&utm_source=ig#${"a".repeat(64)}`))
       .toBe("https://reybaud-app.com/san-luis-2027?camp=mini&utm_source=ig");
     expect(publicUrl("https://reybaud-app.com/san-luis-2027")).toBe("https://reybaud-app.com/san-luis-2027");
+  });
+});
+
+describe("sitios que miden", () => {
+  it("solo el dominio público, con y sin www", () => {
+    for (const h of ["reybaud-app.com", "www.reybaud-app.com", "WWW.Reybaud-App.com"]) expect(measurementHostAllowed(h)).toBe(true);
+    for (const h of ["localhost", "127.0.0.1", "reybaud.lovable.app", "id-preview--6a1f3174-a013-459c-8bd9-30c01c52e32a.lovable.app", "preview--reybaud.lovable.app", "reybaud-app.com.evil.io", "x.reybaud-app.com", ""]) expect(measurementHostAllowed(h)).toBe(false);
+  });
+  it("la salida de servidor descarta registros originados fuera del dominio público", () => {
+    expect(buildCapiEvent(row({ public_url: "http://localhost:8080/san-luis-2027?camp=full" }), now)).toBeNull();
+    expect(buildCapiEvent(row({ public_url: "https://id-preview--x.lovable.app/san-luis-2027" }), now)).toBeNull();
+    expect(buildCapiEvent(row({ public_url: "https://www.reybaud-app.com/san-luis-2027?camp=mini", modality: "mini" }), now)).not.toBeNull();
   });
 });
 
@@ -64,12 +76,23 @@ describe("eventos del navegador", () => {
   const rpc = vi.fn();
   beforeEach(async () => {
     vi.resetModules(); track.mockReset(); rpc.mockReset(); localStorage.clear(); sessionStorage.clear();
-    vi.doMock("./metaPixel", () => ({ getMarketingConsent: () => localStorage.getItem("c"), trackMetaEvent: track }));
+    vi.doMock("./metaPixel", () => ({ measurementAllowed: () => localStorage.getItem("host") !== "preview", getMarketingConsent: () => localStorage.getItem("c"), trackMetaEvent: track }));
     vi.doMock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
   });
   const load = () => import("./tripAdTracking");
   const booking = { modality: "mini" as const, eventId: FULL, bookingId: RES, secret: "s".repeat(64), people: 2, duplicate: false };
 
+  it.each(["full", "mini"] as const)("en vistas previas o localhost no informa ni registra nada (%s)", async (modality) => {
+    localStorage.setItem("c", "granted"); localStorage.setItem("host", "preview");
+    const t = await load();
+    t.captureAttribution("?utm_source=ig");
+    expect(localStorage.getItem("reybaud_ad_attribution")).toBeNull();
+    t.trackTripCheckoutStart(modality, FULL);
+    await t.trackTripReservationCreated({ ...booking, modality });
+    await t.trackTripPurchases(RES, booking.secret);
+    expect(track).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
   it("sin consentimiento no guarda campaña ni informa, pero deja el registro interno sin atribución", async () => {
     const t = await load();
     t.captureAttribution("?utm_source=ig");
