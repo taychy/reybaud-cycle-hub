@@ -200,6 +200,12 @@ export function recommend(a: Answers, ctx: IngresoCtx): Recommendation {
   const slots = matchingSlots(a, ctx.schedule.sedes);
   const sedesOk = uniq(slots.map((s) => s.sede)) as SedeKey[];
   const booking = bookingFor(a, ctx, "clase-evaluatoria", sedesOk);
+  if (a.sede === "parque")
+    // Parque solo tiene G3, G4 e Inicial: no se habla de G1 a G3 ni se da por hecho en cuál de los tres entra.
+    return { kind: "grupo", titulo: "Entrenamiento en grupo en Parque Sarmiento",
+      slots, scheduleSource: ctx.schedule.source, avisos: closureNotices(ctx.today ?? todayAR(), ctx.schedule.source), fees: groupFees(ctx.plans), booking,
+      motivo: `${a.experiencia === "empiezo" ? "Ya pedaleás y estás empezando" : "Ya rodás y buscás grupo"}: en Parque Sarmiento hay tres grupos, G3, G4 e Inicial, y tu nivel se define en la clase evaluatoria.`,
+      pregunta: slots.length && booking ? "En qué grupo de Parque Sarmiento empezaría?" : PREGUNTA_ALTERNATIVA };
   return { kind: "grupo", titulo: a.experiencia === "empiezo" ? "Grupo inicial (G4)" : "Entrenamiento en grupo",
     slots, scheduleSource: ctx.schedule.source, avisos: closureNotices(ctx.today ?? todayAR(), ctx.schedule.source), fees: groupFees(ctx.plans), booking,
     motivo: a.experiencia === "empiezo" ? "Ya pedaleás y estás empezando: el grupo inicial (G4) trabaja técnica y ritmo desde la base." : "Ya rodás y buscás grupo: los pelotones G1 a G3 se arman por nivel, y el tuyo se define en la clase evaluatoria.",

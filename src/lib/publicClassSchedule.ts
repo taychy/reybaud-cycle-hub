@@ -16,7 +16,7 @@ export const PUBLIC_REFERENCE_SCHEDULE: SedeSchedule[] = [
   { sede: "KDT", slots: [
     slot(["Martes", "Jueves"], "08:30–10:00", ["G1", "G2", "G3"]),
     slot(["Martes", "Jueves"], "18:30–20:00", ["G1"]),
-    slot(["Miércoles"], "18:30–20:00", ["G1"]),
+    slot(["Miércoles"], "18:30–20:00", ["G1", "G2", "G3"]),
     slot(["Sábado"], "09:00–11:00", ["G1", "G2", "G3"]),
     slot(["Sábado"], "11:00–12:30", ["G4", "Inicial"]),
   ] },
@@ -89,13 +89,16 @@ export function referenceSchedule(today: string): PublicSchedule {
 
 export interface PublicScheduleRow { sede: string; dia_semana: number; hora_inicio: string; hora_fin: string; grupos: string[] | null }
 const isClosedProgram = (g: string) => /formaci/i.test(g);
+/** Parque Sarmiento solo ofrece G3, G4 e Inicial: de su grilla nunca se publican G1 ni G2. */
+export const PARQUE_GROUPS = ["G3", "G4", "Inicial"];
+const notOffered = (sede: string, g: string) => /sarmiento/i.test(sede) && /^g[12]$/i.test(g);
 
 /** Filas de la RPC (0 = domingo) → grilla por sede, uniendo días que comparten franja y grupos. */
 export function rowsToSchedule(rows: PublicScheduleRow[]): SedeSchedule[] {
   const bySede = new Map<string, Map<string, { days: Set<ClassDay>; time: string; pelotones: string[] }>>();
   for (const r of rows ?? []) {
     const day = DOW[r.dia_semana];
-    const grupos = Array.from(new Set((r.grupos ?? []).map((g) => g.trim()).filter((g) => g && !isClosedProgram(g)))).sort();
+    const grupos = Array.from(new Set((r.grupos ?? []).map((g) => g.trim()).filter((g) => g && !isClosedProgram(g) && !notOffered(r.sede ?? "", g)))).sort();
     if (!r.sede || !day || !grupos.length || !hhmm(r.hora_inicio)) continue;
     const time = `${hhmm(r.hora_inicio)}–${hhmm(r.hora_fin)}`;
     const key = `${time}|${grupos.join("/")}`;

@@ -151,7 +151,7 @@ describe("cierres fechados y grilla de 14 días", () => {
   const row = (sede: string, dia_semana: number, hora_inicio: string, hora_fin: string, grupos: string[]) => ({ sede, dia_semana, hora_inicio, hora_fin, grupos });
   const ROWS = [
     row("KDT", 2, "08:30:00", "10:00:00", ["G1", "G2", "G3"]), row("KDT", 2, "18:30:00", "20:00:00", ["G1"]),
-    row("KDT", 3, "18:30:00", "20:00:00", ["G1"]), row("KDT", 6, "09:00:00", "11:00:00", ["G1", "G2", "G3"]),
+    row("KDT", 3, "18:30:00", "20:00:00", ["G1", "G2", "G3"]), row("KDT", 6, "09:00:00", "11:00:00", ["G1", "G2", "G3"]),
     row("KDT", 6, "11:00:00", "12:30:00", ["G4", "Inicial"]), row("Parque Sarmiento", 3, "18:00:00", "19:30:00", ["G3", "G4"]),
     row("Villa Nueva", 2, "08:00:00", "10:00:00", ["G1", "G2", "G3"]), row("Villa Nueva", 4, "08:00:00", "10:00:00", ["G1", "G2", "G3"]),
   ];
@@ -171,6 +171,29 @@ describe("cierres fechados y grilla de 14 días", () => {
     expect(vn.booking?.horarios).toEqual(["Villa Nueva · Lun 08:00", "Villa Nueva · Mié 08:00"]);
     // El viernes vuelve cuando el 08/01 entra en el período.
     expect(at("2026-12-26", { experiencia: "grupo", sede: "villa_nueva", disponibilidad: ["semana_manana"] }).booking?.horarios).toContain("Villa Nueva · Vie 08:00");
+  });
+  it("Parque Sarmiento: la grilla nunca publica G1 ni G2 y la devolución habla de G3, G4 e Inicial", () => {
+    const sedes = rowsToSchedule([
+      row("Parque Sarmiento", 3, "18:00:00", "19:30:00", ["G1", "G2", "G3", "G4"]),
+      row("Parque Sarmiento", 1, "08:00:00", "09:30:00", ["G1", "G2"]),
+      row("KDT", 3, "18:30:00", "20:00:00", ["G1", "G2", "G3"]),
+    ]);
+    expect(sedes).toEqual([
+      { sede: "KDT", slots: [{ days: ["Miércoles"], time: "18:30–20:00", pelotones: ["G1", "G2", "G3"], teachers: [] }] },
+      { sede: "Parque Sarmiento", slots: [{ days: ["Miércoles"], time: "18:00–19:30", pelotones: ["G3", "G4"], teachers: [] }] },
+    ]);
+    for (const experiencia of ["empiezo", "solo"] as const) {
+      const r = at("2026-12-22", { experiencia, sede: "parque", disponibilidad: ["semana_tarde"] });
+      expect(r.motivo).toContain("G3, G4 e Inicial");
+      expect(`${r.titulo} ${r.motivo} ${r.pregunta}`).not.toMatch(/G1|G2|inicial \(G4\)/i);
+      expect(r.slots?.map((s) => s.text)).toEqual(["Mié 18:00–19:30 · G3 · G4"]);
+      expect(r.booking?.bookUrl).toBe(bookingUrl("clase-evaluatoria"));
+    }
+    // Sin horario compatible: consulta al equipo, sin turnos ni enlace.
+    const sin = at("2026-12-22", { sede: "parque", disponibilidad: ["semana_manana"] });
+    expect(sin).toMatchObject({ slots: [], booking: undefined, pregunta: PREGUNTA_ALTERNATIVA });
+    // Las demás sedes conservan su texto.
+    expect(at("2026-12-22", { experiencia: "grupo" }).motivo).toContain("G1 a G3");
   });
   it("la referencia de diciembre deja de ofrecer jueves en KDT y Parque después del 17/12", () => {
     const days = (today: string, sede: string) => referenceSchedule(today).sedes.find((s) => s.sede === sede)?.slots.flatMap((s) => s.days) ?? [];
@@ -198,7 +221,7 @@ describe("cierres fechados y grilla de 14 días", () => {
     expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-26")).toBe(true);
     expect(["kdt", "parque", "villa_nueva"].map((s) => isClosed(s, "2027-01-01", "18:00"))).toEqual([true, true, true]);
     expect(isClosed("villa_nueva", "2027-01-08", "08:00")).toBe(false);
-    expect(referenceSchedule("2026-12-22").sedes.find((s) => s.sede === "KDT")?.slots.find((s) => s.days.includes("Miércoles"))?.pelotones).toEqual(["G1"]);
+    expect(referenceSchedule("2026-12-22").sedes.find((s) => s.sede === "KDT")?.slots.find((s) => s.days.includes("Miércoles"))?.pelotones).toEqual(["G1", "G2", "G3"]);
     expect(hasOpenDate("villa_nueva", 5, "08:00", "2026-12-25", "2026-12-25")).toBe(false);
     const c: IngresoCtx = { ...live("2027-01-04"), blocks: [
       { slug: "clase-evaluatoria", sede: "kdt", dia_semana: 2, hora_inicio: "08:30:00" },
