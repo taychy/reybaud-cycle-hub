@@ -102,11 +102,11 @@ export default function TurneraIngresosTab() {
             <>
               <p className="text-sm text-muted-foreground">
                 Fichas: {count(report.evaluatorias, (r) => r.vinculo === "explicito")} vinculadas, {count(report.evaluatorias, (r) => r.vinculo === "sugerido")} sugeridas, {count(report.evaluatorias, (r) => r.vinculo === "revisar")} a revisar, {count(report.evaluatorias, (r) => r.vinculo === "sin_vinculo")} sin ficha.
-                {" "}Con plan previo: {count(report.evaluatorias, (r) => r.plan_previo)}. Con un primer registro de plan posterior: {count(report.evaluatorias, (r) => !!r.primer_plan_posterior)}. Son señales por fecha de registro, no ventas atribuidas a la evaluatoria.
+                {" "}Con plan previo a la creación de la reserva: {count(report.evaluatorias, (r) => r.plan_previo)}. Con un primer registro de plan posterior a esa creación: {count(report.evaluatorias, (r) => !!r.primer_plan_posterior)}. La referencia es la fecha en que se creó la reserva, no la asistencia a la clase. Son señales, no ventas atribuidas a la evaluatoria.
               </p>
               <Card><CardContent className="p-0">
                 <Table>
-                  <TableHeader><TableRow><TableHead>Clase</TableHead><TableHead>Reserva</TableHead><TableHead>Origen</TableHead><TableHead>Estado</TableHead><TableHead>Ficha</TableHead><TableHead>Plan previo</TableHead><TableHead>Primer plan posterior</TableHead></TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead>Clase</TableHead><TableHead>Reserva</TableHead><TableHead>Origen</TableHead><TableHead>Estado</TableHead><TableHead>Ficha</TableHead><TableHead>Plan previo a crear la reserva</TableHead><TableHead>Primer plan posterior a crear la reserva</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {report.evaluatorias.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Sin evaluatorias en el rango.</TableCell></TableRow>}
                     {report.evaluatorias.map((r) => (

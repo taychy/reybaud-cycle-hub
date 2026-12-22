@@ -21,12 +21,13 @@ BEGIN
     FROM public.alumnos a WHERE a.fusionada_en IS NULL
   ), subs AS (
     SELECT s.alumno_id, s.created_at, p.nombre AS plan,
-           CASE WHEN p.categoria = 'asesoria' OR p.nombre ~* 'asesor[ií]a' THEN 'asesoria'
-                WHEN p.categoria = 'formacion' OR COALESCE(p.es_programa_cerrado, false) THEN 'formacion'
-                ELSE 'grupal' END AS tipo
+           p.categoria AS tipo
     FROM public.suscripciones s JOIN public.planes p ON p.id = s.plan_id
+    -- Solo grupal, asesoría y formación por categoría exacta: 'otro', pista, bonos y planes de prueba nunca cuentan.
     WHERE s.estado IN ('activa', 'finalizada')
-      AND COALESCE(p.categoria, '') <> 'pausa' AND COALESCE(p.tipo_consumo, '') <> 'bono'
+      AND p.categoria IN ('grupal', 'asesoria', 'formacion')
+      AND COALESCE(p.tipo_consumo, '') <> 'bono'
+      AND p.nombre !~* '(\mtest\M|prueba|pista)'
   ), ev AS (
     SELECT r.id, r.fecha, r.created_at, r.estado_operativo, r.alumno_id,
            NULLIF(lower(btrim(r.email)), '') AS email, public.normalizar_telefono_ar(r.celular) AS tel,
@@ -64,6 +65,7 @@ BEGIN
       SELECT jsonb_agg(jsonb_build_object(
         'id', e.id, 'fecha', e.fecha, 'nombre', e.nombre, 'estado_operativo', e.estado_operativo,
         'origen', e.origen, 'vinculo', e.vinculo,
+        -- Referencia: creación de la reserva (created_at), no la fecha de la clase ni la asistencia.
         'plan_previo', EXISTS (SELECT 1 FROM subs s WHERE s.alumno_id = e.vid AND s.created_at < e.created_at),
         'primer_plan_posterior', (
           SELECT jsonb_build_object('plan', s.plan, 'tipo', s.tipo,
@@ -76,7 +78,9 @@ BEGIN
         'id', p.id, 'fecha', p.fecha, 'nombre', p.nombre, 'estado', p.estado,
         'vinculo', CASE WHEN cardinality(p.em) = 1 AND cardinality(p.ph) = 1 AND p.em = p.ph THEN 'sugerido'
                         WHEN cardinality(p.em) + cardinality(p.ph) > 0 THEN 'revisar' ELSE 'sin_vinculo' END,
-        'plan_a_revisar', EXISTS (SELECT 1 FROM subs s WHERE s.alumno_id = ANY (p.em || p.ph))
+        -- Señal de plan solo con coincidencia única y doble (email y teléfono, misma ficha); ante duda queda 'revisar' sin señal.
+        'plan_a_revisar', cardinality(p.em) = 1 AND cardinality(p.ph) = 1 AND p.em = p.ph
+                          AND EXISTS (SELECT 1 FROM subs s WHERE s.alumno_id = p.em[1])
       ) ORDER BY p.fecha, p.id) FROM pre p), '[]'::jsonb)
   ) INTO v;
   RETURN v;

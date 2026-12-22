@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bookingUrl, franjaOf, groupFees, recommend, whatsappMessage, whatsappUrl, type Answers, type IngresoCtx } from "./ingreso";
+import { PREGUNTA_ALTERNATIVA, bookingUrl, franjaOf, groupFees, recommend, whatsappMessage, whatsappUrl, type Answers, type IngresoCtx } from "./ingreso";
+import { DEMO_CTX, DEMO_PLANS, INGRESO_DEMO_HOST, isIngresoDemo } from "./ingresoDemo";
 import { PUBLIC_REFERENCE_SCHEDULE, referenceSchedule, rowsToSchedule } from "./publicClassSchedule";
 
 const ctx: IngresoCtx = {
@@ -14,13 +15,7 @@ const ctx: IngresoCtx = {
     { slug: "clase-evaluatoria", sede: "villa_nueva", dia_semana: 2, hora_inicio: "08:00:00", hora_fin: "09:00:00" },
     { slug: "personalizada", sede: "kdt", dia_semana: 3, hora_inicio: "15:00:00", hora_fin: "16:00:00" },
   ],
-  plans: [
-    { id: "1", nombre: "Grupal 1x", precio: 10, moneda: "ARS", clases_por_semana: 1 },
-    { id: "2", nombre: "Grupal 2x", precio: 20, moneda: "ARS", clases_por_semana: 2 },
-    { id: "3", nombre: "Pase Libre", precio: 30, moneda: "ARS", clases_por_semana: null },
-    { id: "4", nombre: "Asesoría Personalizada", precio: 75, moneda: "USD", clases_por_semana: null, categoria: "asesoria" },
-    { id: "5", nombre: "Formación Inicial", precio: 99, moneda: "ARS", clases_por_semana: 1, es_programa_cerrado: true },
-  ],
+  plans: DEMO_PLANS,
 };
 const base: Answers = { experiencia: "empiezo", bici: "ruta", objetivo: "grupo", sede: "kdt", disponibilidad: ["sabado"] };
 const rec = (a: Partial<Answers>, c: IngresoCtx = ctx) => recommend({ ...base, ...a }, c);
@@ -43,23 +38,34 @@ describe("encuesta de ingreso · compatibilidad", () => {
     expect(r.slots?.map((s) => s.text)).toEqual(["Sáb 11:00–12:30 · G4 · Inicial"]);
     expect(rec({ experiencia: "grupo" }).slots?.map((s) => s.text)).toEqual(["Sáb 09:00–11:00 · G1 · G2 · G3"]);
   });
-  it("muestra las cuotas 1x, 2x y libre del catálogo, sin asesoría ni formación", () => {
-    expect(groupFees(ctx.plans)).toEqual([
-      { label: "1 vez por semana", precio: 10, moneda: "ARS" },
-      { label: "2 veces por semana", precio: 20, moneda: "ARS" },
-      { label: "Pase libre", precio: 30, moneda: "ARS" },
+  it("cuotas: solo categoría grupal con frecuencia exacta, aunque clases_por_semana sea null; nunca pista, distancia, bono ni test", () => {
+    expect(groupFees(DEMO_PLANS)).toEqual([
+      { label: "1 vez por semana", precio: 73500, moneda: "ARS" },
+      { label: "2 veces por semana", precio: 80000, moneda: "ARS" },
+      { label: "Pase libre", precio: 94000, moneda: "ARS" },
     ]);
     expect(groupFees([])).toEqual([]);
+    // Pista marcada como grupal tampoco entra, y dos candidatos para una frecuencia no se resuelven por precio.
+    expect(groupFees([{ id: "p", nombre: "Pista 2x semana", precio: 140500, moneda: "ARS", clases_por_semana: 2, frecuencia: "2x_semana", categoria: "grupal" }])).toEqual([]);
+    const dup = { id: "x", nombre: "Grupal 2x promo", precio: 1, moneda: "ARS", frecuencia: "2x_semana", categoria: "grupal" };
+    expect(groupFees([...DEMO_PLANS, dup]).map((f) => f.label)).toEqual(["1 vez por semana", "Pase libre"]);
   });
-  it("ofrece turnos de evaluatoria solo si clase y evaluatoria coinciden con la selección en la misma sede", () => {
-    expect(rec({}).booking?.bookUrl).toBe("/reservar/clase-evaluatoria?utm_source=encuesta&utm_medium=ingreso");
-    // Evaluatoria en KDT es sábado: quien solo puede a la tarde entre semana no ve el botón.
-    expect(rec({ experiencia: "grupo", disponibilidad: ["semana_tarde"] }).booking?.bookUrl).toBeNull();
-    // Parque tiene clase pero no evaluatoria: sin botón.
-    expect(rec({ experiencia: "solo", sede: "parque", disponibilidad: ["semana_manana"] }).booking?.bookUrl).toBeNull();
-    // Cualquier sede: la evaluatoria de Villa Nueva no habilita una clase que solo calza en KDT.
-    expect(rec({ experiencia: "empiezo", sede: "cualquiera", disponibilidad: ["sabado", "semana_manana"] }).booking?.bookUrl).not.toBeNull();
-    expect(rec({ experiencia: "empiezo", sede: "villa_nueva", disponibilidad: ["semana_manana"] }).booking?.bookUrl).toBeNull();
+  it("evaluatoria: solo turnos de la franja elegida en una sede con clase compatible; sin combinación no hay turnos ni enlace", () => {
+    expect(rec({}).booking).toMatchObject({ bookUrl: "/reservar/clase-evaluatoria?utm_source=encuesta&utm_medium=ingreso", horarios: ["KDT · Sáb 10:00–11:00"] });
+    // Evaluatoria en KDT es sábado: quien solo puede a la tarde entre semana recibe consulta.
+    const tarde = rec({ experiencia: "grupo", disponibilidad: ["semana_tarde"] });
+    expect(tarde.booking).toBeUndefined();
+    expect(tarde.pregunta).toBe(PREGUNTA_ALTERNATIVA);
+    // Parque tiene clase pero no evaluatoria.
+    expect(rec({ experiencia: "solo", sede: "parque", disponibilidad: ["semana_manana"] }).booking).toBeUndefined();
+    // Cualquier sede: la evaluatoria de Villa Nueva no aparece para una clase que solo calza en KDT.
+    expect(rec({ sede: "cualquiera", disponibilidad: ["sabado", "semana_manana"] }).booking?.horarios).toEqual(["KDT · Sáb 10:00–11:00"]);
+    expect(rec({ sede: "villa_nueva", disponibilidad: ["semana_manana"] }).booking).toBeUndefined();
+  });
+  it("horarios variables más días concretos no amplían la disponibilidad", () => {
+    const r = recommend({ ...base, experiencia: "grupo", sede: "cualquiera", disponibilidad: ["variable", "sabado"] }, DEMO_CTX);
+    expect(r.slots?.map((s) => s.text)).toEqual(["Sáb 09:00–11:00 · G1 · G2 · G3"]);
+    expect(r.booking?.horarios).toEqual(["KDT · Sáb 11:30", "KDT · Sáb 12:30"]);
   });
   it("sin horario publicado ni servicios no promete nada", () => {
     const r = rec({}, { schedule: referenceSchedule("2027-01-02"), services: [], blocks: [], plans: [] });
@@ -75,13 +81,31 @@ describe("encuesta de ingreso · compatibilidad", () => {
     expect(rec({ sede: "distancia" })).toMatchObject({ kind: "asesoria", link: { to: "/asesoria" } });
     expect(rec({ objetivo: "conocer" })).toMatchObject({ kind: "conocer", link: { to: "/conecta" } });
   });
-  it("técnica: personalizada, o de 90 para inicial solo si existe; sin turno compatible no hay enlace", () => {
+  it("técnica: personalizada común, y para inicial solo la de 90, sin sustituirla", () => {
     expect(rec({ objetivo: "tecnica", experiencia: "solo", disponibilidad: ["semana_tarde"] }).booking?.bookUrl).toBe(bookingUrl("personalizada"));
-    expect(rec({ objetivo: "tecnica", experiencia: "solo", disponibilidad: ["sabado"] }).booking?.bookUrl).toBeNull();
-    expect(rec({ objetivo: "tecnica", disponibilidad: ["semana_tarde"] }).booking?.bookUrl).toBe(bookingUrl("personalizada"));
-    const con90 = { ...ctx, blocks: [...ctx.blocks, { slug: "personalizada-90", sede: "kdt" as const, dia_semana: 1, hora_inicio: "16:00:00", hora_fin: "17:30:00" }] };
-    expect(rec({ objetivo: "tecnica", disponibilidad: ["semana_tarde"] }, con90).booking?.bookUrl).toBe(bookingUrl("personalizada-90"));
-    expect(rec({ objetivo: "tecnica", experiencia: "solo", disponibilidad: ["semana_tarde"] }, con90).booking?.bookUrl).toBe(bookingUrl("personalizada"));
+    expect(rec({ objetivo: "tecnica", experiencia: "solo", disponibilidad: ["sabado"] }).booking).toBeUndefined();
+    // Inicial sin turno de 90 compatible: consulta, aunque exista la común en esa franja.
+    const sin90 = rec({ objetivo: "tecnica", disponibilidad: ["semana_tarde"] });
+    expect(sin90.booking).toBeUndefined();
+    expect(sin90.pregunta).toBe(PREGUNTA_ALTERNATIVA);
+    const t = (a: Partial<Answers>) => recommend({ ...base, objetivo: "tecnica", ...a }, DEMO_CTX).booking;
+    expect(t({ sede: "parque", disponibilidad: ["semana_manana"] })).toMatchObject({ bookUrl: bookingUrl("personalizada-90"), precio: 75750, horarios: ["Parque Sarmiento · Jue 10:30"] });
+    expect(t({ sede: "kdt", disponibilidad: ["sabado"] })).toBeUndefined();
+    expect(t({ experiencia: "solo", sede: "parque", disponibilidad: ["sabado"] })).toMatchObject({ precio: 50500, horarios: ["Parque Sarmiento · Sáb 10:00"] });
+  });
+});
+
+describe("simulación de ingreso", () => {
+  it("solo con el hostname exacto del borrador y ?demo=1", () => {
+    expect(isIngresoDemo(INGRESO_DEMO_HOST, "?demo=1")).toBe(true);
+    for (const [h, q] of [[INGRESO_DEMO_HOST, ""], [INGRESO_DEMO_HOST, "?demo=0"], ["reybaud-app.com", "?demo=1"], ["www.reybaud-app.com", "?demo=1"], ["localhost", "?demo=1"], [`x.${INGRESO_DEMO_HOST}`, "?demo=1"], ["id-preview--6a1f3174-a013-459c-8bd9-30c01c52e32a.lovable.app", "?demo=1"]])
+      expect(isIngresoDemo(h, q)).toBe(false);
+  });
+  it("da la devolución completa con los datos de prueba", () => {
+    const r = recommend(base, DEMO_CTX);
+    expect(r.slots?.map((s) => s.text)).toEqual(["Sáb 11:00–12:30 · G4 · Inicial"]);
+    expect(r.fees?.map((f) => f.precio)).toEqual([73500, 80000, 94000]);
+    expect(r.booking).toMatchObject({ precio: 50500, horarios: ["KDT · Sáb 11:30", "KDT · Sáb 12:30"] });
   });
 });
 

@@ -7,7 +7,7 @@ import logo from "@/assets/logo.png";
 import heroPhoto from "@/assets/events/tour-uruguay-largada.jpg.asset.json";
 import ConectaNewsletterForm from "@/components/conecta/ConectaNewsletterForm";
 import { formatPelotones, slotsByDay } from "@/lib/classSchedules";
-import { REFERENCE_LABEL } from "@/lib/publicClassSchedule";
+import { REFERENCE_LABEL, REFERENCE_NOTICES } from "@/lib/publicClassSchedule";
 import { usePublicSchedule } from "@/hooks/usePublicSchedule";
 import {
   CONECTA_EVENT_TYPE_LABEL, CONECTA_INSTAGRAM_URL, CONECTA_WHATSAPP_URL,
@@ -164,7 +164,12 @@ export default function Conecta() {
         <section id="sedes" aria-labelledby="sedes-titulo" className="scroll-mt-6">
           <h2 id="sedes-titulo" className="font-heading text-2xl font-bold uppercase tracking-wide">Sedes y horarios</h2>
           {schedule.isLoading && <p role="status" className="mt-2 text-sm text-muted-foreground">Cargando horarios…</p>}
-          {schedule.data?.source === "reference" && <p className="mt-1 text-sm text-cyan">{REFERENCE_LABEL}</p>}
+          {schedule.data?.source === "reference" && (
+            <>
+              <p className="mt-1 text-sm text-cyan">{REFERENCE_LABEL}</p>
+              <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground">{REFERENCE_NOTICES.map((n) => <li key={n}>{n}</li>)}</ul>
+            </>
+          )}
           {schedule.data && schedule.data.sedes.length === 0 && (
             <p className="mt-2 text-sm text-muted-foreground">Estamos actualizando los horarios. Escribinos y te decimos qué grupo y día te sirven.</p>
           )}

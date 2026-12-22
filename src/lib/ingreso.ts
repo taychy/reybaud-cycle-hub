@@ -78,13 +78,13 @@ export function franjaOf(diaSemana: number, horaInicio: string): Franja {
 const franjas = (a: Answers) => a.disponibilidad.filter((d): d is Franja => d !== "variable");
 
 export interface IngresoService { id: string; slug: string; nombre: string; precio: number | null; moneda: string }
-export interface IngresoBlock { slug: string; sede: SedeKey; dia_semana: number; hora_inicio: string; hora_fin: string }
-export interface IngresoPlan { id: string; nombre: string; precio: number; moneda: string; clases_por_semana: number | null; categoria?: string | null; tipo_consumo?: string | null; es_programa_cerrado?: boolean | null }
+export interface IngresoBlock { slug: string; sede: SedeKey; dia_semana: number; hora_inicio: string; hora_fin?: string | null }
+export interface IngresoPlan { id: string; nombre: string; precio: number; moneda: string; clases_por_semana?: number | null; frecuencia?: string | null; tipo?: string | null; categoria?: string | null; tipo_consumo?: string | null; es_programa_cerrado?: boolean | null }
 export interface IngresoCtx { schedule: PublicSchedule; services: IngresoService[]; blocks: IngresoBlock[]; plans: IngresoPlan[] }
 
 export interface SlotLine { sede: SedeKey; text: string }
 export interface Fee { label: string; precio: number; moneda: string }
-export interface Booking { servicio: string; precio: number | null; moneda: string; horarios: string[]; bookUrl: string | null }
+export interface Booking { servicio: string; precio: number | null; moneda: string; horarios: string[]; bookUrl: string }
 export interface Recommendation {
   kind: "equipo" | "grupo" | "tecnica" | "fondos" | "camp" | "asesoria" | "conocer";
   titulo: string;
@@ -101,21 +101,20 @@ export interface Recommendation {
 
 export const bookingUrl = (slug: string) => `/reservar/${slug}?${INGRESO_UTM}`;
 
-/** Cuotas mensuales grupales 1x / 2x / libre, solo las que existen en el catálogo visible. */
+const FRECUENCIAS = [["1x_semana", "1 vez por semana"], ["2x_semana", "2 veces por semana"], ["mensual_libre", "Pase libre"]] as const;
+/**
+ * Cuotas mensuales grupales: solo categoría grupal con frecuencia exacta 1x / 2x / libre.
+ * Quedan fuera pista, distancia, bonos, programas cerrados y planes de prueba. Si una frecuencia
+ * tiene más de un plan candidato no se muestra: se consulta, nunca se elige el más barato.
+ */
 export function groupFees(plans: IngresoPlan[]): Fee[] {
   const grupales = plans.filter((p) =>
-    p.categoria !== "asesoria" && p.categoria !== "formacion" && p.categoria !== "pausa" && !p.es_programa_cerrado &&
-    p.tipo_consumo !== "bono" && !/asesor[ií]a|formaci[oó]n|\btest\b/i.test(p.nombre));
-  const pick = (label: string, test: (p: IngresoPlan) => boolean): Fee[] => {
-    const found = grupales.filter(test).sort((a, b) => a.precio - b.precio)[0];
-    return found ? [{ label, precio: found.precio, moneda: found.moneda }] : [];
-  };
-  const libre = (p: IngresoPlan) => /libre/i.test(p.nombre);
-  return [
-    ...pick("1 vez por semana", (p) => !libre(p) && p.clases_por_semana === 1),
-    ...pick("2 veces por semana", (p) => !libre(p) && p.clases_por_semana === 2),
-    ...pick("Pase libre", libre),
-  ];
+    p.categoria === "grupal" && p.tipo_consumo !== "bono" && !p.es_programa_cerrado &&
+    !/pista|distancia|\btest\b|prueba/i.test(`${p.nombre} ${p.tipo ?? ""}`));
+  return FRECUENCIAS.flatMap(([frecuencia, label]) => {
+    const found = grupales.filter((p) => p.frecuencia === frecuencia);
+    return found.length === 1 ? [{ label, precio: found[0].precio, moneda: found[0].moneda }] : [];
+  });
 }
 
 const levelOk = (a: Answers, pelotones: string[]) =>
@@ -139,18 +138,25 @@ export function matchingSlots(a: Answers, sedes: SedeSchedule[]): SlotLine[] {
   return out;
 }
 
-const blockLine = (b: IngresoBlock) => `${SEDE_LABEL[b.sede]} · ${DAY_SHORT[b.dia_semana]} ${b.hora_inicio.slice(0, 5)}–${b.hora_fin.slice(0, 5)}`;
+const blockLine = (b: IngresoBlock) => `${SEDE_LABEL[b.sede]} · ${DAY_SHORT[b.dia_semana]} ${b.hora_inicio.slice(0, 5)}${b.hora_fin ? `–${b.hora_fin.slice(0, 5)}` : ""}`;
 const uniq = (xs: string[]) => Array.from(new Set(xs));
 
+/** Pregunta cuando la selección no tiene una combinación compatible: se coordina una alternativa, no se promete un turno. */
+export const PREGUNTA_ALTERNATIVA = "Qué alternativa podemos coordinar para mi sede y mis horarios?";
+
+/**
+ * Turnos habituales del servicio que coinciden con la sede y la franja elegidas (y, para grupos, con una
+ * sede que tenga clase compatible). Sin combinación no hay turnos ni enlace: solo consulta.
+ */
 function bookingFor(a: Answers, ctx: IngresoCtx, slug: string, sedesOk: SedeKey[] | null): Booking | undefined {
   const svc = ctx.services.find((s) => s.slug === slug);
   if (!svc) return undefined;
-  const blocks = ctx.blocks.filter((b) => b.slug === slug && (a.sede === "cualquiera" || a.sede === b.sede))
-    .sort((x, y) => x.dia_semana - y.dia_semana || x.hora_inicio.localeCompare(y.hora_inicio));
   const wanted = franjas(a);
-  // El botón solo aparece si el turno coincide con la disponibilidad elegida en una sede válida.
-  const fits = blocks.some((b) => wanted.includes(franjaOf(b.dia_semana, b.hora_inicio)) && (!sedesOk || sedesOk.includes(b.sede)));
-  return { servicio: svc.nombre, precio: svc.precio, moneda: svc.moneda, horarios: uniq(blocks.map(blockLine)), bookUrl: fits ? bookingUrl(slug) : null };
+  const blocks = ctx.blocks
+    .filter((b) => b.slug === slug && (a.sede === "cualquiera" || a.sede === b.sede) && (!sedesOk || sedesOk.includes(b.sede)) && wanted.includes(franjaOf(b.dia_semana, b.hora_inicio)))
+    .sort((x, y) => x.dia_semana - y.dia_semana || x.hora_inicio.localeCompare(y.hora_inicio));
+  if (!blocks.length) return undefined;
+  return { servicio: svc.nombre, precio: svc.precio, moneda: svc.moneda, horarios: uniq(blocks.map(blockLine)), bookUrl: bookingUrl(slug) };
 }
 
 const equipo = (motivo: string, pregunta: string): Recommendation =>
@@ -177,22 +183,20 @@ export function recommend(a: Answers, ctx: IngresoCtx): Recommendation {
 
   if (a.objetivo === "tecnica") {
     const inicial = a.experiencia === "empiezo";
-    // La de 90 minutos es para quien empieza y solo si tiene turno compatible; si no, la personalizada común.
-    const larga = inicial ? bookingFor(a, ctx, "personalizada-90", null) : undefined;
-    const booking = larga?.bookUrl ? larga : bookingFor(a, ctx, "personalizada", null) ?? larga;
+    // Quien empieza va a la de 90 minutos; si no tiene turno compatible se consulta, no se reemplaza por la común.
+    const booking = bookingFor(a, ctx, inicial ? "personalizada-90" : "personalizada", null);
     return { kind: "tecnica", titulo: "Clase individual de técnica", booking,
       motivo: inicial ? "Estás empezando y buscás técnica y confianza: una clase individual te da tiempo y atención solo para vos." : "Buscás técnica y confianza: en una clase individual se trabaja lo que vos necesitás.",
-      pregunta: booking?.bookUrl ? "Qué tengo que llevar a la clase?" : "Hay turnos de clase individual en mi sede y horario?" };
+      pregunta: booking ? "Qué tengo que llevar a la clase?" : PREGUNTA_ALTERNATIVA };
   }
 
   const slots = matchingSlots(a, ctx.schedule.sedes);
   const sedesOk = uniq(slots.map((s) => s.sede)) as SedeKey[];
   const booking = bookingFor(a, ctx, "clase-evaluatoria", sedesOk);
-  if (booking && !slots.length) booking.bookUrl = null;
   return { kind: "grupo", titulo: a.experiencia === "empiezo" ? "Grupo inicial (G4)" : "Entrenamiento en grupo",
     slots, scheduleSource: ctx.schedule.source, fees: groupFees(ctx.plans), booking,
     motivo: a.experiencia === "empiezo" ? "Ya pedaleás y estás empezando: el grupo inicial (G4) trabaja técnica y ritmo desde la base." : "Ya rodás y buscás grupo: los pelotones G1 a G3 se arman por nivel, y el tuyo se define en la clase evaluatoria.",
-    pregunta: slots.length ? "En qué grupo empezaría?" : "Hay algún horario de grupo que me sirva?" };
+    pregunta: slots.length && booking ? "En qué grupo empezaría?" : PREGUNTA_ALTERNATIVA };
 }
 
 const fraseOf = (key: keyof Answers, value: string | undefined) =>

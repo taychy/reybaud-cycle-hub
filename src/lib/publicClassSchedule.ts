@@ -8,6 +8,12 @@ import { todayAR } from "@/lib/scheduledTariff";
 
 export const REFERENCE_VALID_UNTIL = "2026-12-31";
 export const REFERENCE_LABEL = "Horarios de referencia de diciembre";
+/** Avisos de cierre de diciembre 2026: acompañan siempre a la grilla de referencia, en /conecta y en /ingreso. */
+export const REFERENCE_NOTICES = [
+  "24 y 31/12: solo hay actividad en Villa Nueva.",
+  "25/12: sin actividad en ninguna sede.",
+  "KDT y Parque Sarmiento: desde el 18/12 no quedan jueves con clase en diciembre.",
+];
 
 const slot = (days: ClassDay[], time: string, pelotones: string[]) => ({ days, time, pelotones, teachers: [] as string[] });
 
