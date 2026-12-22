@@ -22191,6 +22191,10 @@ export type Database = {
         Args: { p_booking_id: string }
         Returns: Json
       }
+      _trip_assisted_reopen_paid: {
+        Args: { p_booking_id: string }
+        Returns: Json
+      }
       _trip_assisted_reservation_row: {
         Args: {
           n: Omit<
