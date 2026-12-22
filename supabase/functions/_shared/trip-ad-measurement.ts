@@ -86,24 +86,62 @@ export interface AdConversionRow {
   public_url: string | null;
 }
 
-/** La salida de servidor solo existe con el interruptor explícito, el identificador del píxel y la credencial. */
-export function capiGate(env: { enabled?: string | null; pixelId?: string | null; token?: string | null }) {
-  if (env.enabled !== "true") return { open: false as const, reason: "desactivada" };
-  if (!env.pixelId || !/^\d+$/.test(env.pixelId)) return { open: false as const, reason: "sin_pixel" };
-  if (!env.token) return { open: false as const, reason: "sin_credencial" };
-  return { open: true as const, reason: "ok" };
+/** Píxel, versión de la API y únicos viajes (con su modalidad) que la salida de servidor puede informar. */
+export const META_PIXEL_ID = "862321973574316";
+export const GRAPH_API_VERSION = "v27.0";
+export const CAPI_TRIPS: Readonly<Record<string, AdModality>> = {
+  "408a8eb8-fb62-4a50-ad6d-040bd5716797": "full",
+  "5380df24-6bbf-4d25-81cd-a1ab2b41bd94": "mini",
+};
+
+/**
+ * La salida de servidor solo existe con el interruptor explícito, el píxel correcto, la credencial y una fecha
+ * de encendido ya alcanzada. Nada anterior a esa fecha se envía nunca.
+ */
+export function capiGate(env: { enabled?: string | null; pixelId?: string | null; token?: string | null; startAt?: string | null; apiVersion?: string | null }, now: Date = new Date()) {
+  const closed = (reason: string) => ({ open: false as const, reason });
+  if (env.enabled !== "true") return closed("desactivada");
+  if (env.pixelId !== META_PIXEL_ID) return closed("sin_pixel");
+  if (!env.token) return closed("sin_credencial");
+  const start = /^\d{4}-\d{2}-\d{2}T/.test(env.startAt ?? "") ? Date.parse(env.startAt!) : NaN;
+  if (!Number.isFinite(start)) return closed("sin_fecha_encendido");
+  if (start > now.getTime()) return closed("antes_del_encendido");
+  const version = env.apiVersion || GRAPH_API_VERSION;
+  if (!/^v\d{2}\.\d$/.test(version)) return closed("version_invalida");
+  return { open: true as const, reason: "ok", startAt: new Date(start).toISOString(), version };
+}
+
+/** Meta confirma la recepción de exactamente el evento enviado. */
+export const capiReceived = (body: unknown) => Boolean(body) && typeof body === "object" && (body as { events_received?: unknown }).events_received === 1;
+
+/** Identificadores de hitos originados en este navegador que pueden usarse para retirar el permiso en el servidor. */
+export function revocableEventIds(sent: unknown): string[] {
+  if (!Array.isArray(sent)) return [];
+  return [...new Set(sent.filter((v): v is string => typeof v === "string" && /^(reserva|purchase)\.[0-9a-f-]{36}$/.test(v)))].slice(-50);
+}
+
+/** Evento sintético de validación: nunca es una conversión ni sale de la cola real. */
+export function buildCapiProbe(id: string, now: Date = new Date()) {
+  return {
+    event_name: "PageView", event_time: Math.floor(now.getTime() / 1000), event_id: `validacion.${id}`, action_source: "website",
+    event_source_url: "https://reybaud-app.com/san-luis-2027", user_data: { client_user_agent: "reybaud-capi-validacion/1.0" },
+  };
 }
 
 /** Evento para la API de conversiones. null = no se envía (sin consentimiento, sin datos mínimos o fuera de plazo). */
-export function buildCapiEvent(row: AdConversionRow, now: Date = new Date()) {
+export function buildCapiEvent(row: AdConversionRow, now: Date = new Date(), startAt?: string) {
   if (row.consent !== "granted") return null;
+  // Solo los viajes habilitados, con la modalidad que les corresponde y el identificador del navegador.
+  if (CAPI_TRIPS[row.event_id] === undefined || CAPI_TRIPS[row.event_id] !== row.modality) return null;
+  if (!new RegExp(`^${row.event_name === "purchase" ? "purchase" : "reserva"}\\.[0-9a-f-]{36}$`).test(row.meta_event_id)) return null;
+  if (startAt && !(Date.parse(row.occurred_at) >= Date.parse(startAt))) return null;
   const at = Date.parse(row.occurred_at);
   if (!Number.isFinite(at) || now.getTime() - at > 7 * 86400_000 || at > now.getTime() + 60_000) return null;
   const tech = sanitizeAttribution(row.attribution, { technical: true });
   if (!tech.ua || !row.public_url || !urlHostAllowed(row.public_url)) return null;
   const purchase = row.event_name === "purchase";
   if (purchase && !(Number(row.value) > 0 && /^[A-Z]{3}$/.test(row.currency ?? ""))) return null;
-  const modality: AdModality = row.modality === "mini" ? "mini" : "full";
+  const modality = CAPI_TRIPS[row.event_id];
   const user_data: Record<string, string> = { client_user_agent: tech.ua };
   if (tech.fbp) user_data.fbp = tech.fbp;
   if (tech.fbc) user_data.fbc = tech.fbc;

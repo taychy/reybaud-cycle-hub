@@ -21,11 +21,15 @@ export const getMarketingConsent = (): "granted" | "denied" | null => {
     return value === "granted" || value === "denied" ? value : null;
   } catch { return null; }
 };
+const revokeListeners: Array<() => void> = [];
+/** Avisa del retiro del permiso a quien guarda registros asociados a este navegador (p. ej. reservas medidas). */
+export const onMarketingConsentRevoked = (fn: () => void) => { revokeListeners.push(fn); };
 export function setMarketingConsent(value: "granted" | "denied") {
   try { localStorage.setItem(CONSENT_KEY, value); } catch { /* storage blocked */ }
   if (value === "granted") { window.fbq?.("consent", "grant"); initMetaPixel(); return; }
   // Revocación: nada pendiente, ninguna campaña guardada y sin identificadores de Meta en el navegador.
   window.fbq?.("consent", "revoke");
+  for (const fn of revokeListeners) { try { fn(); } catch { /* el retiro local nunca falla */ } }
   try {
     for (const k of [OUTBOX_KEY, "reybaud_ad_attribution"]) localStorage.removeItem(k);
     const host = window.location.hostname.replace(/^www\./, "");

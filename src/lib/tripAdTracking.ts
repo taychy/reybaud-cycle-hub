@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { getMarketingConsent, measurementAllowed, trackMetaEvent } from "./metaPixel";
-import { adEventId, attributionFromSearch, modalityParams, sanitizeAttribution, type AdModality } from "./tripAdMeasurement";
+import { getMarketingConsent, measurementAllowed, onMarketingConsentRevoked, trackMetaEvent } from "./metaPixel";
+import { adEventId, attributionFromSearch, modalityParams, revocableEventIds, sanitizeAttribution, type AdModality } from "./tripAdMeasurement";
 
 const ATTR_KEY = "reybaud_ad_attribution";
 const SENT_KEY = "reybaud_ad_sent";
@@ -10,6 +10,7 @@ const granted = () => measurementAllowed() && getMarketingConsent() === "granted
 
 /** Guarda la campaña de llegada únicamente con consentimiento de publicidad. Una visita sin campaña no pisa la anterior. */
 export function captureAttribution(search: string = window.location.search, now = Date.now()) {
+  void syncAdConsentWithdrawal();
   if (!granted()) return;
   const found = attributionFromSearch(search);
   if (!found) return;
@@ -44,6 +45,27 @@ function firstTime(id: string): boolean {
 
 const rpc = (name: string, args: Record<string, unknown>) =>
   (supabase as unknown as { rpc: (n: string, a: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> }).rpc(name, args);
+
+const REVOKE_KEY = "reybaud_ad_revoke_pending";
+/**
+ * Retiro del permiso también en el servidor, para las reservas medidas desde este navegador. Solo viajan los
+ * identificadores de hito ya conocidos (nunca la clave del enlace privado); si falla, se reintenta en la próxima visita.
+ */
+export async function syncAdConsentWithdrawal() {
+  try {
+    if (!measurementAllowed() || getMarketingConsent() !== "denied" || localStorage.getItem(REVOKE_KEY) !== "1") return;
+    const ids = revocableEventIds(JSON.parse(localStorage.getItem(SENT_KEY) ?? "[]"));
+    if (ids.length) {
+      const { error } = await rpc("revoke_trip_ad_consent", { p_event_ids: ids });
+      if (error) return;
+    }
+    localStorage.removeItem(REVOKE_KEY);
+  } catch { /* se reintenta en la próxima visita */ }
+}
+onMarketingConsentRevoked(() => {
+  try { localStorage.setItem(REVOKE_KEY, "1"); } catch { /* storage blocked */ }
+  void syncAdConsentWithdrawal();
+});
 
 /** Inicio de la reserva: una vez por sesión y por modalidad. */
 export function trackTripCheckoutStart(modality: AdModality, eventId: string) {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { measurementHostAllowed, adEventId, attributionFromSearch, buildCapiEvent, capiGate, modalityParams, publicUrl, sanitizeAttribution, type AdConversionRow } from "./tripAdMeasurement";
+import { measurementHostAllowed, adEventId, attributionFromSearch, buildCapiEvent, capiGate, modalityParams, publicUrl, revocableEventIds, sanitizeAttribution, type AdConversionRow } from "./tripAdMeasurement";
 
 const RES = "a0000000-0000-4000-8000-000000000001";
 const FULL = "408a8eb8-fb62-4a50-ad6d-040bd5716797";
@@ -33,7 +33,7 @@ describe("sitios que miden", () => {
   it("la salida de servidor descarta registros originados fuera del dominio público", () => {
     expect(buildCapiEvent(row({ public_url: "http://localhost:8080/san-luis-2027?camp=full" }), now)).toBeNull();
     expect(buildCapiEvent(row({ public_url: "https://id-preview--x.lovable.app/san-luis-2027" }), now)).toBeNull();
-    expect(buildCapiEvent(row({ public_url: "https://www.reybaud-app.com/san-luis-2027?camp=mini", modality: "mini" }), now)).not.toBeNull();
+    expect(buildCapiEvent(row({ public_url: "https://www.reybaud-app.com/san-luis-2027?camp=mini", modality: "mini", event_id: "5380df24-6bbf-4d25-81cd-a1ab2b41bd94" }), now)).not.toBeNull();
   });
 });
 
@@ -52,7 +52,8 @@ describe("salida de servidor", () => {
     expect(capiGate({}).open).toBe(false);
     expect(capiGate({ enabled: "true", pixelId: "862321973574316" }).reason).toBe("sin_credencial");
     expect(capiGate({ enabled: "false", pixelId: "1", token: "t" }).open).toBe(false);
-    expect(capiGate({ enabled: "true", pixelId: "1", token: "t" }).open).toBe(true);
+    expect(capiGate({ enabled: "true", pixelId: "862321973574316", token: "t" }).reason).toBe("sin_fecha_encendido");
+    expect(capiGate({ enabled: "true", pixelId: "862321973574316", token: "t", startAt: "2026-12-21T00:00:00Z" }, now).open).toBe(true);
   });
   it("arma la compra con valor, moneda e identificador, sin datos personales", () => {
     const e = buildCapiEvent(row(), now)!;
@@ -71,16 +72,52 @@ describe("salida de servidor", () => {
   });
 });
 
+describe("retiro del permiso", () => {
+  it("solo viajan identificadores de hito válidos, sin repetir y nunca claves", () => {
+    expect(revocableEventIds([`reserva.${RES}`, `reserva.${RES}`, `purchase.${RES}`, `checkout.${RES}`, "a".repeat(64), 5, null])).toEqual([`reserva.${RES}`, `purchase.${RES}`]);
+    expect(revocableEventIds("x")).toEqual([]);
+  });
+  it("la salida de servidor descarta otros viajes, modalidad cruzada e históricos previos al encendido", () => {
+    expect(buildCapiEvent(row({ event_id: RES }), now)).toBeNull();
+    expect(buildCapiEvent(row({ modality: "mini" }), now)).toBeNull();
+    expect(buildCapiEvent(row(), now, "2026-12-22T03:30:00Z")).toBeNull();
+    expect(buildCapiEvent(row(), now, "2026-12-22T02:00:00Z")).not.toBeNull();
+  });
+});
+
 describe("eventos del navegador", () => {
   const track = vi.fn();
   const rpc = vi.fn();
+  let revoke: () => void = () => {};
   beforeEach(async () => {
     vi.resetModules(); track.mockReset(); rpc.mockReset(); localStorage.clear(); sessionStorage.clear();
-    vi.doMock("./metaPixel", () => ({ measurementAllowed: () => localStorage.getItem("host") !== "preview", getMarketingConsent: () => localStorage.getItem("c"), trackMetaEvent: track }));
+    vi.doMock("./metaPixel", () => ({ measurementAllowed: () => localStorage.getItem("host") !== "preview", getMarketingConsent: () => localStorage.getItem("c"), trackMetaEvent: track, onMarketingConsentRevoked: (fn: () => void) => { revoke = fn; } }));
     vi.doMock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
   });
   const load = () => import("./tripAdTracking");
   const booking = { modality: "mini" as const, eventId: FULL, bookingId: RES, secret: "s".repeat(64), people: 2, duplicate: false };
+
+  it("retirar el permiso avisa al servidor solo con los hitos de este navegador y reintenta si falla", async () => {
+    localStorage.setItem("c", "granted");
+    rpc.mockResolvedValue({ data: { ok: true }, error: null });
+    const m = await load();
+    await m.trackTripReservationCreated(booking);
+    rpc.mockReset(); rpc.mockResolvedValue({ data: null, error: { message: "sin red" } });
+    localStorage.setItem("c", "denied"); revoke();
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledWith("revoke_trip_ad_consent", { p_event_ids: [`reserva.${RES}`] }));
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain(booking.secret);
+    expect(localStorage.getItem("reybaud_ad_revoke_pending")).toBe("1");
+    rpc.mockReset(); rpc.mockResolvedValue({ data: null, error: null });
+    await m.syncAdConsentWithdrawal();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("reybaud_ad_revoke_pending")).toBeNull();
+    await m.syncAdConsentWithdrawal();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    // fuera del sitio público no hay nada que retirar
+    localStorage.setItem("host", "preview"); localStorage.setItem("reybaud_ad_revoke_pending", "1"); rpc.mockReset();
+    await m.syncAdConsentWithdrawal();
+    expect(rpc).not.toHaveBeenCalled();
+  });
 
   it.each(["full", "mini"] as const)("en vistas previas o localhost no informa ni registra nada (%s)", async (modality) => {
     localStorage.setItem("c", "granted"); localStorage.setItem("host", "preview");
