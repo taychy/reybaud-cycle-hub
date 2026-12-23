@@ -1,4 +1,4 @@
--- Reversión: restaura las funciones previas y quita la conciliación. La columna circuito queda (inofensiva).
+-- Reversión de 0181 y 0182: restaura las funciones previas y quita la conciliación. La columna circuito queda (inofensiva).
 DROP TRIGGER IF EXISTS trg_reservation_payments_facturacion_sync ON public.reservation_payments;
 
 CREATE OR REPLACE FUNCTION public._fact_cola_evaluar(r facturacion_cola)

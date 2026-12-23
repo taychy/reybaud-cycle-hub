@@ -7,7 +7,7 @@ CREATE TYPE public.app_role AS ENUM ('admin','alumno');
 CREATE TYPE public.event_type AS ENUM ('record_hora','camp','carrera','otro','viaje');
 CREATE FUNCTION public.has_role(uuid, public.app_role) RETURNS boolean LANGUAGE sql AS 'SELECT $1 IS NOT NULL';
 CREATE FUNCTION public.is_super_admin(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';
-CREATE FUNCTION public.resolver_emisor_facturacion(text, text, uuid, uuid, uuid) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"motivo":"sin emisor (prueba)"}'::jsonb $$;
+CREATE FUNCTION public.resolver_emisor_facturacion(text, text, uuid, uuid, uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT CASE WHEN nullif(current_setting('test.emisor', true), '') IS NULL THEN '{"motivo":"sin emisor (prueba)"}'::jsonb ELSE jsonb_build_object('emisor_id', current_setting('test.emisor', true)) END $$;
 CREATE OR REPLACE FUNCTION public._fact_segmento_norm(p text)
  RETURNS text
  LANGUAGE sql
@@ -26,7 +26,7 @@ CREATE TABLE public.suscripciones(id uuid PRIMARY KEY, alumno_id uuid, plan_id u
 CREATE TABLE public.emisores_fiscales(id uuid PRIMARY KEY, facturacion_automatica boolean, tiene_credenciales boolean);
 CREATE TABLE public.emisor_segmento_config(emisor_id uuid, segmento text, habilitado boolean, auto_habilitado boolean, auto_desde timestamptz);
 CREATE TABLE public.reservation_payments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reservation_id uuid, alumno_id uuid, amount numeric, currency text DEFAULT 'ARS', payment_method text DEFAULT 'efectivo', status text DEFAULT 'informado', anulado_at timestamptz, anulado_motivo text, mp_payment_id text, cuenta_mp_id uuid, reviewed_at timestamptz, created_at timestamptz DEFAULT now());
-CREATE TABLE public.facturas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), facturacion_cola_id uuid, referencia_tipo text, referencia_id uuid, estado text, cae text, recuperacion_estado text);
+CREATE TABLE public.facturas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), facturacion_cola_id uuid, referencia_tipo text, referencia_id uuid, estado text, cae text, recuperacion_estado text, monto numeric, moneda text);
 CREATE TABLE public.audit_log(
 id uuid DEFAULT gen_random_uuid() NOT NULL,
 user_id uuid,
@@ -113,6 +113,9 @@ INSERT INTO facturas(facturacion_cola_id,estado,cae) VALUES ('f0000000-0000-4000
 
 \i drizzle/migrations/0181_facturacion_control_moneda_extranjera.sql
 \i drizzle/migrations/0181_facturacion_control_moneda_extranjera.sql
+\i drizzle/migrations/0182_facturacion_cola_comprobante_desalineado.sql
+INSERT INTO emisores_fiscales VALUES ('ee000000-0000-4000-8000-000000000001', true, true);
+INSERT INTO emisor_segmento_config VALUES ('ee000000-0000-4000-8000-000000000001', 'viajes', true, true, now() - interval '1 day');
 -- Triggers que ya existen en producción.
 CREATE TRIGGER trg_facturacion_cola_auto BEFORE INSERT OR UPDATE ON public.facturacion_cola FOR EACH ROW EXECUTE FUNCTION tg_facturacion_cola_auto();
 CREATE TRIGGER trg_reservation_payments_facturacion AFTER INSERT OR UPDATE ON public.reservation_payments FOR EACH ROW EXECUTE FUNCTION enqueue_reservation_payment_facturacion();
@@ -122,7 +125,7 @@ DECLARE n int; s numeric; q record; j jsonb;
  al uuid := 'c0000000-0000-4000-8000-000000000001';
  r_int uuid := 'a0000000-0000-4000-8000-000000000001'; r_pol uuid := 'a0000000-0000-4000-8000-000000000002'; r_nac uuid := 'a0000000-0000-4000-8000-000000000003';
  p_split uuid := 'b0000000-0000-4000-8000-0000000000a1'; p_part uuid := 'b0000000-0000-4000-8000-0000000000a2';
- p_ars uuid := 'b0000000-0000-4000-8000-0000000000a3'; p_usd_nac uuid := 'b0000000-0000-4000-8000-0000000000a4'; p_cur uuid := 'b0000000-0000-4000-8000-0000000000a5';
+ p_auto uuid := 'b0000000-0000-4000-8000-0000000000a6'; p_ars uuid := 'b0000000-0000-4000-8000-0000000000a3'; p_usd_nac uuid := 'b0000000-0000-4000-8000-0000000000a4'; p_cur uuid := 'b0000000-0000-4000-8000-0000000000a5';
 BEGIN
  -- 1. Clasificación inicial: el EUR internacional pendiente sale de los errores; facturada y excluida conservan todo; escuela USD no se mueve.
  SELECT * INTO q FROM facturacion_cola WHERE id='f0000000-0000-4000-8000-000000000001';
@@ -214,5 +217,24 @@ BEGIN
  SELECT circuito INTO q FROM facturacion_cola WHERE referencia_id=p_ars; ASSERT q.circuito='operativa', 'circuito no editable';
  -- 12. Los pagos de origen conservan sus importes.
  SELECT sum(amount) INTO s FROM reservation_payments WHERE id IN (p_split,p_part); ASSERT s=1208.75, 'pagos intactos';
+ -- 13. Emisión automática en pesos: un comprobante sin emitir con el importe viejo bloquea el reintento automático.
+ PERFORM set_config('test.emisor','ee000000-0000-4000-8000-000000000001',true);
+ INSERT INTO reservation_payments(id,reservation_id,alumno_id,amount,currency,status,reviewed_at) VALUES (p_auto,r_nac,al,1000,'ARS','validado',now());
+ SELECT * INTO q FROM facturacion_cola WHERE referencia_id=p_auto; ASSERT q.auto_estado='pendiente', 'ARS automático listo: '||q.auto_estado||' '||coalesce(q.auto_motivo,'');
+ INSERT INTO facturas(facturacion_cola_id,estado,monto,moneda) VALUES (q.id,'error',1000,'ARS');
+ UPDATE facturacion_cola SET auto_estado='error_reintentable' WHERE id=q.id;
+ UPDATE reservation_payments SET amount=800 WHERE id=p_auto;
+ SELECT * INTO q FROM facturacion_cola WHERE referencia_id=p_auto;
+ ASSERT q.monto=800 AND q.auto_estado='error_manual' AND q.auto_motivo LIKE 'comprobante_desalineado%', 'comprobante viejo bloquea: '||q.auto_estado;
+ SELECT count(*) INTO n FROM facturas WHERE facturacion_cola_id=q.id AND monto=1000 AND estado='error'; ASSERT n=1, 'comprobante sin modificar';
+ -- Si comprobante y cobro coinciden, el reintento normal sigue disponible.
+ UPDATE reservation_payments SET amount=1000 WHERE id=p_auto;
+ SELECT * INTO q FROM facturacion_cola WHERE referencia_id=p_auto; ASSERT q.auto_estado='pendiente' AND q.auto_motivo IS NULL, 'reintento normal';
+ -- Invalidar, revalidar e invalidar de nuevo: siempre termina bloqueado.
+ UPDATE reservation_payments SET status='informado' WHERE id=p_auto;
+ UPDATE reservation_payments SET status='validado' WHERE id=p_auto;
+ SELECT * INTO q FROM facturacion_cola WHERE referencia_id=p_auto; ASSERT q.auto_estado='pendiente' AND q.auto_motivo IS NULL, 'revalidado limpio';
+ UPDATE reservation_payments SET status='informado' WHERE id=p_auto;
+ SELECT * INTO q FROM facturacion_cola WHERE referencia_id=p_auto; ASSERT q.auto_estado='error_manual' AND q.auto_motivo LIKE 'pago_fuente_no_vigente%', 'segunda invalidación bloquea';
  RAISE NOTICE 'FACT_CONTROL_ME_SQL_OK';
 END $$;

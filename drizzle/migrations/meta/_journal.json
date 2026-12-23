@@ -1275,6 +1275,13 @@
       "when": 1798050798727,
       "tag": "0181_facturacion_control_moneda_extranjera",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1798051120682,
+      "tag": "0182_facturacion_cola_comprobante_desalineado",
+      "breakpoints": true
     }
   ]
 }
