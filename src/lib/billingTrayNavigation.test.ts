@@ -16,6 +16,9 @@ describe("billing navigation", () => {
     expect(updateBillingNavigation(params, "q", "Ana & Luis").get("from")).toBe("dashboard");
     expect(updateBillingNavigation(params, "q", "").has("q")).toBe(false);
   });
+  it("restores the foreign-currency control filter", () => {
+    expect(readBillingNavigation(new URLSearchParams("estado=moneda_extranjera")).estado).toBe("moneda_extranjera");
+  });
   it("opens only the exact student in a separate safe tab", () => {
     expect(billingStudentLink("2f0a26ff-0e42-483d-8f38-eab211fb63d0")).toEqual({
       to: "/admin/alumnos?alumno=2f0a26ff-0e42-483d-8f38-eab211fb63d0", target: "_blank", rel: "noopener noreferrer",

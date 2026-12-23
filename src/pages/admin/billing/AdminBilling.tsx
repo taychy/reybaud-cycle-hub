@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings2, Clock, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Settings2, Clock, AlertTriangle, CheckCircle2, Globe } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ManualInvoiceButton } from "./ManualInvoiceButton";
 import { TrayPendientes } from "./TrayPendientes";
@@ -86,6 +86,7 @@ export default function AdminBilling() {
 
       <div className="flex flex-wrap gap-2">
         <Indicator label="Pendientes de facturar" value={counts.pendientes} loading={counts.loading} icon={Clock} tone="bg-orange-500/10 text-orange-500" />
+        <Indicator label="Control moneda extranjera" value={counts.monedaExtranjera} loading={counts.loading} icon={Globe} tone="bg-yellow-500/10 text-yellow-600" />
         <Indicator label="Con problemas" value={counts.problemas} loading={counts.loading} icon={AlertTriangle} tone="bg-red-500/10 text-red-500" />
         <Indicator label="Emitidas del período" value={counts.emitidasPeriodo} loading={counts.loading} icon={CheckCircle2} tone="bg-emerald-500/10 text-emerald-500" />
       </div>

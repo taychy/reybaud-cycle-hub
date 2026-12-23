@@ -58,6 +58,7 @@ const AdminDashboard = () => {
             .from("facturacion_cola" as any)
             .select("id", { count: "exact", head: true })
             .eq("estado", "pendiente")
+            .eq("circuito", "operativa")
             .gte("pagado_at", `${today}T00:00:00`)
             .lte("pagado_at", `${today}T23:59:59.999`),
           supabase

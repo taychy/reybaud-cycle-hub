@@ -2,7 +2,9 @@ export const BILLING_TABS = ["pendientes", "problemas", "historial", "fiscal-bet
 export const BILLING_ORIGINS = ["todos", "escuela", "viajes", "tienda"] as const;
 export type BillingTab = typeof BILLING_TABS[number];
 export type BillingOrigin = typeof BILLING_ORIGINS[number];
-export type BillingQueueFilter = "pendiente" | "excluida";
+/** "moneda_extranjera": pendientes de viajes internacionales cobrados en EUR/USD (control contable, fuera de la cola en pesos). */
+export const BILLING_QUEUE_FILTERS = ["pendiente", "moneda_extranjera", "excluida"] as const;
+export type BillingQueueFilter = typeof BILLING_QUEUE_FILTERS[number];
 
 export function readBillingNavigation(params: URLSearchParams) {
   const tab = params.get("tab");
@@ -10,7 +12,7 @@ export function readBillingNavigation(params: URLSearchParams) {
   return {
     tab: BILLING_TABS.find((value) => value === tab) ?? "pendientes",
     origen: BILLING_ORIGINS.find((value) => value === origin) ?? "todos",
-    estado: (params.get("estado") === "excluida" ? "excluida" : "pendiente") as BillingQueueFilter,
+    estado: BILLING_QUEUE_FILTERS.find((value) => value === params.get("estado")) ?? "pendiente",
     search: params.get("q") ?? "",
   };
 }

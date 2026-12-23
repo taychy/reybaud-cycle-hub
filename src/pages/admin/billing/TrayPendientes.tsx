@@ -57,7 +57,7 @@ const GROUP_SOURCES: Record<string, SourceKind[]> = {
 };
 
 const COLS =
-  "id, source, referencia_tipo, referencia_id, alumno_id, cliente_nombre, cliente_cuit, concepto, monto, moneda, segmento, metodo_pago, origen_registro, pagado_at, estado, factura_id, emisor_resuelto_id, emisor_origen, cuenta_mp_id, servicio_desde, servicio_hasta, auto_estado, auto_motivo, excluida_facturacion, exclusion_por, exclusion_at, reinclusion_por, reinclusion_at";
+  "id, source, referencia_tipo, referencia_id, alumno_id, cliente_nombre, cliente_cuit, concepto, monto, moneda, segmento, metodo_pago, origen_registro, pagado_at, estado, factura_id, emisor_resuelto_id, emisor_origen, cuenta_mp_id, servicio_desde, servicio_hasta, auto_estado, auto_motivo, circuito, excluida_facturacion, exclusion_por, exclusion_at, reinclusion_por, reinclusion_at";
 
 interface ColaRow {
   id: string;
@@ -84,6 +84,7 @@ interface ColaRow {
   servicio_desde?: string | null;
   servicio_hasta?: string | null;
   auto_estado?: string | null;
+  circuito?: string | null;
   auto_motivo?: string | null;
   excluida_facturacion: boolean;
   exclusion_por: string | null;
@@ -128,10 +129,13 @@ export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChange
       let q = supabase
         .from("facturacion_cola" as any)
         .select(COLS)
-        .eq("estado", queueFilter)
+        .eq("estado", queueFilter === "excluida" ? "excluida" : "pendiente")
         .order("pagado_at", { ascending: false })
         .range(from, from + size - 1);
 
+      // Los viajes internacionales cobrados en EUR/USD se controlan aparte de la cola operativa en pesos.
+      if (queueFilter === "pendiente") q = q.eq("circuito", "operativa");
+      if (queueFilter === "moneda_extranjera") q = q.eq("circuito", "control_moneda_extranjera");
       if (periodStart && periodEnd) q = q.gte("pagado_at", periodStart).lt("pagado_at", periodEnd);
       if (origen !== "todos") q = q.in("source", GROUP_SOURCES[origen]);
       if (debounced) q = q.or(`cliente_nombre.ilike.%${debounced}%,concepto.ilike.%${debounced}%`);
@@ -233,7 +237,7 @@ export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChange
     try {
       const { data, error } = await supabase.rpc("rebuild_facturacion_cola" as any, {});
       if (error) throw error;
-      toast({ title: "Cola actualizada", description: `Se agregaron ${(data as any)?.inserted ?? 0} pagos nuevos.` });
+      toast({ title: "Cola actualizada", description: `Se agregaron ${(data as any)?.inserted ?? 0} cobros nuevos y se conciliaron ${(data as any)?.reconciled ?? 0} con su pago de origen.` });
       await load();
       onChanged?.();
     } catch (e: any) {
@@ -381,9 +385,10 @@ export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChange
           </SelectContent>
         </Select>
         <Select value={queueFilter} onValueChange={(value) => setFilter("estado", value)}>
-          <SelectTrigger className="w-40" aria-label="Estado de la cola"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-52" aria-label="Estado de la cola"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="pendiente">Pendientes</SelectItem>
+            <SelectItem value="moneda_extranjera">Control moneda extranjera</SelectItem>
             <SelectItem value="excluida">Excluidos</SelectItem>
           </SelectContent>
         </Select>
@@ -395,6 +400,13 @@ export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChange
           Buscar cobros nuevos
         </Button>
       </div>
+
+      {queueFilter === "moneda_extranjera" && (
+        <div className="rounded-lg border border-yellow-500/40 bg-yellow-500/5 px-3 py-2 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">Control contable en moneda extranjera</p>
+          <p>Cobros de viajes internacionales en EUR o USD. No entran en la facturación automática en pesos ni se cuentan como errores. Siguen registrados y pendientes de revisión fiscal manual: no implica exención.</p>
+        </div>
+      )}
 
       {selectable.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2">
@@ -421,7 +433,7 @@ export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChange
       {loading ? (
         <p className="text-sm text-muted-foreground text-center py-8">Cargando cobros...</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-8">{queueFilter === "excluida" ? "No hay cobros excluidos de facturación" : "No hay cobros pendientes de facturar"}{period ? ` cobrados en ${period.label}. Probá con otro período.` : "."}</p>
+        <p className="text-sm text-muted-foreground text-center py-8">{queueFilter === "excluida" ? "No hay cobros excluidos de facturación" : queueFilter === "moneda_extranjera" ? "No hay cobros en control de moneda extranjera" : "No hay cobros pendientes de facturar"}{period ? ` cobrados en ${period.label}. Probá con otro período.` : "."}</p>
       ) : (
         <div className="space-y-2">
           {rows.map((r) => {
@@ -454,6 +466,7 @@ export function TrayPendientes({ onChanged, refreshKey = 0, period }: { onChange
                     <p className="text-sm font-semibold text-foreground">{r.cliente_nombre}</p>
                     <span className={`text-[10px] px-1.5 py-0.5 rounded border ${ui.color}`}>{ui.label}</span>
                     {emitida && <Badge variant="default" className="text-[10px]">Facturada</Badge>}
+                    {r.circuito === "control_moneda_extranjera" && <Badge variant="outline" className="text-[10px] text-yellow-600 border-yellow-500/40">Control moneda extranjera</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground truncate">{r.concepto}</p>
                   {r.exclusion_at && <p className="text-xs text-muted-foreground">Excluido: {new Date(r.exclusion_at).toLocaleString("es-AR")} · Usuario {r.exclusion_por}</p>}

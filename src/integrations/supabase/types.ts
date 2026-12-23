@@ -8483,6 +8483,7 @@ export type Database = {
           auto_reevaluar_at: string | null
           auto_ultimo_error: string | null
           auto_ultimo_intento_at: string | null
+          circuito: string
           cliente_cuit: string | null
           cliente_nombre: string | null
           concepto: string
@@ -8532,6 +8533,7 @@ export type Database = {
             auto_reevaluar_at: string | null
             auto_ultimo_error: string | null
             auto_ultimo_intento_at: string | null
+            circuito: string
             cliente_cuit: string | null
             cliente_nombre: string | null
             concepto: string
@@ -8584,6 +8586,7 @@ export type Database = {
           auto_reevaluar_at?: string | null
           auto_ultimo_error?: string | null
           auto_ultimo_intento_at?: string | null
+          circuito?: string
           cliente_cuit?: string | null
           cliente_nombre?: string | null
           concepto: string
@@ -8634,6 +8637,7 @@ export type Database = {
           auto_reevaluar_at?: string | null
           auto_ultimo_error?: string | null
           auto_ultimo_intento_at?: string | null
+          circuito?: string
           cliente_cuit?: string | null
           cliente_nombre?: string | null
           concepto?: string
@@ -22052,6 +22056,15 @@ export type Database = {
         Args: { p_res: string; p_short?: boolean }
         Returns: string
       }
+      _fact_cola_circuito: {
+        Args: {
+          p_moneda: string
+          p_referencia_id: string
+          p_referencia_tipo: string
+          p_source: string
+        }
+        Returns: string
+      }
       _fact_cola_evaluar: {
         Args: {
           r: Omit<
@@ -22069,6 +22082,7 @@ export type Database = {
           auto_reevaluar_at: string | null
           auto_ultimo_error: string | null
           auto_ultimo_intento_at: string | null
+          circuito: string
           cliente_cuit: string | null
           cliente_nombre: string | null
           concepto: string
@@ -22115,6 +22129,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      _fact_cola_sync_reservation_payment: {
+        Args: {
+          p_origen?: string
+          p_payment_id: string
+          p_sync_concepto?: boolean
+        }
+        Returns: number
       }
       _fact_segmento_norm: { Args: { p: string }; Returns: string }
       _fact_unidades: { Args: { p_seg: string }; Returns: string[] }
@@ -23498,6 +23520,7 @@ export type Database = {
           auto_reevaluar_at: string | null
           auto_ultimo_error: string | null
           auto_ultimo_intento_at: string | null
+          circuito: string
           cliente_cuit: string | null
           cliente_nombre: string | null
           concepto: string
