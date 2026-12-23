@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Progress } from "@/components/ui/progress";
-import { formatPrice } from "@/lib/currency";
+import { anioFiscal, formatArsCentavos, rangoFiscal } from "@/lib/fiscalPeriodos";
 import { MONOTRIBUTO_CATEGORIAS } from "@/lib/monotributo";
 import { AlertTriangle, Settings2 } from "lucide-react";
 
@@ -21,6 +21,12 @@ interface Row {
   cupo_disponible: number | null;
   exceso_categoria: number | null;
   disponible_hasta_max_regimen: number | null;
+  facturado_app_calendario?: number | null;
+  facturado_historico_calendario?: number | null;
+  facturado_calendario?: number | null;
+  calendario_desde?: string | null;
+  periodo_12m_desde?: string | null;
+  periodo_hasta?: string | null;
 }
 
 interface Props {
@@ -53,10 +59,10 @@ export function BillingEmisorSummary({ refreshKey }: Props) {
     <div className="rounded-xl border border-border bg-card p-4 space-y-3">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <h3 className="text-sm font-heading font-semibold text-muted-foreground uppercase tracking-wider">
-          Control fiscal por emisor (últimos 12 meses)
+          Control fiscal por emisor
         </h3>
         <span className="text-[10px] text-muted-foreground">
-          Reybaud + histórico ARCA · notas de crédito descontadas · topes ARCA 01/08/2026
+          Neto de notas de crédito · cada comprobante se cuenta una sola vez · los topes y el cupo se miden sobre los últimos 12 meses
         </span>
       </div>
 
@@ -138,8 +144,11 @@ export function BillingEmisorSummary({ refreshKey }: Props) {
               </div>
 
               <div className="space-y-1.5">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Últimos 12 meses · {rangoFiscal(r.periodo_12m_desde, r.periodo_hasta)} · base del tope
+                </p>
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-lg font-bold text-foreground">{formatPrice(r.facturado_anual, "ARS")}</span>
+                  <span className="text-lg font-bold text-foreground">{formatArsCentavos(r.facturado_anual)}</span>
                   {pct !== null && <span className={`text-xs font-semibold ${pctClass}`}>{pct.toFixed(1)}%</span>}
                 </div>
 
@@ -147,14 +156,14 @@ export function BillingEmisorSummary({ refreshKey }: Props) {
                   <>
                     <Progress value={Math.min(pct ?? 0, 100)} className={progressClass} />
                     <div className="flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
-                      <span>Tope Cat. {r.categoria_monotributo || "—"}: {formatPrice(r.limite_anual_ars, "ARS")}</span>
+                      <span>Tope Cat. {r.categoria_monotributo || "—"}: {formatArsCentavos(r.limite_anual_ars)}</span>
                       {exceeded ? (
                         <span className="font-medium text-destructive">
-                          Supera Cat. {r.categoria_monotributo || "—"} en {formatPrice(r.exceso_categoria ?? 0, "ARS")}
+                          Supera Cat. {r.categoria_monotributo || "—"} en {formatArsCentavos(r.exceso_categoria ?? 0)}
                         </span>
                       ) : (
                         <span>
-                          Disponible <span className="font-medium text-foreground">{formatPrice(r.cupo_disponible ?? 0, "ARS")}</span>
+                          Disponible <span className="font-medium text-foreground">{formatArsCentavos(r.cupo_disponible ?? 0)}</span>
                         </span>
                       )}
                     </div>
@@ -168,19 +177,20 @@ export function BillingEmisorSummary({ refreshKey }: Props) {
               </div>
 
               <div className="rounded-md border border-border/50 bg-muted/20 px-2.5 py-2 text-[10px] text-muted-foreground space-y-1">
+                <p className="font-medium text-foreground">Subtotales de los últimos 12 meses</p>
                 <div className="flex items-center justify-between gap-3">
                   <span>Emitido desde Reybaud</span>
-                  <span className="font-medium text-foreground">{formatPrice(r.facturado_app_12m ?? 0, "ARS")}</span>
+                  <span className="font-medium text-foreground">{formatArsCentavos(r.facturado_app_12m ?? 0)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span>Histórico ARCA neto</span>
-                  <span className="font-medium text-foreground">{formatPrice(r.facturado_historico_12m ?? 0, "ARS")}</span>
+                  <span>Histórico ARCA neto (no repetido en Reybaud)</span>
+                  <span className="font-medium text-foreground">{formatArsCentavos(r.facturado_historico_12m ?? 0)}</span>
                 </div>
                 {nextIncomeCategory && remainingBeforeNextIncomeBand !== null && (movesUpByIncome || sameIncomeBandAsDeclared) && (
                   <div className="flex items-center justify-between gap-3 border-t border-border/40 pt-1">
                     <span>Siguiente rango por ingresos: Cat. {nextIncomeCategory.id}</span>
                     <span className="font-medium text-foreground">
-                      Faltan {formatPrice(remainingBeforeNextIncomeBand, "ARS")} para superar {inferredBand?.id}
+                      Faltan {formatArsCentavos(remainingBeforeNextIncomeBand)} para superar {inferredBand?.id}
                     </span>
                   </div>
                 )}
@@ -192,9 +202,27 @@ export function BillingEmisorSummary({ refreshKey }: Props) {
                 {r.disponible_hasta_max_regimen !== null && r.disponible_hasta_max_regimen !== undefined && inferredCategory !== "FUERA_REGIMEN" && (
                   <div className="flex items-center justify-between gap-3 border-t border-border/40 pt-1">
                     <span>Disponible hasta máximo del régimen</span>
-                    <span className="font-medium text-foreground">{formatPrice(r.disponible_hasta_max_regimen, "ARS")}</span>
+                    <span className="font-medium text-foreground">{formatArsCentavos(r.disponible_hasta_max_regimen)}</span>
                   </div>
                 )}
+              </div>
+
+              <div className="rounded-md border border-border/50 bg-muted/20 px-2.5 py-2 text-[10px] text-muted-foreground space-y-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium text-foreground">
+                    Año calendario {anioFiscal(r.calendario_desde)} · {rangoFiscal(r.calendario_desde, r.periodo_hasta)}
+                  </span>
+                  <span className="text-sm font-bold text-foreground">{formatArsCentavos(r.facturado_calendario)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span>Emitido desde Reybaud</span>
+                  <span className="font-medium text-foreground">{formatArsCentavos(r.facturado_app_calendario)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span>Histórico ARCA neto (no repetido en Reybaud)</span>
+                  <span className="font-medium text-foreground">{formatArsCentavos(r.facturado_historico_calendario)}</span>
+                </div>
+                <p>Informativo: no se usa para el tope ni para el cupo.</p>
               </div>
             </div>
           );

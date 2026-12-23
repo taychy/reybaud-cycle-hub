@@ -1261,6 +1261,13 @@
       "when": 1797960735280,
       "tag": "0179_get_public_class_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1798047629426,
+      "tag": "0180_emisor_facturado_anual_conciliado",
+      "breakpoints": true
     }
   ]
 }

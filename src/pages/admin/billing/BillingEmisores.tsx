@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Pencil, ShieldCheck, ShieldAlert, Zap, GraduationCap, Plane, ShoppingBag, AlertTriangle, Smartphone, Banknote, ArrowLeftRight, Hand } from "lucide-react";
 import { toast } from "sonner";
 import { formatPrice } from "@/lib/currency";
+import { anioFiscal, formatArsCentavos, rangoFiscal } from "@/lib/fiscalPeriodos";
 import { MONOTRIBUTO_CATEGORIAS, getTopeByCategoria } from "@/lib/monotributo";
 
 interface Emisor {
@@ -53,6 +54,10 @@ interface Facturado {
   porcentaje_uso: number | null;
   cupo_disponible: number | null;
   limite_anual_ars: number | null;
+  facturado_calendario?: number | null;
+  calendario_desde?: string | null;
+  periodo_12m_desde?: string | null;
+  periodo_hasta?: string | null;
 }
 
 type Segmento = "escuela" | "viajes" | "tienda";
@@ -409,7 +414,7 @@ export function BillingEmisores({ onDataChange }: BillingEmisoresProps = {}) {
                 {e.limite_anual_ars ? (
                   <div className="space-y-1 pt-2 border-t border-border">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Cupo anual</span>
+                      <span className="text-muted-foreground">Cupo · últimos 12 meses</span>
                       <span className={`font-semibold ${overLimit ? "text-destructive" : warnLimit ? "text-orange-500" : "text-foreground"}`}>
                         {usoPct?.toFixed(1) ?? "0"}%
                       </span>
@@ -419,13 +424,23 @@ export function BillingEmisores({ onDataChange }: BillingEmisoresProps = {}) {
                       className={overLimit ? "[&>div]:bg-destructive" : warnLimit ? "[&>div]:bg-orange-500" : ""}
                     />
                     <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                      <span>{formatPrice(fact?.facturado_anual ?? 0, "ARS")}</span>
-                      <span>de {formatPrice(e.limite_anual_ars, "ARS")}</span>
+                      <span>{formatArsCentavos(fact?.facturado_anual)}</span>
+                      <span>de {formatArsCentavos(e.limite_anual_ars)} (tope)</span>
                     </div>
                     {fact?.cupo_disponible !== null && fact?.cupo_disponible !== undefined && (
                       <p className="text-[10px] text-muted-foreground">
-                        Disponible: <span className="font-medium text-foreground">{formatPrice(fact.cupo_disponible, "ARS")}</span>
+                        Disponible: <span className="font-medium text-foreground">{formatArsCentavos(fact.cupo_disponible)}</span>
                       </p>
+                    )}
+                    {fact && (
+                      <div className="pt-1 text-[10px] text-muted-foreground space-y-0.5">
+                        <p>Neto últimos 12 meses: {rangoFiscal(fact.periodo_12m_desde, fact.periodo_hasta)}</p>
+                        <p>
+                          Neto año calendario {anioFiscal(fact.calendario_desde)} ({rangoFiscal(fact.calendario_desde, fact.periodo_hasta)}):{" "}
+                          <span className="font-medium text-foreground">{formatArsCentavos(fact.facturado_calendario)}</span>
+                          {" "}· informativo, no define el cupo
+                        </p>
+                      </div>
                     )}
                   </div>
                 ) : (

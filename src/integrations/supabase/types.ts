@@ -20630,6 +20630,7 @@ export type Database = {
       }
       emisor_facturado_anual: {
         Row: {
+          calendario_desde: string | null
           categoria_monotributo: string | null
           categoria_por_ingresos: string | null
           cuit: string | null
@@ -20639,12 +20640,18 @@ export type Database = {
           exceso_categoria: number | null
           facturado_anual: number | null
           facturado_app_12m: number | null
+          facturado_app_calendario: number | null
+          facturado_calendario: number | null
           facturado_historico_12m: number | null
+          facturado_historico_calendario: number | null
           limite_anual_ars: number | null
           limite_max_regimen: number | null
           limite_vigencia_desde: string | null
           nombre_fiscal: string | null
           notas_credito_app_12m: number | null
+          notas_credito_app_calendario: number | null
+          periodo_12m_desde: string | null
+          periodo_hasta: string | null
           porcentaje_uso: number | null
         }
         ComputedFields: never
