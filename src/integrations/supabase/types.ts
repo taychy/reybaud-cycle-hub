@@ -17781,6 +17781,85 @@ export type Database = {
         }
         Relationships: []
       }
+      suscripcion_imputacion_estado_log: {
+        Row: {
+          accion: string
+          actor: string | null
+          created_at: string
+          detalle: string | null
+          estado_anterior: string
+          estado_nuevo: string
+          id: string
+          imputacion_id: string | null
+          imputado: number
+          saldo_pendiente: number
+          suscripcion_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accion: string
+          actor?: string | null
+          created_at?: string
+          detalle?: string | null
+          estado_anterior: string
+          estado_nuevo: string
+          id?: string
+          imputacion_id?: string | null
+          imputado?: number
+          saldo_pendiente?: number
+          suscripcion_id: string
+        }
+        Update: {
+          accion?: string
+          actor?: string | null
+          created_at?: string
+          detalle?: string | null
+          estado_anterior?: string
+          estado_nuevo?: string
+          id?: string
+          imputacion_id?: string | null
+          imputado?: number
+          saldo_pendiente?: number
+          suscripcion_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "suscripcion_imputacion_estado_log_suscripcion_id_fkey"
+            columns: ["suscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "suscripciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "suscripcion_imputacion_estado_log_suscripcion_id_fkey"
+            columns: ["suscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "vw_inconsistencias_early_renewal"
+            referencedColumns: ["obligacion_id"]
+          },
+          {
+            foreignKeyName: "suscripcion_imputacion_estado_log_suscripcion_id_fkey"
+            columns: ["suscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "vw_inconsistencias_early_renewal"
+            referencedColumns: ["pago_id"]
+          },
+          {
+            foreignKeyName: "suscripcion_imputacion_estado_log_suscripcion_id_fkey"
+            columns: ["suscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "vw_programa_posibles_duplicados"
+            referencedColumns: ["suscripcion_1_id"]
+          },
+          {
+            foreignKeyName: "suscripcion_imputacion_estado_log_suscripcion_id_fkey"
+            columns: ["suscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "vw_programa_posibles_duplicados"
+            referencedColumns: ["suscripcion_2_id"]
+          },
+        ]
+      }
       suscripciones: {
         Row: {
           alumno_id: string
@@ -25377,6 +25456,10 @@ export type Database = {
         Args: { p_reservation_id: string }
         Returns: undefined
       }
+      reconciliar_suscripcion_por_imputaciones: {
+        Args: { _imputacion_id?: string; _suscripcion_id: string }
+        Returns: string
+      }
       reconciliar_tarea_whatsapp_grupo: {
         Args: {
           p_actor_uid?: string
@@ -25921,6 +26004,15 @@ export type Database = {
         }[]
       }
       run_financial_regression_tests_core: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          detalle: string
+          estado: string
+          nombre: string
+          test: number
+        }[]
+      }
+      run_imputacion_estado_regression_tests: {
         Args: Record<PropertyKey, never>
         Returns: {
           detalle: string
