@@ -45,4 +45,3 @@
 - San Luis payment previews are informational only; do not materialize installments or ledger entries from them. Why: native terms acceptance and payment integration must precede payable instructions.
 
 - Monthly checkout resolves pending prices by period server-side, rejects mismatched presented totals and preserves paid rows. Why: no month drift or unexpected charges.
-- Imputaciones a mensualidades: estado solo vía `reconciliar_suscripcion_por_imputaciones` (trigger en `pagos_imputaciones`); cambia solo `estado`, con historial. Why: sin doble reconocimiento.
