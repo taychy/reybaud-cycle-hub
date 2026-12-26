@@ -324,21 +324,29 @@ async function loadRecipients(supabase: any, filters: SegmentFilters, out: Exclu
 
   // --- MARKETING CONTACTS ---
   if (audience.includes("marketing")) {
-    let q = supabase.from("marketing_contacts").select(
-      "id, email, nombre, apellido, tipo, tags, opt_in_marketing, last_campaign_sent_at"
-    );
-    if (!filters.marketing_include_opt_out) q = q.eq("opt_in_marketing", true);
-    if (filters.marketing_tipos?.length) q = q.in("tipo", filters.marketing_tipos);
-    if (filters.marketing_tags?.length) q = q.overlaps("tags", filters.marketing_tags);
-    // Frequency cap (7 días)
-    if (!filters.marketing_ignore_frequency) {
-      const cutoff = new Date(Date.now() - FREQUENCY_DAYS * 24 * 60 * 60 * 1000).toISOString();
-      // last_campaign_sent_at IS NULL OR <= cutoff
-      q = q.or(`last_campaign_sent_at.is.null,last_campaign_sent_at.lte.${cutoff}`);
+    const make = () => {
+      let q = supabase.from("marketing_contacts").select(
+        "id, email, nombre, apellido, tipo, tags, opt_in_marketing, last_campaign_sent_at"
+      );
+      if (!filters.marketing_include_opt_out) q = q.eq("opt_in_marketing", true);
+      if (filters.marketing_tipos?.length) q = q.in("tipo", filters.marketing_tipos);
+      if (filters.marketing_tags?.length) q = q.overlaps("tags", filters.marketing_tags);
+      // Frequency cap (7 días): last_campaign_sent_at IS NULL OR <= cutoff
+      if (!filters.marketing_ignore_frequency) {
+        const cutoff = new Date(Date.now() - FREQUENCY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        q = q.or(`last_campaign_sent_at.is.null,last_campaign_sent_at.lte.${cutoff}`);
+      }
+      return q;
+    };
+    // Lectura completa por páginas (la base supera las 1000 filas); un error corta la operación.
+    const data: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error } = await make().order("id").range(from, from + 999);
+      if (error) throw error;
+      data.push(...(page || []));
+      if ((page || []).length < 1000) break;
     }
-    const { data, error } = await q;
-    if (error) throw error;
-    rows.push(...(data || []).map((m: any) => ({
+    rows.push(...data.map((m: any) => ({
       id: m.id,
       email: m.email,
       nombre: m.nombre,
@@ -580,7 +588,14 @@ Deno.serve(async (req) => {
       if (!slActive) return rows;
       const r = computeSanLuisAudience(await loadSanLuisData(admin, brevoGetJson, Date.now()));
       slCounts = r.counts;
-      return rows.filter((x: any) => x.contact_type === "marketing" && r.allowed.has(String(x.email).trim().toLowerCase()));
+      // Misma lista segura para vista previa y envío: una sola fila por dirección habilitada.
+      const once = new Set<string>();
+      return rows.filter((x: any) => {
+        const e = String(x.email).trim().toLowerCase();
+        if (x.contact_type !== "marketing" || !r.allowed.has(e) || once.has(e)) return false;
+        once.add(e);
+        return true;
+      });
     };
 
     if (body.mode === "preview_count") {

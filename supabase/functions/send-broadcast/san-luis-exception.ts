@@ -60,102 +60,210 @@ export function templateMismatch(tpl: any, subject: string | undefined, contentH
 }
 
 export interface SlData {
-  contacts: any[];      // marketing_contacts (todos)
-  alumnos: any[];       // id, email, fusionada_en, emails_adicionales
-  reservations: any[];  // de los dos eventos
-  participants: any[];  // event_participants de esas reservas
-  externals: any[];     // event_external_participants de esas reservas
+  contacts: any[];      // marketing_contacts (todos, con o sin opt-in)
+  alumnos: any[];       // fichas, incluidas las fusionadas
+  aliases?: any[];      // alumno_auth_aliases
+  reservations: any[];  // de los dos eventos (Full y Mini)
+  participants: any[];  // event_participants de esos eventos
+  externals: any[];     // event_external_participants
+  suppressed?: any[];   // suppressed_emails
   brevoBlocked: Set<string>; // emails con bloqueo, queja, rebote duro o baja en los envíos de RELEVO
 }
 
 export interface SlResult { allowed: Set<string>; counts: Record<string, number> }
 
 const isLive = (r: any) => r.reservation_status !== "cancelada" && r.estado !== "cancelada" && !r.cancelled_at;
+const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+export const validEmail = (e: string) => EMAIL_RE.test(e) && !e.includes("..") && !/\.invalid$/.test(e);
 
-/** Decisión pura: emails habilitados para esta campaña, uno por persona. */
+const fakeDigits = (d: string) =>
+  /^(\d)\1+$/.test(d) || /(\d)\1{6}$/.test(d) || /1234567|7654321|0123456/.test(d);
+
+/** Clave de teléfono completo y fiable (AR con o sin 54, 9, 0 y 15); null si es corto, ambiguo o ficticio. */
+export function phoneKey(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s || /[a-z]/i.test(s) || /[\/;,|]/.test(s)) return null; // texto o más de un número en el campo
+  const intl = /^(\+|00)/.test(s);
+  let d = s.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (intl && !d.startsWith("54")) return d.length >= 10 && d.length <= 15 && !fakeDigits(d) ? `i${d}` : null;
+  if (d.startsWith("54") && d.length >= 12) d = d.slice(2);
+  if (d.startsWith("0")) d = d.slice(1);
+  if (d.startsWith("9") && d.length >= 11) d = d.slice(1);
+  if (d.startsWith("0")) d = d.slice(1);
+  if (d.length === 12) {
+    for (const n of [2, 3, 4]) if (d.slice(n, n + 2) === "15") { d = d.slice(0, n) + d.slice(n + 2); break; }
+  }
+  return d.length === 10 && !fakeDigits(d) ? `ar${d}` : null;
+}
+
+const GENERIC = new Set(["sin", "nombre", "cliente", "contacto", "test", "prueba", "alumno", "invitado", "usuario", "anonimo", "na"]);
+/** Nombre y apellido completos normalizados; null si falta una parte o es genérico (p. ej. «CR1»). */
+export function nameKey(nombre: unknown, apellido: unknown): string | null {
+  const raw = `${nombre ?? ""} ${apellido ?? ""}`;
+  if (/\d/.test(raw)) return null;
+  const t = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-zñ]+/).filter(Boolean);
+  if (t.length < 2 || t.some((x) => x.length < 2 || GENERIC.has(x)) || t.join("").length < 7) return null;
+  return [...new Set(t)].sort().join(" ");
+}
+
+/** Un teléfono repetido en demasiados registros distintos no identifica a una persona. */
+const MAX_PHONE_OWNERS = 6;
+
+/**
+ * Decisión pura: emails habilitados para esta campaña, uno por persona.
+ * Las identidades se unen de forma transitiva por ficha raíz, correos (principal, adicionales y alias),
+ * vínculos de participante/reserva y teléfono completo fiable. Si cualquier dirección de la persona
+ * tiene baja, supresión, bloqueo de Brevo, reserva vigente o es de prueba, se excluye el grupo entero.
+ * No modifica datos: solo decide el público de esta campaña.
+ */
 export function computeSanLuisAudience(d: SlData): SlResult {
   const byId = new Map<string, any>(d.alumnos.map((a) => [a.id, a]));
   const rootOf = (id: string | null | undefined): string | null => {
     let cur = id ? byId.get(id) : null;
-    for (let i = 0; cur && i < 6; i++) {
-      if (!cur.fusionada_en) return cur.id;
-      cur = byId.get(cur.fusionada_en);
+    for (let i = 0; cur && i < 8; i++) {
+      const next = cur.fusionada_en ? byId.get(cur.fusionada_en) : null;
+      if (!next) return cur.id;
+      cur = next;
     }
-    return null;
+    return cur?.id ?? null;
   };
-  const emailPids = new Map<string, Set<string>>(), pidEmails = new Map<string, Set<string>>(), principal = new Set<string>();
+
+  // --- Unión transitiva de identidades ---
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    let r = x;
+    while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+    if (!parent.has(r)) parent.set(r, r);
+    for (let c = x; c !== r;) { const n = parent.get(c)!; parent.set(c, r); c = n; }
+    return r;
+  };
+  const union = (a: string | null, b: string | null) => {
+    if (!a || !b) return;
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent.set(ra < rb ? rb : ra, ra < rb ? ra : rb);
+  };
+  const E = (raw: unknown) => { const e = norm(raw); return e ? `e:${e}` : null; };
+  const A = (id: unknown) => { const r = rootOf(id as string); return r ? `a:${r}` : null; };
+  const phoneLinks: [string, string][] = [];
+  const names: [string, string][] = [];
+  const phone = (node: string | null, raw: unknown) => { const k = phoneKey(raw); if (node && k) phoneLinks.push([k, node]); };
+  const name = (node: string | null, n: unknown, a: unknown) => { const k = nameKey(n, a); if (node && k) names.push([k, node]); };
+
+  const principal = new Map<string, number>(); // email principal de ficha raíz → 0 activa, 1 otra
   for (const a of d.alumnos) {
-    const pid = rootOf(a.id);
-    if (!pid) continue;
-    const add = (raw: unknown, main: boolean) => {
-      const e = norm(raw);
-      if (!e) return;
-      (emailPids.get(e) ?? emailPids.set(e, new Set()).get(e)!).add(pid);
-      (pidEmails.get(pid) ?? pidEmails.set(pid, new Set()).get(pid)!).add(e);
-      if (main) principal.add(`${pid}|${e}`);
-    };
-    add(a.email, true);
-    for (const x of a.emails_adicionales || []) add(x, false);
+    const node = A(a.id);
+    if (!node) continue;
+    union(node, E(a.email));
+    for (const x of a.emails_adicionales || []) union(node, E(x));
+    phone(node, a.telefono);
+    name(node, a.nombre, a.apellido);
+    if (!a.fusionada_en && norm(a.email)) principal.set(norm(a.email), norm(a.estado) === "activo" ? 0 : 1);
   }
-  const pidOf = (c: any): string | null => {
-    const linked = rootOf(c.alumno_id ?? c.source_alumno_id);
-    if (linked) return linked;
-    const s = emailPids.get(norm(c.email));
-    return s?.size ? [...s].sort()[0] : null;
+  for (const al of d.aliases || []) union(A(al.alumno_id), E(al.email));
+  for (const x of d.externals) {
+    const node = `x:${x.id}`;
+    union(node, E(x.email));
+    phone(node, x.telefono);
+    name(node, x.nombre, x.apellido);
+  }
+  const liveNodes: string[] = [];
+  const liveIds = new Set<string>();
+  for (const r of d.reservations) {
+    const node = `r:${r.id}`;
+    union(node, A(r.alumno_id));
+    union(node, E(r.external_email));
+    if (r.external_participant_id) union(node, `x:${r.external_participant_id}`);
+    name(node, r.external_first_name, r.external_last_name);
+    if (isLive(r)) {
+      liveIds.add(r.id);
+      liveNodes.push(node);
+      if (r.event_participant_id) union(node, `p:${r.event_participant_id}`);
+    }
+  }
+  for (const p of d.participants) {
+    const node = `p:${p.id}`;
+    union(node, E(p.email));
+    name(node, p.first_name, p.last_name);
+    if (p.event_reservation_id && liveIds.has(p.event_reservation_id)) union(node, `r:${p.event_reservation_id}`);
+  }
+  for (const c of d.contacts) {
+    const node = `c:${c.id}`;
+    union(node, E(c.email));
+    union(node, A(c.alumno_id));
+    union(node, A(c.source_alumno_id));
+    if (c.source_event_participant_id) union(node, `p:${c.source_event_participant_id}`);
+    phone(node, c.telefono);
+    phone(node, c.telefono_normalizado);
+    name(node, c.nombre, c.apellido);
+  }
+  // Teléfonos: se unen solo los que identifican a pocas personas (antes de unir por teléfono).
+  const owners = new Map<string, Set<string>>();
+  for (const [k, node] of phoneLinks) (owners.get(k) ?? owners.set(k, new Set()).get(k)!).add(find(node));
+  let telefonosDescartados = 0;
+  const okPhones = new Set<string>();
+  for (const [k, o] of owners) { if (o.size > MAX_PHONE_OWNERS) telefonosDescartados++; else okPhones.add(k); }
+  const gruposAntes = new Set(d.contacts.map((c) => find(`c:${c.id}`))).size;
+  for (const [k, node] of phoneLinks) if (okPhones.has(k)) union(node, `t:${k}`);
+
+  const groupPhones = new Map<string, Set<string>>(), groupNames = new Map<string, Set<string>>();
+  for (const [k, node] of phoneLinks) if (okPhones.has(k)) { const g = find(node); (groupPhones.get(g) ?? groupPhones.set(g, new Set()).get(g)!).add(k); }
+  for (const [k, node] of names) { const g = find(node); (groupNames.get(g) ?? groupNames.set(g, new Set()).get(g)!).add(k); }
+  const hasPhone = (g: string) => !!groupPhones.get(g)?.size;
+
+  // --- Motivos que excluyen al grupo completo ---
+  const flag = (nodes: Iterable<string | null>) => { const s = new Set<string>(); for (const n of nodes) if (n) s.add(find(n)); return s; };
+  const gBaja = flag(d.contacts.filter((c) => c.opt_out_at).map((c) => `c:${c.id}`));
+  const gSup = flag((d.suppressed || []).map((x) => E(x.email)));
+  const gBrevo = flag([...d.brevoBlocked].map((e) => E(e)));
+  const gLive = flag(liveNodes);
+  const gTest = flag([...SL.testAlumnoIds.map((id) => A(id) ?? `a:${id}`), ...SL.testEmails.map((e) => E(e))]);
+
+  const counts: Record<string, number> = {
+    contactos_leidos: d.contacts.length, base: 0, baja_expresa: 0, supresion_local: 0, prueba: 0, reserva_vigente: 0,
+    brevo: 0, duplicado_persona: 0, homonimo_sin_corroborar: 0, elegibles: 0,
+    unidos_por_telefono: 0, telefonos_descartados: telefonosDescartados,
   };
-  const cs = d.contacts.map((c) => ({ ...c, email: norm(c.email), pid: pidOf(c) }));
-
-  const live = d.reservations.filter(isLive);
-  const liveIds = new Set(live.map((r) => r.id));
-  const resPids = new Set<string>(), resEmails = new Set<string>();
-  for (const r of live) {
-    const p = rootOf(r.alumno_id);
-    if (p) { resPids.add(p); for (const e of pidEmails.get(p) || []) resEmails.add(e); }
-    if (norm(r.external_email)) resEmails.add(norm(r.external_email));
-  }
-  const partIds = new Set(live.map((r) => r.event_participant_id).filter(Boolean));
-  for (const p of d.participants) if ((liveIds.has(p.event_reservation_id) || partIds.has(p.id)) && norm(p.email)) resEmails.add(norm(p.email));
-  const extIds = new Set(live.map((r) => r.external_participant_id).filter(Boolean));
-  for (const x of d.externals) if (extIds.has(x.id) && norm(x.email)) resEmails.add(norm(x.email));
-  // Personas alcanzadas por el mail de una reserva (aunque escriban desde otra dirección).
-  for (const c of cs) if (c.pid && resEmails.has(c.email)) resPids.add(c.pid);
-  for (const e of [...resEmails]) for (const p of emailPids.get(e) || []) resPids.add(p);
-
-  const testPids = new Set(SL.testAlumnoIds.map((id) => rootOf(id)).filter(Boolean) as string[]);
-  const testEmails = new Set<string>(SL.testEmails);
-  for (const p of testPids) for (const e of pidEmails.get(p) || []) testEmails.add(e);
-
-  const outEmails = new Set<string>(), outPids = new Set<string>();
-  for (const c of cs) if (c.opt_out_at) { outEmails.add(c.email); if (c.pid) outPids.add(c.pid); }
-
-  const brevoPids = new Set<string>();
-  for (const e of d.brevoBlocked) for (const p of emailPids.get(e) || []) brevoPids.add(p);
-  for (const c of cs) if (c.pid && d.brevoBlocked.has(c.email)) brevoPids.add(c.pid);
-
-  const counts: Record<string, number> = { base: 0, baja_expresa: 0, prueba: 0, reserva_vigente: 0, duplicado_persona: 0, antes_bloqueos_brevo: 0, brevo: 0, elegibles: 0 };
-  let rows = cs.filter((c) => c.opt_in_marketing === true && !c.opt_out_at && c.email.includes("@") && !/\.invalid$/.test(c.email));
+  let rows = d.contacts
+    .map((c) => ({ ...c, email: norm(c.email), g: find(`c:${c.id}`) }))
+    .filter((c) => c.opt_in_marketing === true && !c.opt_out_at && validEmail(c.email));
   counts.base = rows.length;
   const step = (key: string, keep: (c: any) => boolean) => {
     const next = rows.filter(keep);
     counts[key] = rows.length - next.length;
     rows = next;
   };
-  step("baja_expresa", (c) => !outEmails.has(c.email) && !(c.pid && outPids.has(c.pid)));
-  step("prueba", (c) => !testEmails.has(c.email) && !(c.pid && testPids.has(c.pid)));
-  step("reserva_vigente", (c) => !resEmails.has(c.email) && !(c.pid && resPids.has(c.pid)));
-  // Una vez por persona y por email: primero el email principal de la ficha.
-  const rank = (c: any) => (c.pid && principal.has(`${c.pid}|${c.email}`) ? 0 : 1) * 2 + (c.es_email_secundario ? 1 : 0);
+  step("baja_expresa", (c) => !gBaja.has(c.g));
+  step("supresion_local", (c) => !gSup.has(c.g));
+  step("prueba", (c) => !gTest.has(c.g));
+  step("reserva_vigente", (c) => !gLive.has(c.g));
+  step("brevo", (c) => !gBrevo.has(c.g));
+  // Una dirección por identidad: principal de ficha vigente, no secundario, con teléfono normalizado, id estable.
+  const rank = (c: any) => (principal.get(c.email) ?? 2) * 4 + (c.es_email_secundario ? 2 : 0) + (c.telefono_normalizado ? 0 : 1);
   rows.sort((a, b) => rank(a) - rank(b) || String(a.id).localeCompare(String(b.id)));
   const seen = new Set<string>();
-  step("duplicado_persona", (c) => {
-    const k = c.pid ? `p:${c.pid}` : `e:${c.email}`;
-    if (seen.has(k) || seen.has(`e:${c.email}`)) return false;
-    seen.add(k); seen.add(`e:${c.email}`);
+  step("duplicado_persona", (c) => (seen.has(c.g) ? false : (seen.add(c.g), true)));
+
+  // Mismo nombre y apellido sin teléfonos que corroboren: no se fusiona, pero el alternativo queda apartado.
+  // Dos homónimos con teléfonos identificables y distintos son personas distintas y se conservan.
+  const blocked = new Set<string>([...gBaja, ...gSup, ...gTest, ...gLive, ...gBrevo]);
+  const blockedByName = new Map<string, string[]>();
+  for (const g of blocked) for (const k of groupNames.get(g) || []) (blockedByName.get(k) ?? blockedByName.set(k, []).get(k)!).push(g);
+  const distinct = (a: string, b: string) => hasPhone(a) && hasPhone(b);
+  const keptByName = new Map<string, string[]>();
+  const order = (c: any) => (c.g.startsWith("a:") || principal.has(c.email) ? 0 : 2) + (hasPhone(c.g) ? 0 : 1);
+  rows.sort((a, b) => order(a) - order(b) || rank(a) - rank(b) || String(a.id).localeCompare(String(b.id)));
+  step("homonimo_sin_corroborar", (c) => {
+    const ks = [...(groupNames.get(c.g) || [])];
+    for (const k of ks) {
+      if ((blockedByName.get(k) || []).some((b) => !distinct(c.g, b))) return false;
+      if ((keptByName.get(k) || []).some((o) => !distinct(c.g, o))) return false;
+    }
+    for (const k of ks) (keptByName.get(k) ?? keptByName.set(k, []).get(k)!).push(c.g);
     return true;
   });
-  counts.antes_bloqueos_brevo = rows.length;
-  step("brevo", (c) => !d.brevoBlocked.has(c.email) && !(c.pid && brevoPids.has(c.pid)));
   counts.elegibles = rows.length;
+  counts.unidos_por_telefono = gruposAntes - new Set(d.contacts.map((c) => find(`c:${c.id}`))).size;
   return { allowed: new Set(rows.map((c) => c.email)), counts };
 }
 
@@ -187,32 +295,37 @@ export async function loadBrevoBlocked(getJson: (path: string) => Promise<any>, 
   return out;
 }
 
-/** Lecturas completas por páginas; cualquier error corta el envío. */
+/** Lecturas completas por páginas y verificadas contra el conteo exacto; cualquier diferencia o error corta. */
 export async function loadSanLuisData(admin: any, getJson: (path: string) => Promise<any>, nowMs: number): Promise<SlData> {
-  const all = async (make: () => any) => {
+  const all = async (label: string, make: (cols: string, opts?: any) => any, cols: string) => {
     const acc: any[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await make().order("id").range(from, from + 999);
+      const { data, error } = await make(cols).order("id").range(from, from + 999);
       if (error) throw error;
       acc.push(...(data || []));
-      if ((data || []).length < 1000) return acc;
+      if ((data || []).length < 1000) break;
     }
+    const { count, error } = await make("id", { count: "exact", head: true });
+    if (error) throw error;
+    if (count == null || count !== acc.length || new Set(acc.map((r) => r.id)).size !== acc.length) {
+      throw new Error(`Lectura incompleta de ${label}; no se envía.`);
+    }
+    return acc;
   };
-  const [contacts, alumnos, reservations, brevoBlocked] = await Promise.all([
-    all(() => admin.from("marketing_contacts").select("id, email, opt_in_marketing, opt_out_at, alumno_id, source_alumno_id, es_email_secundario")),
-    all(() => admin.from("alumnos").select("id, email, fusionada_en, emails_adicionales")),
-    all(() => admin.from("event_reservations")
-      .select("id, alumno_id, reservation_status, estado, cancelled_at, external_email, external_participant_id, event_participant_id")
-      .in("event_id", [...SL.eventIds])),
+  const from = (t: string) => (cols: string, opts?: any) => admin.from(t).select(cols, opts);
+  const ev = (t: string) => (cols: string, opts?: any) => admin.from(t).select(cols, opts).in("event_id", [...SL.eventIds]);
+  const [contacts, alumnos, aliases, reservations, participants, externals, suppressed, brevoBlocked] = await Promise.all([
+    all("contactos", from("marketing_contacts"),
+      "id, email, nombre, apellido, telefono, telefono_normalizado, opt_in_marketing, opt_out_at, alumno_id, source_alumno_id, source_event_participant_id, es_email_secundario"),
+    all("fichas", from("alumnos"), "id, email, nombre, apellido, telefono, estado, fusionada_en, emails_adicionales"),
+    all("alias", from("alumno_auth_aliases"), "id, alumno_id, email"),
+    all("reservas", ev("event_reservations"),
+      "id, alumno_id, reservation_status, estado, cancelled_at, external_email, external_first_name, external_last_name, external_participant_id, event_participant_id"),
+    all("participantes", ev("event_participants"), "id, email, first_name, last_name, event_reservation_id"),
+    all("externos", from("event_external_participants"), "id, email, nombre, apellido, telefono"),
+    all("supresiones", from("suppressed_emails"), "id, email"),
     loadBrevoBlocked(getJson, nowMs),
   ]);
-  const [participants, externals] = await Promise.all([
-    all(() => admin.from("event_participants").select("id, email, event_reservation_id").in("event_id", [...SL.eventIds])),
-    (async () => {
-      const ids = [...new Set(reservations.map((r: any) => r.external_participant_id).filter(Boolean))];
-      return ids.length ? all(() => admin.from("event_external_participants").select("id, email").in("id", ids)) : [];
-    })(),
-  ]);
   if (!contacts.length || !alumnos.length) throw new Error("Lectura de contactos incompleta; no se envía.");
-  return { contacts, alumnos, reservations, participants, externals, brevoBlocked };
+  return { contacts, alumnos, aliases, reservations, participants, externals, suppressed, brevoBlocked };
 }
