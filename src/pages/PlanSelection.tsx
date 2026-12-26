@@ -1344,8 +1344,7 @@ const PlanSelection = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {visiblePlanes.map((plan, index) => {
-                const isPopular = index === 0 && !onlyPausa;
+              {visiblePlanes.map((plan) => {
                 const unit = catalogPriceUnit(plan as any);
                 const isSelected = selected === plan.id;
                 const basePrice = plan.tipo === "programa" && plan.precio_promocional ? plan.precio_promocional : plan.precio;
@@ -1361,11 +1360,6 @@ const PlanSelection = () => {
                       isSelected ? "ring-2 ring-primary card-glow" : "hover:ring-1 hover:ring-border"
                     } glass-card`}
                   >
-                    {isPopular && (
-                      <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full gold-gradient text-xs font-heading font-semibold uppercase tracking-wider text-primary-foreground">
-                        Más elegido
-                      </div>
-                    )}
                     <div className="space-y-4">
                       <div>
                         <h3 className="text-lg font-heading font-semibold uppercase tracking-wider text-foreground">{plan.nombre}</h3>
@@ -1421,9 +1415,9 @@ const PlanSelection = () => {
                         </p>
                       )}
                       {(() => {
-                        const feats = Array.isArray(plan.features) && plan.features.length > 0
-                          ? plan.features
-                          : [{ text: "Acceso a entrenamientos", included: true }];
+                        if (plan.categoria === "pausa") return null;
+                        const feats = Array.isArray(plan.features) ? plan.features : [];
+                        if (feats.length === 0) return null;
                         return (
                           <ul className="space-y-1.5">
                             {feats.map((f, i) => (
