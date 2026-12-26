@@ -8,6 +8,9 @@ const decorateRsvpRecipients = async (a: any, rows: any[], f: any, t = false) =>
   decorateDatePollRecipients(a, await decorateRsvpOnly(a, rows, f, t), f, t);
 const markRsvpSent = async (a: any, r: any, f: any, t = false) => { await markRsvpOnly(a, r, f, t); await markDatePollSent(a, r, f, t); };
 
+import {
+  computeSanLuisAudience, isSanLuisException, loadSanLuisData, sanLuisGateError, SL, templateMismatch,
+} from "./san-luis-exception.ts";
 import { keepAllowedEstados, loadPlanActivoIds, missingEstadoError, recheckStudentRecipient } from "./segment-eligibility.ts";
 import {
   alumnoBlockMotivo, emailBlockMotivo, isStaffFicha, operativoError, planFiltroOf, resumenMotivos, tipoEnvioOf,
@@ -509,7 +512,14 @@ Deno.serve(async (req) => {
     if (filters.marketing_ignore_frequency && body.mode !== "test") {
       const reason = (filters.marketing_frequency_reason || "").trim();
       const subj = (body.subject || "").trim();
-      if (reason.length < 15 || (body.mode !== "preview_count" && !FREQUENCY_EXCEPTION_SUBJECTS.includes(subj))) {
+      // Excepción única de San Luis (26/12/2026): reglas propias, más estrictas.
+      const slErr = isSanLuisException(filters) ? sanLuisGateError(filters, body.mode, body.subject, Date.now()) : null;
+      if (slErr) {
+        return new Response(JSON.stringify({ error: slErr }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (!isSanLuisException(filters) && (reason.length < 15 || (body.mode !== "preview_count" && !FREQUENCY_EXCEPTION_SUBJECTS.includes(subj)))) {
         return new Response(JSON.stringify({
           error: "La excepción a la frecuencia de 7 días requiere motivo y solo está autorizada para campañas aprobadas.",
         }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -543,9 +553,31 @@ Deno.serve(async (req) => {
 
     const excludedSet = new Set((body.excluded_emails || []).map((e) => e.toLowerCase()));
 
+    // Público de la excepción de San Luis: mismo cálculo en vivo para vista previa y envío.
+    // Si falla una lectura (base o Brevo) se corta con error y no se envía a nadie.
+    const slActive = isSanLuisException(filters) && (body.mode === "preview_count" || body.mode === "send");
+    let slCounts: Record<string, number> | undefined;
+    const applySanLuis = async (rows: any[]) => {
+      if (!slActive) return rows;
+      const getJson = async (path: string) => {
+        for (let attempt = 0; ; attempt++) {
+          const res = await fetch(`${GATEWAY_URL}${path}`, {
+            headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": BREVO_API_KEY!, Accept: "application/json" },
+          });
+          if (res.ok) return await res.json();
+          const txt = await res.text();
+          if (attempt >= 3 || ![429, 500, 502, 503].includes(res.status)) throw new Error(`Lectura de Brevo fallida [${res.status}]: ${txt.slice(0, 200)}`);
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        }
+      };
+      const r = computeSanLuisAudience(await loadSanLuisData(admin, getJson, Date.now()));
+      slCounts = r.counts;
+      return rows.filter((x: any) => x.contact_type === "marketing" && r.allowed.has(String(x.email).trim().toLowerCase()));
+    };
+
     if (body.mode === "preview_count") {
       const excluded: Excluded[] = [];
-      const rows = await filterRsvpRecipients(admin, await loadRecipients(admin, filters, excluded), filters);
+      const rows = await applySanLuis(await filterRsvpRecipients(admin, await loadRecipients(admin, filters, excluded), filters));
       const filtered = rows.filter((r: any) => !excludedSet.has(r.email.toLowerCase()));
       const al = filtered.filter((r: any) => r.contact_type === "alumno");
       const mapped = filtered.map((r: any) => ({
@@ -567,6 +599,7 @@ Deno.serve(async (req) => {
         },
         excluded_summary: resumenMotivos(excluded),
         excluded: body.include_full_list ? excluded : undefined,
+        san_luis_exception: slCounts,
         count: filtered.length,
         sample: mapped.slice(0, 5),
         recipients: body.include_full_list ? mapped : undefined,
@@ -627,7 +660,17 @@ Deno.serve(async (req) => {
           status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const allRecipients = await filterRsvpRecipients(admin, await loadRecipients(admin, filters), filters);
+      if (slActive) {
+        const { data: tpl, error: tplErr } = await admin.from("broadcast_templates")
+          .select("subject, content_html").eq("id", SL.templateId).maybeSingle();
+        const tErr = tplErr ? "No se pudo leer la plantilla autorizada; no se envía." : templateMismatch(tpl, body.subject, body.content_html);
+        if (tErr) {
+          return new Response(JSON.stringify({ error: tErr }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+      const allRecipients = await applySanLuis(await filterRsvpRecipients(admin, await loadRecipients(admin, filters), filters));
       const recipients = await decorateRsvpRecipients(admin,
         allRecipients.filter((r: any) => !excludedSet.has(r.email.toLowerCase())), filters);
       if (!recipients.length) {
