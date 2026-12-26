@@ -153,6 +153,9 @@ const statusConfig: Record<string, {
   },
 };
 
+statusConfig.pausa = statusConfig.pausada;
+statusConfig.conciliado = statusConfig.conciliada;
+
 const formatDate = (dateStr: string | null) => {
   if (!dateStr) return "—";
   try {
