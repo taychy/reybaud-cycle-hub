@@ -1,4 +1,7 @@
-import { accessSummary, catalogPriceUnit, installmentNote, isOfferedToStudent, openPlanIds } from "@/lib/portalPagos";
+import {
+  INSTITUTIONAL_WHATSAPP_URL, accessSummary, catalogPriceUnit, installmentNote, isManagedContract, isOfferedToStudent,
+  offersInstallments, openPlanIds,
+} from "@/lib/portalPagos";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
@@ -127,6 +130,10 @@ const PlanSelection = () => {
   const [rawPlanes, setPlanes] = useState<Plan[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Plan de un contrato propio que llega desde Mis planes y pagos para continuar su pago.
+  const [managedPlanId] = useState<string | null>(() =>
+    localStorage.getItem("alumno_pay_pending_skip") === "1" ? localStorage.getItem("alumno_preselect_plan_id") : null);
+  const [managedOnlyIds, setManagedOnlyIds] = useState<Set<string>>(new Set());
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<CheckoutStep>("select-plan");
@@ -201,8 +208,12 @@ const PlanSelection = () => {
   const isUpgradeFlow = !!upgradeFromSubId && !!upgradePreselectPlanId;
   // Llegada desde "Pausar" (portal o mail): se muestra solo el plan de pausa, si existe.
   const [searchParams] = useSearchParams();
-  const onlyPausa = searchParams.get("categoria") === "pausa" && planes.some((p) => p.categoria === "pausa");
-  const visiblePlanes = onlyPausa ? planes.filter((p) => p.categoria === "pausa") : planes;
+  const wantsPausa = searchParams.get("categoria") === "pausa";
+  const onlyPausa = wantsPausa && planes.some((p) => p.categoria === "pausa");
+  // Pidió pausar y hoy no hay un plan de pausa para ofrecer: se explica, no se muestra otra cosa en su lugar.
+  const pausaUnavailable = wantsPausa && !loading && !onlyPausa;
+  // Un contrato propio que llega para pagarse no es una oferta: no se lista en el catálogo.
+  const visiblePlanes = (onlyPausa ? planes.filter((p) => p.categoria === "pausa") : planes).filter((p) => !managedOnlyIds.has(p.id));
   const { applyDiscount, isSecondActivityForNew, discounts, loading: discountsLoading } = useStudentDiscounts(alumnoId);
 
 
@@ -223,10 +234,12 @@ const PlanSelection = () => {
           everPlanIds: new Set(((ownSubs as any[]) ?? []).map((r) => r.plan_id as string)),
           openPlanIds: openPlanIds(((ownSubs as any[]) ?? []) as any),
         };
-        // Oferta al alumno (regla única en portalPagos.ts): pausa siempre; planes de prueba y programas
-        // con inscripción cerrada solo si tiene un contrato propio todavía abierto; ocultos solo para renovar.
-        // El historial no se toca: se ve en Mis planes y pagos.
-        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => isOfferedToStudent(p, own));
+        // Oferta al alumno (regla única en portalPagos.ts): pausa siempre; planes de prueba y programas con
+        // inscripción cerrada nunca; ocultos solo para renovar. Un contrato propio abierto que llega para
+        // pagarse se carga aparte y no se lista. El historial se ve en Mis planes y pagos.
+        const allPlans = ((data as any[]) || []) as Plan[];
+        const planesData = allPlans.filter((p: any) => isOfferedToStudent(p, own) || isManagedContract(p, own, managedPlanId));
+        setManagedOnlyIds(new Set(planesData.filter((p: any) => !isOfferedToStudent(p, own)).map((p) => p.id)));
         const programIds = planesData.filter(p => p.tipo === "programa" && p.max_inscripciones).map(p => p.id);
         if (programIds.length > 0) {
           const { data: counts } = await supabase.rpc("get_program_inscriptions_count", { p_plan_ids: programIds } as any);
@@ -457,7 +470,14 @@ const PlanSelection = () => {
   const paymentReady = checkoutReady && !discountsLoading;
 
   // Does selected plan support cuotas?
-  const hasCuotas = selectedPlan?.tipo === "programa" && selectedPlan?.cuotas_cantidad && selectedPlan?.cuota_valor;
+  // Las cuotas del plan son sin descuento: con beca o descuento no se ofrecen sin ajustar.
+  const hasCuotas = !!selectedDiscount && offersInstallments(selectedPlan, { base: selectedDiscount.original, final: selectedDiscount.final });
+  useEffect(() => {
+    if (step === "select-modality" && selectedPlan && selectedDiscount && !discountsLoading && !hasCuotas) {
+      setModality("total");
+      setStep("select-method");
+    }
+  }, [step, selectedPlan, selectedDiscount, discountsLoading, hasCuotas]);
 
   // Compute step number for progress indicator
   const getStepNumber = (): number => {
@@ -1312,6 +1332,15 @@ const PlanSelection = () => {
               {onlyPausa && (
                 <Button variant="ghost" size="sm" onClick={() => navigate("/planes?returnTo=/alumno/pagos")}>Ver todos los planes</Button>
               )}
+              {pausaUnavailable && (
+                <div role="status" className="max-w-md mx-auto rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-4 space-y-2 text-left">
+                  <p className="text-sm font-semibold text-foreground">Hoy no hay una pausa disponible para elegir acá</p>
+                  <p className="text-sm text-muted-foreground">No se aplicó ningún cambio en tu plan. Escribinos y vemos tu pausa con administración.</p>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>
+                  </Button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -1371,7 +1400,7 @@ const PlanSelection = () => {
                           <p className="text-sm text-muted-foreground">
                             {note.kind === "cuotas" && <>o {note.cantidad} cuotas de {formatPrice(note.valor, plan.moneda)}</>}
                             {note.kind === "bonificado" && "Bonificado al 100 %: no tenés nada que pagar."}
-                            {note.kind === "a_confirmar" && `También en ${note.cantidad} cuotas: el valor con tu descuento se muestra antes de pagar.`}
+                            {note.kind === "coordinar" && "Con tu descuento se paga el total. Si preferís cuotas, coordinalo por WhatsApp."}
                           </p>
                         );
                       })()}
@@ -1530,7 +1559,7 @@ const PlanSelection = () => {
 
         {/* STEP 2 (programs only): Select Modality */}
 
-        {step === "select-modality" && selectedPlan && selectedDiscount && (
+        {step === "select-modality" && selectedPlan && selectedDiscount && hasCuotas && (
           <div className="max-w-lg mx-auto space-y-6">
             <CheckoutSummaryCard
               planName={selectedPlan.nombre}

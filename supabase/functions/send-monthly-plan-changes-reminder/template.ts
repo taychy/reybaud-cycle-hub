@@ -21,6 +21,12 @@ export function arToday(now: Date): { y: number; m: number; d: number } {
   return { y: get("year"), m: get("month"), d: get("day") };
 }
 
+/** Ventana de la tarea programada: día 25, de 10:00 a 10:59 de Buenos Aires (cron «0 13 25 * *»). */
+export function isScheduledWindow(now: Date): boolean {
+  const hour = parseInt(new Intl.DateTimeFormat("en-GB", { timeZone: AR_TZ, hour: "2-digit", hour12: false }).format(now), 10);
+  return arToday(now).d === 25 && hour === 10;
+}
+
 /**
  * Fecha límite (día 28) y mes al que aplican los cambios, siempre en Buenos Aires.
  * Si el 28 de este mes ya pasó, se usa el del mes siguiente: nunca una fecha vencida.
@@ -43,16 +49,22 @@ export function reminderDates(now: Date) {
   };
 }
 
-/** Solo se reclama saldo real > 0 de períodos recientes; lo antiguo se revisa aparte, nunca por mail. */
+/**
+ * Solo se reclama por mail un saldo real > 0 con período identificable (inicio y fin) y en pesos.
+ * Sin corte por antigüedad. Lo que no cumple no se reclama por mail: se ve en el portal.
+ */
 export function claimablePendientes(rows: PendienteRow[] | null | undefined): PendienteRow[] {
-  return (rows ?? []).filter((r) => !r.es_historica && Number(r.saldo) > 0.01);
+  const iso = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v);
+  return (rows ?? []).filter((r) =>
+    Number(r.saldo) > 0.01 && iso(r.periodo_inicio) && iso(r.periodo_fin) &&
+    String(r.moneda ?? "").toUpperCase() === "ARS" && !!r.suscripcion_id);
 }
 
 export function formatMoney(amount: number | string, moneda?: string | null): string {
   const n = Number(amount) || 0;
   const cur = (moneda || "ARS").toUpperCase();
   const txt = n.toLocaleString("es-AR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
-  return cur === "ARS" ? `$ ${txt}` : `${cur} ${txt}`;
+  return cur === "ARS" ? `$ ${txt} ARS` : `${cur} ${txt}`;
 }
 
 const dmy = (iso: string) => { const [y, m, d] = iso.substring(0, 10).split("-"); return `${d}/${m}/${y.slice(-2)}`; };
@@ -98,7 +110,7 @@ export function buildReminderEmail(input: ReminderEmailInput): { subject: string
   const intro = input.hasPlan
     ? p(`Si para <strong>${nextMonth}</strong> querés cambiar de plan, pausar o pedir la baja, avisanos hasta el <strong>${deadlineText}</strong>. Así organizamos los grupos con tiempo.`) +
       p(`Si querés seguir igual, no tenés que hacer ningún cambio en tu plan.`)
-    : p(`Hoy no vemos un plan vigente a tu nombre. Si querés entrenar en <strong>${nextMonth}</strong>, podés elegir tu plan desde la app hasta el <strong>${deadlineText}</strong>, o escribirnos y lo vemos juntos.`);
+    : p(`Hoy no vemos un plan vigente a tu nombre. Si querés entrenar en <strong>${nextMonth}</strong>, podés elegir tu plan desde la app o escribirnos y lo vemos juntos.`);
 
   const debtBlock = debts.length === 0 ? "" : `
     <div style="border:1px solid #fdba74;background:#fff7ed;border-radius:12px;padding:16px;margin:24px 0 0;">
@@ -107,8 +119,8 @@ export function buildReminderEmail(input: ReminderEmailInput): { subject: string
       <div style="${font}font-size:15px;line-height:1.5;color:#1a1a1a;margin:0 0 10px;">
         <strong>${esc(d.plan_nombre || "Mensualidad")}</strong> · ${formatPeriodo(d.periodo_inicio, d.periodo_fin)}<br/>
         Saldo pendiente: <strong>${formatMoney(d.saldo, d.moneda)}</strong>
-      </div>`).join("")}
-      <a href="${app}/alumno/pagos?action=pagar&amp;sub=${encodeURIComponent(debts[0].suscripcion_id)}" style="${font}display:block;background:#9a3412;color:#ffffff;border-radius:10px;padding:13px 16px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;">Ver mi pendiente</a>
+      </div>
+      <a href="${app}/alumno/pagos?action=pagar&amp;sub=${encodeURIComponent(d.suscripcion_id)}" style="${font}display:block;background:#9a3412;color:#ffffff;border-radius:10px;padding:13px 16px;margin:0 0 14px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;">Ver este pendiente</a>`).join("")}
       <p style="${font}font-size:13px;line-height:1.5;color:#7c2d12;margin:10px 0 0;">Si ya lo pagaste, escribinos por WhatsApp y lo revisamos.</p>
     </div>`;
 

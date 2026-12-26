@@ -31,9 +31,10 @@ import BottomNav from "@/components/BottomNav";
 import RequestBajaDialog from "@/components/student/RequestBajaDialog";
 import type { Tables } from "@/integrations/supabase/types";
 import {
-  INSTITUTIONAL_WHATSAPP_URL, formatPeriodo, parsePortalAction, paymentStanding, resolvePortalAction,
-  splitPendientes, vencimientoLabel, type PendienteMensualidad,
+  DEBT_PAY_COPY, INSTITUTIONAL_WHATSAPP_URL, debtPayment, formatPeriodo, parsePortalAction, paymentStanding,
+  realPendientes, resolvePortalAction, vencimientoLabel, type PendienteMensualidad,
 } from "@/lib/portalPagos";
+import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { todayAR } from "@/lib/scheduledTariff";
 
 type Alumno = Tables<"alumnos">;
@@ -61,6 +62,8 @@ interface SubscriptionRecord {
     permite_auto_cobro?: boolean;
     categoria?: string | null;
     moneda?: string | null;
+    tipo?: string | null;
+    tipo_consumo?: string | null;
   } | null;
   descuento: {
     nombre: string;
@@ -180,7 +183,14 @@ const StudentPayments = () => {
   const [pendientes, setPendientes] = useState<PendienteMensualidad[] | null>(null);
   const [actionNotice, setActionNotice] = useState<{ title: string; body: string; offerPlans: boolean } | null>(null);
   const [highlightSubId, setHighlightSubId] = useState<string | null>(null);
-  const [oldDebtsOpen, setOldDebtsOpen] = useState(false);
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [retryingPend, setRetryingPend] = useState(false);
+  // Saldo canónico de mensualidades. Si la consulta falla devuelve null: no se afirma ni deuda ni "al día".
+  const fetchPendientes = async (alumnoId: string): Promise<PendienteMensualidad[] | null> => {
+    const { data, error } = await supabase.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoId });
+    if (error) return null;
+    return ((data ?? []) as PendienteMensualidad[]).map((r) => ({ ...r, saldo: Number(r.saldo), importe: r.importe == null ? null : Number(r.importe) }));
+  };
   const toggleExpanded = (id: string) => {
     setExpandedIds(prev => {
       const next = new Set(prev);
@@ -214,7 +224,7 @@ const StudentPayments = () => {
 
       const { data: subs } = await supabase
         .from("suscripciones")
-        .select("id, estado, created_at, fecha_inicio, fecha_fin, mp_status, auto_renovacion, auto_cobro_activo, mp_preapproval_id, mp_preapproval_status, cancelada_at, plan_id, descuento_id, precio_base, precio_final, planes(nombre, precio, frecuencia, permite_auto_cobro, categoria, moneda), descuentos(nombre, valor, tipo, categoria)")
+        .select("id, estado, created_at, fecha_inicio, fecha_fin, mp_status, auto_renovacion, auto_cobro_activo, mp_preapproval_id, mp_preapproval_status, cancelada_at, plan_id, descuento_id, precio_base, precio_final, planes(nombre, precio, frecuencia, permite_auto_cobro, categoria, moneda, tipo, tipo_consumo), descuentos(nombre, valor, tipo, categoria)")
         .eq("alumno_id", alumnoData.id)
         .order("created_at", { ascending: false });
 
@@ -236,15 +246,15 @@ const StudentPayments = () => {
           descuento_id: s.descuento_id,
           precio_base: s.precio_base,
           precio_final: s.precio_final,
-          plan: s.planes ? { nombre: s.planes.nombre, precio: s.planes.precio, frecuencia: s.planes.frecuencia, permite_auto_cobro: s.planes.permite_auto_cobro ?? false, categoria: s.planes.categoria ?? null, moneda: s.planes.moneda ?? null } : null,
+          plan: s.planes ? { nombre: s.planes.nombre, precio: s.planes.precio, frecuencia: s.planes.frecuencia, permite_auto_cobro: s.planes.permite_auto_cobro ?? false, categoria: s.planes.categoria ?? null, moneda: s.planes.moneda ?? null, tipo: s.planes.tipo ?? null, tipo_consumo: s.planes.tipo_consumo ?? null } : null,
           descuento: s.descuentos ? { nombre: s.descuentos.nombre, valor: s.descuentos.valor, tipo: s.descuentos.tipo, categoria: s.descuentos.categoria } : null,
         }));
         setSubscriptions(mapped);
       }
 
       // Pendientes reales: misma fuente que el recordatorio mensual. Si falla, no se muestra deuda ni "al día".
-      const { data: pend, error: pendErr } = await supabase.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoData.id });
-      if (!cancelled) setPendientes(pendErr ? null : ((pend ?? []) as PendienteMensualidad[]).map((r) => ({ ...r, saldo: Number(r.saldo), importe: r.importe == null ? null : Number(r.importe) })));
+      const pend = await fetchPendientes(alumnoData.id);
+      if (!cancelled) setPendientes(pend);
 
       // Cargar facturas aprobadas del alumno para mostrar botón "Descargar factura"
       const { data: facts } = await supabase
@@ -346,7 +356,7 @@ const StudentPayments = () => {
     const step = resolvePortalAction(action, {
       hasManageablePlan: !!manageable,
       onPausa: manageable?.plan?.categoria === "pausa",
-      pendingCount: splitPendientes(pendientes).recientes.length,
+      pendingCount: realPendientes(pendientes).length,
     });
     const scrollTo = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     // Limpiar la URL antes de actuar para que no se repita al refrescar
@@ -581,7 +591,92 @@ const StudentPayments = () => {
     navigate("/planes?returnTo=/alumno/pagos");
   };
 
-  const { recientes: pendRecientes, historicas: pendHistoricas } = splitPendientes(pendientes);
+  const pendReales = realPendientes(pendientes);
+  const quotedOf = (sub: SubscriptionRecord) => sub.precio_final ?? sub.precio_base ?? sub.plan?.precio ?? null;
+  const debtSubOf = (sub: SubscriptionRecord) => ({
+    id: sub.id, cancelada_at: sub.cancelada_at, fecha_inicio: sub.fecha_inicio, fecha_fin: sub.fecha_fin, effective: getEffectiveStatus(sub),
+  });
+  // undefined = sin saldo para esa suscripción; null = no se pudo consultar.
+  const rowFor = (subId: string) => (pendientes === null ? null : pendReales.find((r) => r.suscripcion_id === subId));
+  // Solo las mensualidades tienen saldo canónico acá; programas y clases sueltas siguen su propio circuito.
+  const isMensualidad = (sub: SubscriptionRecord) => (sub.plan?.tipo ?? "suscripcion") === "suscripcion" && (sub.plan?.tipo_consumo ?? "mensual") === "mensual";
+
+  const retryPendientes = async () => {
+    if (!alumno?.id) return;
+    setRetryingPend(true);
+    try { setPendientes(await fetchPendientes(alumno.id)); } finally { setRetryingPend(false); }
+  };
+
+  // Pago de un pendiente: se revalida saldo y cotización en el momento del clic y solo se abre el pago
+  // de esa misma suscripción y período. Nunca renueva otro período ni cobra el total por un saldo parcial.
+  const payDebt = async (sub: SubscriptionRecord) => {
+    if (readOnly || !alumno?.id || payingId) return;
+    setPayingId(sub.id);
+    try {
+      const fresh = await fetchPendientes(alumno.id);
+      setPendientes(fresh);
+      const row = fresh === null ? null : realPendientes(fresh).find((r) => r.suscripcion_id === sub.id);
+      let quoted: number | null = null;
+      const inicio = sub.fecha_inicio?.substring(0, 10);
+      if (row && inicio) {
+        try {
+          const q = await getPendingSubscriptionQuote(alumno.id, sub.plan_id, sub.id, inicio);
+          if (q && q.id === sub.id && q.fecha_inicio === inicio) quoted = q.precio_final;
+        } catch { quoted = null; }
+      }
+      const res = debtPayment({ row, sub: debtSubOf(sub), today: todayAR(), quoted });
+      if (res.mode !== "checkout") {
+        toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY[res.motivo] });
+        return;
+      }
+      clearEarlyRenewal();
+      clearReuseSubId();
+      setReuseSubId(sub.id);
+      localStorage.setItem("registro_alumno_id", alumno.id);
+      localStorage.setItem("alumno_preselect_plan_id", sub.plan_id);
+      localStorage.setItem("alumno_pay_pending_skip", "1");
+      navigate("/planes?returnTo=/alumno/pagos");
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  const whatsappButton = (label: string) => (
+    <Button variant="outline" className="w-full" asChild>
+      <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">{label}</a>
+    </Button>
+  );
+
+  // Misma decisión para "Pendientes de pago" y para la tarjeta del plan.
+  const renderDebtAction = (sub: SubscriptionRecord | undefined, row: PendienteMensualidad | null | undefined, label: string) => {
+    if (row === null) {
+      return (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">No pudimos consultar tu saldo en este momento.</p>
+          <Button variant="outline" className="w-full" disabled={retryingPend} onClick={retryPendientes}>{retryingPend ? "Consultando..." : "Reintentar"}</Button>
+        </div>
+      );
+    }
+    const gate = debtPayment({ row, sub: sub ? debtSubOf(sub) : null, today: todayAR(), quoted: sub ? quotedOf(sub) : null });
+    if (gate.mode === "checkout" && sub && !readOnly) {
+      return (
+        <Button variant="gold" className="w-full" disabled={payingId !== null} onClick={() => payDebt(sub)}>
+          {payingId === sub.id ? "Verificando..." : label}
+        </Button>
+      );
+    }
+    if (gate.mode === "coordinar" && gate.motivo === "cubierta") {
+      return <p className="text-xs text-muted-foreground">No figura saldo pendiente para este período. Si tenés dudas, escribinos.</p>;
+    }
+    return (
+      <div className="space-y-2">
+        {row && <p className="text-xs text-foreground">Saldo pendiente: <strong>{formatPrice(row.saldo, row.moneda || "ARS")}</strong></p>}
+        {gate.mode === "coordinar" && <p className="text-xs text-muted-foreground">{DEBT_PAY_COPY[gate.motivo]}</p>}
+        {whatsappButton("Coordinar el pago por WhatsApp")}
+      </div>
+    );
+  };
+
   const standing = paymentStanding({
     pendientes,
     activePlans: activeSubs.map((s) => ({ precio: s.precio_final ?? s.precio_base ?? s.plan?.precio ?? 0 })),
@@ -640,15 +735,25 @@ const StudentPayments = () => {
 
           {/* ──────── Estado de pagos (saldo real) ──────── */}
           <section id="estado-pagos" aria-label="Estado de pagos" className="scroll-mt-4 space-y-3">
+            {standing === "desconocido" && (
+              <div className="rounded-xl border border-border bg-card/60 p-4 space-y-2">
+                <p className="text-sm text-foreground">No pudimos consultar tu estado de pagos en este momento.</p>
+                <p className="text-xs text-muted-foreground">No significa que tengas ni que no tengas saldo pendiente. Probá de nuevo en un momento.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" disabled={retryingPend} onClick={retryPendientes}>{retryingPend ? "Consultando..." : "Reintentar"}</Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>
+                  </Button>
+                </div>
+              </div>
+            )}
             {standing === "pendiente" && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
                 <h2 className="text-sm font-heading font-semibold uppercase tracking-wider text-foreground">
-                  Pendientes de pago ({pendRecientes.length})
+                  Pendientes de pago ({pendReales.length})
                 </h2>
-                {pendRecientes.map((d) => {
-                  const sub = activeSubs.find((s) => s.id === d.suscripcion_id);
-                  const eff = sub ? getEffectiveStatus(sub) : null;
-                  const payable = !!sub && (eff === "pendiente" || eff === "pago_pendiente");
+                {pendReales.map((d) => {
+                  const sub = subscriptions.find((s) => s.id === d.suscripcion_id);
                   const venc = vencimientoLabel(d.periodo_fin, hoyAR);
                   const parcial = d.importe != null && d.saldo < d.importe - 0.01;
                   return (
@@ -664,15 +769,7 @@ const StudentPayments = () => {
                           {parcial && <p className="text-[11px] text-muted-foreground">de {formatPrice(d.importe!, d.moneda || "ARS")}</p>}
                         </div>
                       </div>
-                      {payable && !readOnly ? (
-                        <Button variant="gold" className="w-full" onClick={() => goToCheckoutFor(sub!, eff === "pendiente")}>
-                          Pagar este pendiente
-                        </Button>
-                      ) : (
-                        <Button variant="outline" className="w-full" asChild>
-                          <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Coordinar el pago por WhatsApp</a>
-                        </Button>
-                      )}
+                      {renderDebtAction(sub, d, "Pagar este pendiente")}
                     </div>
                   );
                 })}
@@ -693,32 +790,6 @@ const StudentPayments = () => {
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-center gap-2 text-sm text-foreground">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Tu plan está bonificado al 100 %: no tenés nada que pagar.
               </div>
-            )}
-            {pendHistoricas.length > 0 && (
-              <Collapsible open={oldDebtsOpen} onOpenChange={setOldDebtsOpen}>
-                <CollapsibleTrigger asChild>
-                  <button type="button" className="w-full flex items-center justify-between gap-2 rounded-xl border border-border bg-card/60 px-4 py-3 text-left">
-                    <span className="text-xs text-muted-foreground">
-                      Períodos anteriores con saldo en revisión ({pendHistoricas.length})
-                    </span>
-                    <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${oldDebtsOpen ? "rotate-180" : ""}`} />
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="pt-2 space-y-2">
-                  <p className="text-xs text-muted-foreground px-1">
-                    Son períodos antiguos que figuran con saldo. No se cobran desde acá ni frenan tu plan actual: si ya los pagaste o querés regularizarlos, escribinos y los revisamos.
-                  </p>
-                  {pendHistoricas.map((d) => (
-                    <div key={d.suscripcion_id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card/50 px-3 py-2">
-                      <span className="text-xs text-foreground min-w-0 truncate">{d.plan_nombre || "Mensualidad"} · {formatPeriodo(d.periodo_inicio, d.periodo_fin)}</span>
-                      <span className="text-xs text-foreground shrink-0">{formatPrice(d.saldo, d.moneda || "ARS")}</span>
-                    </div>
-                  ))}
-                  <Button variant="outline" size="sm" className="w-full" asChild>
-                    <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
-                  </Button>
-                </CollapsibleContent>
-              </Collapsible>
             )}
           </section>
 
@@ -788,12 +859,18 @@ const StudentPayments = () => {
                         effectiveStatus === "acceso_pausado" ||
                         effectiveStatus === "vencida"
                       ) {
-                        const skip = effectiveStatus === "pendiente";
-                        return (
-                          <Button variant="gold" size="lg" className="w-full shadow-lg" onClick={() => goToCheckout(skip)}>
-                            Pagar este plan
-                          </Button>
-                        );
+                        // Mensualidad: misma decisión que "Pendientes de pago" (saldo canónico, mismo período, sin renovar).
+                        if (isMensualidad(sub)) return renderDebtAction(sub, rowFor(sub.id), "Pagar este plan");
+                        // Programas y clases sueltas: solo se continúa el pago de este mismo contrato, si sigue vigente.
+                        const vigente = !!sub.fecha_fin && sub.fecha_fin.substring(0, 10) >= hoyAR;
+                        if (effectiveStatus === "pendiente" && vigente && !readOnly) {
+                          return (
+                            <Button variant="gold" size="lg" className="w-full shadow-lg" onClick={() => goToCheckout(true)}>
+                              Pagar este plan
+                            </Button>
+                          );
+                        }
+                        return whatsappButton("Coordinar el pago por WhatsApp");
                       }
 
                       if (effectiveStatus === "pendiente_verificacion") {

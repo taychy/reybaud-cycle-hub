@@ -81,7 +81,7 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
                 <li><span className="text-foreground">Cuándo aplica:</span> cuando administración la aprueba. No se fija una fecha automática; si necesitás que sea desde un día puntual, indicalo en el comentario del paso siguiente.</li>
                 <li><span className="text-foreground">Mientras está en revisión:</span> tus planes y tu acceso siguen igual, y podés cancelar la solicitud.</li>
                 <li><span className="text-foreground">Al aprobarse:</span> se cancelan tus planes vigentes y la renovación automática, y dejás de tener acceso a entrenamientos y comunidad.</li>
-                <li><span className="text-foreground">Pagos:</span> lo ya pagado no se reintegra ni queda como saldo. Si tenés un pendiente, administración lo revisa con vos.</li>
+                <li><span className="text-foreground">Pagos:</span> enviar la solicitud no genera cobros ni cambia lo que ya pagaste. Si tenés un saldo pendiente o una consulta sobre un pago, administración lo revisa con vos.</li>
                 <li>Tu historial (pagos, reservas, facturas) se conserva y podés volver más adelante eligiendo un plan.</li>
               </ul>
             </div>

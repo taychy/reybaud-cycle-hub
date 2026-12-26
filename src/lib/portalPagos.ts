@@ -38,7 +38,7 @@ export interface PortalContext {
   hasManageablePlan: boolean;
   /** Ese plan vigente es una pausa. */
   onPausa: boolean;
-  /** Cantidad de mensualidades pendientes recientes (saldo real). */
+  /** Cantidad de mensualidades con saldo real pendiente. */
   pendingCount: number;
 }
 
@@ -89,14 +89,14 @@ export interface StandingInput {
   activePlans: { precio: number }[];
 }
 
-export function splitPendientes(rows: PendienteMensualidad[] | null) {
-  const valid = (rows ?? []).filter((r) => Number(r.saldo) > 0.01);
-  return { recientes: valid.filter((r) => !r.es_historica), historicas: valid.filter((r) => r.es_historica) };
+/** Mensualidades con saldo real. No hay corte por antigüedad: un saldo viejo sigue siendo saldo. */
+export function realPendientes(rows: PendienteMensualidad[] | null): PendienteMensualidad[] {
+  return (rows ?? []).filter((r) => Number(r.saldo) > 0.01);
 }
 
 export function paymentStanding({ pendientes, activePlans }: StandingInput): PaymentStanding {
   if (pendientes === null) return "desconocido";
-  if (splitPendientes(pendientes).recientes.length > 0) return "pendiente";
+  if (realPendientes(pendientes).length > 0) return "pendiente";
   if (activePlans.length === 0) return "sin_plan";
   if (activePlans.every((p) => Number(p.precio) <= 0)) return "bonificado";
   return "al_dia";
@@ -122,6 +122,57 @@ export function vencimientoLabel(fin: string | null, today: string): string | nu
   return fin.substring(0, 10) < today ? `Venció el ${dmy(fin)}` : `Vence el ${dmy(fin)}`;
 }
 
+// ---------------------------------------------------------------- Pago de un pendiente
+
+export type DebtPayMotivo = "incierta" | "cubierta" | "no_reutilizable" | "fuera_de_periodo" | "parcial" | "importe_distinto";
+export type DebtPay = { mode: "checkout" } | { mode: "coordinar"; motivo: DebtPayMotivo };
+
+export interface DebtSub {
+  id: string;
+  cancelada_at?: string | null;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  /** Estado efectivo que muestra el portal. */
+  effective: string;
+}
+
+const same = (a: number, b: number) => Math.abs(a - b) <= 0.01;
+
+/**
+ * ¿Se puede pagar este pendiente desde el portal? Solo cuando el checkout cobra exactamente ese saldo:
+ * misma suscripción, todavía sin pagar y reutilizable, período vigente hoy, sin pagos parciales y con
+ * el importe cotizado igual al saldo total. En cualquier otro caso se coordina: nunca se renueva otro
+ * período ni se cobra el total por un saldo parcial.
+ *  - `row` undefined = no hay saldo para esa suscripción (cubierta); null = no se pudo consultar.
+ *  - `quoted` = importe que cobraría el checkout (cotización del servidor o, antes del clic, el contratado).
+ */
+export function debtPayment(input: {
+  row: PendienteMensualidad | null | undefined;
+  sub: DebtSub | null | undefined;
+  today: string;
+  quoted: number | null | undefined;
+}): DebtPay {
+  const { row, sub, today, quoted } = input;
+  if (row === null) return { mode: "coordinar", motivo: "incierta" };
+  if (row === undefined || !(Number(row.saldo) > 0.01)) return { mode: "coordinar", motivo: "cubierta" };
+  if (!sub || sub.id !== row.suscripcion_id || sub.cancelada_at || sub.effective !== "pendiente") return { mode: "coordinar", motivo: "no_reutilizable" };
+  const ini = sub.fecha_inicio?.substring(0, 10), fin = sub.fecha_fin?.substring(0, 10);
+  if (!ini || !fin || ini > today || fin < today) return { mode: "coordinar", motivo: "fuera_de_periodo" };
+  if (row.periodo_inicio?.substring(0, 10) !== ini || row.periodo_fin?.substring(0, 10) !== fin) return { mode: "coordinar", motivo: "fuera_de_periodo" };
+  if (row.importe == null || !same(Number(row.saldo), Number(row.importe))) return { mode: "coordinar", motivo: "parcial" };
+  if (quoted == null || !Number.isFinite(Number(quoted)) || !same(Number(quoted), Number(row.saldo))) return { mode: "coordinar", motivo: "importe_distinto" };
+  return { mode: "checkout" };
+}
+
+export const DEBT_PAY_COPY: Record<DebtPayMotivo, string> = {
+  incierta: "No pudimos confirmar este saldo ahora. Probá de nuevo o coordinalo por WhatsApp.",
+  cubierta: "Este período ya no figura con saldo pendiente.",
+  no_reutilizable: "Este saldo se coordina con administración: desde acá no se puede pagar.",
+  fuera_de_periodo: "Es de un período que no es el vigente: se coordina con administración, sin renovar otro mes.",
+  parcial: "Ya tiene pagos aplicados: el saldo que falta se coordina con administración.",
+  importe_distinto: "El importe a cobrar no coincide con tu saldo: lo revisamos antes de que pagues.",
+};
+
 // ---------------------------------------------------------------- Catálogo
 
 export interface OfferPlan extends CatalogPlanLike {
@@ -142,8 +193,8 @@ export function openPlanIds(subs: OwnContract[]): Set<string> {
 /**
  * ¿Se le ofrece este plan al alumno en el catálogo?
  *  - Pausa: siempre (se inicia eligiéndola acá).
- *  - Planes de prueba y programas cuya inscripción no está abierta: solo a quien tiene un contrato
- *    propio todavía abierto (para gestionar su pendiente). El historial queda en Mis planes y pagos.
+ *  - Planes de prueba y programas cuya inscripción no está abierta: nunca, tampoco por tener historial
+ *    o un contrato vencido. Un contrato propio se gestiona aparte (isManagedContract), no como oferta.
  *  - Planes ocultos: solo a quien ya los contrató (renovación).
  */
 export function isOfferedToStudent(
@@ -152,10 +203,22 @@ export function isOfferedToStudent(
   day?: string,
 ): boolean {
   if (plan.categoria === "pausa") return true;
-  if (isInternalCatalogPlan(plan)) return own.openPlanIds.has(plan.id);
-  if (isFormationProgram(plan) && !isCatalogSellable(plan, day)) return own.openPlanIds.has(plan.id);
+  if (isInternalCatalogPlan(plan)) return false;
+  if (isFormationProgram(plan) && !isCatalogSellable(plan, day)) return false;
   if (plan.visibilidad && plan.visibilidad !== "visible") return own.everPlanIds.has(plan.id);
   return true;
+}
+
+/**
+ * Contrato propio todavía abierto que llega desde Mis planes y pagos para pagarse: se carga para
+ * continuar ese pago, pero no se lista como oferta. Los planes de prueba no entran nunca.
+ */
+export function isManagedContract(
+  plan: OfferPlan,
+  own: { openPlanIds: ReadonlySet<string> },
+  managedPlanId: string | null | undefined,
+): boolean {
+  return !!managedPlanId && plan.id === managedPlanId && own.openPlanIds.has(plan.id) && !isInternalCatalogPlan(plan);
 }
 
 /** Unidad del precio en la tarjeta: los programas no llevan unidad; las clases sueltas no son "/mes". */
@@ -167,12 +230,12 @@ export function catalogPriceUnit(plan: { tipo?: string | null; frecuencia?: stri
 export type InstallmentNote =
   | { kind: "cuotas"; cantidad: number; valor: number }
   | { kind: "bonificado" }
-  | { kind: "a_confirmar"; cantidad: number }
+  | { kind: "coordinar"; cantidad: number }
   | null;
 
 /**
  * Texto de cuotas coherente con el precio final. El valor de cuota del plan es sin descuento:
- * con beca 100 % no hay nada que pagar; con descuento parcial no se muestra un valor que no aplica.
+ * con beca 100 % no hay nada que pagar; con descuento parcial no se ofrecen cuotas sin ajustar.
  */
 export function installmentNote(
   plan: { tipo?: string | null; cuotas_cantidad?: number | null; cuota_valor?: number | null },
@@ -180,7 +243,7 @@ export function installmentNote(
 ): InstallmentNote {
   if (price.final <= 0 && price.base > 0) return { kind: "bonificado" };
   if (plan.tipo !== "programa" || !plan.cuotas_cantidad || !plan.cuota_valor) return null;
-  if (price.final < price.base) return { kind: "a_confirmar", cantidad: plan.cuotas_cantidad };
+  if (price.final < price.base) return { kind: "coordinar", cantidad: plan.cuotas_cantidad };
   return { kind: "cuotas", cantidad: plan.cuotas_cantidad, valor: plan.cuota_valor };
 }
 
@@ -196,4 +259,13 @@ export function accessSummary(plan: {
     mantiene: items.filter(([v]) => v === true).map(([, t]) => t),
     noIncluye: items.filter(([v]) => v === false).map(([, t]) => t),
   };
+}
+
+/** El paso de cuotas solo se muestra cuando el valor de cuota del plan corresponde al precio final. */
+export function offersInstallments(
+  plan: { tipo?: string | null; cuotas_cantidad?: number | null; cuota_valor?: number | null } | null | undefined,
+  price: { base: number; final: number } | null | undefined,
+): boolean {
+  if (!plan || !price) return false;
+  return installmentNote(plan, price)?.kind === "cuotas";
 }

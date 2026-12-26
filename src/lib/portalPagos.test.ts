@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   accessSummary, catalogPriceUnit, formatPeriodo, installmentNote, isOfferedToStudent, openPlanIds,
-  parsePortalAction, paymentStanding, resolvePortalAction, splitPendientes, vencimientoLabel,
+  debtPayment, isManagedContract, offersInstallments, parsePortalAction, paymentStanding, realPendientes, resolvePortalAction, vencimientoLabel,
   type PendienteMensualidad,
 } from "./portalPagos";
 import { getSafeReturnTo } from "./pendingOtp";
-import { buildReminderEmail, claimablePendientes, reminderDates } from "../../supabase/functions/send-monthly-plan-changes-reminder/template";
+import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates } from "../../supabase/functions/send-monthly-plan-changes-reminder/template";
 
 const pend = (o: Partial<PendienteMensualidad>): PendienteMensualidad => ({
   suscripcion_id: "11111111-1111-4111-8111-111111111111", plan_id: "p", plan_nombre: "Grupal 1x por semana",
@@ -60,7 +60,7 @@ describe("estado de pagos", () => {
   it("deuda canónica y parcial: se muestra el saldo real", () => {
     const rows = [pend({}), pend({ suscripcion_id: "2", saldo: 40000 })];
     expect(paymentStanding({ pendientes: rows, activePlans: [] })).toBe("pendiente");
-    expect(splitPendientes(rows).recientes.map((r) => r.saldo)).toEqual([60000, 40000]);
+    expect(realPendientes(rows).map((r) => r.saldo)).toEqual([60000, 40000]);
   });
   it("cancelada o cubierta (saldo 0) no es deuda", () => {
     expect(paymentStanding({ pendientes: [pend({ saldo: 0 })], activePlans: [{ precio: 73500 }] })).toBe("al_dia");
@@ -71,10 +71,11 @@ describe("estado de pagos", () => {
   it("sin plan vigente y sin deuda", () => {
     expect(paymentStanding({ pendientes: [], activePlans: [] })).toBe("sin_plan");
   });
-  it("los adeudos antiguos van aparte y no cuentan como pendiente actual", () => {
-    const rows = [pend({ es_historica: true })];
-    expect(paymentStanding({ pendientes: rows, activePlans: [] })).toBe("sin_plan");
-    expect(splitPendientes(rows).historicas).toHaveLength(1);
+  it("un saldo antiguo real sigue siendo pendiente: nunca al día ni sin pendientes", () => {
+    const rows = [pend({ es_historica: true, periodo_inicio: "2026-03-01", periodo_fin: "2026-03-31" })];
+    expect(paymentStanding({ pendientes: rows, activePlans: [] })).toBe("pendiente");
+    expect(paymentStanding({ pendientes: rows, activePlans: [{ precio: 73500 }] })).toBe("pendiente");
+    expect(realPendientes(rows)).toHaveLength(1);
   });
   it("si no se pudo consultar, no afirma nada", () => {
     expect(paymentStanding({ pendientes: null, activePlans: [{ precio: 1 }] })).toBe("desconocido");
@@ -112,9 +113,14 @@ describe("catálogo", () => {
     expect(isOfferedToStudent(cohorteCerrada, hist, day)).toBe(false);
     expect(isOfferedToStudent(test, none, day)).toBe(false);
   });
-  it("quien tiene un contrato abierto conserva el acceso para gestionar su pendiente", () => {
-    const own = { everPlanIds: new Set(["c"]), openPlanIds: openPlanIds([{ plan_id: "c", estado: "pendiente" }]) };
-    expect(isOfferedToStudent(cohorteCerrada, own, day)).toBe(true);
+  it("un contrato abierto no vuelve oferta a una cohorte cerrada: se gestiona aparte, y el plan de prueba nunca", () => {
+    const own = { everPlanIds: new Set(["c", "t"]), openPlanIds: openPlanIds([{ plan_id: "c", estado: "vencida" }, { plan_id: "t", estado: "pendiente" }]) };
+    expect(isOfferedToStudent(cohorteCerrada, own, day)).toBe(false);
+    expect(isOfferedToStudent(test, own, day)).toBe(false);
+    expect(isManagedContract(cohorteCerrada, own, "c")).toBe(true);
+    expect(isManagedContract(cohorteCerrada, own, null)).toBe(false);
+    expect(isManagedContract(cohorteCerrada, { openPlanIds: new Set() }, "c")).toBe(false);
+    expect(isManagedContract(test, own, "t")).toBe(false);
   });
   it("un plan oculto se sigue ofreciendo para renovar a quien ya lo tuvo", () => {
     expect(isOfferedToStudent(oculto, none, day)).toBe(false);
@@ -130,7 +136,7 @@ describe("catálogo", () => {
     const prog = { tipo: "programa", cuotas_cantidad: 2, cuota_valor: 82500 };
     expect(installmentNote(prog, { base: 175000, final: 175000 })).toEqual({ kind: "cuotas", cantidad: 2, valor: 82500 });
     expect(installmentNote(prog, { base: 175000, final: 0 })).toEqual({ kind: "bonificado" });
-    expect(installmentNote(prog, { base: 175000, final: 87500 })).toEqual({ kind: "a_confirmar", cantidad: 2 });
+    expect(installmentNote(prog, { base: 175000, final: 87500 })).toEqual({ kind: "coordinar", cantidad: 2 });
     expect(installmentNote({ tipo: "suscripcion" }, { base: 73500, final: 0 })).toEqual({ kind: "bonificado" });
     expect(installmentNote({ tipo: "suscripcion" }, { base: 73500, final: 73500 })).toBeNull();
   });
@@ -170,18 +176,43 @@ describe("mail del recordatorio mensual", () => {
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
   });
   it("con saldo real: período, importe, moneda y enlace al pendiente concreto", () => {
-    const rows = [pend({ saldo: 40000 }), pend({ suscripcion_id: "h", es_historica: true }), pend({ suscripcion_id: "z", saldo: 0 })];
-    expect(claimablePendientes(rows)).toHaveLength(1);
+    const rows = [
+      pend({ saldo: 40000 }),
+      pend({ suscripcion_id: "22222222-2222-4222-8222-222222222222", es_historica: true, periodo_inicio: "2026-03-01", periodo_fin: "2026-03-31" }),
+      pend({ suscripcion_id: "z", saldo: 0 }),
+      pend({ suscripcion_id: "sin-periodo", periodo_inicio: null }),
+      pend({ suscripcion_id: "sin-fin", periodo_fin: null }),
+      pend({ suscripcion_id: "usd", moneda: "USD" }),
+      pend({ suscripcion_id: "sin-moneda", moneda: null }),
+    ];
+    expect(claimablePendientes(rows)).toHaveLength(2);
     const { html, debtCount } = buildReminderEmail({ ...base, hasPlan: true, pendientes: rows });
-    expect(debtCount).toBe(1);
-    expect(html).toContain("Tenés una mensualidad pendiente");
+    expect(debtCount).toBe(2);
+    expect(html).toContain("Tenés mensualidades pendientes");
+    expect(html).toContain("marzo 2026");
+    expect(html).toContain("$ 40.000 ARS");
+    expect(html).toContain("action=pagar&amp;sub=22222222-2222-4222-8222-222222222222");
+    expect(html).not.toContain("sub=usd");
+    expect(html).not.toContain("sub=sin-periodo");
+    expect(html.match(/Ver este pendiente/g)).toHaveLength(2);
     expect(html).toContain("noviembre 2026");
-    expect(html).toContain("$ 40.000");
     expect(html).toContain("action=pagar&amp;sub=11111111-1111-4111-8111-111111111111");
   });
-  it("moneda extranjera se muestra con su código", () => {
-    const { html } = buildReminderEmail({ ...base, hasPlan: true, pendientes: [pend({ saldo: 75, moneda: "USD" })] });
-    expect(html).toContain("USD 75");
+  it("moneda extranjera o sin moneda no se reclama por mail", () => {
+    const { html, debtCount } = buildReminderEmail({ ...base, hasPlan: true, pendientes: [pend({ saldo: 75, moneda: "USD" })] });
+    expect(debtCount).toBe(0);
+    expect(html).not.toContain("pendiente");
+  });
+  it("sin plan vigente no inventa una fecha límite para elegir plan", () => {
+    const { html } = buildReminderEmail({ ...base, hasPlan: false });
+    expect(html).not.toMatch(/elegir tu plan desde la app hasta/);
+  });
+  it("la tarea programada solo corre el día 25 a las 10 h de Buenos Aires", () => {
+    expect(isScheduledWindow(new Date("2026-12-25T13:00:05Z"))).toBe(true);
+    expect(isScheduledWindow(new Date("2026-12-25T13:59:59Z"))).toBe(true);
+    expect(isScheduledWindow(new Date("2026-12-25T14:00:00Z"))).toBe(false);
+    expect(isScheduledWindow(new Date("2026-12-25T12:59:59Z"))).toBe(false);
+    expect(isScheduledWindow(new Date("2026-12-26T13:00:00Z"))).toBe(false);
   });
   it("sin plan vigente no promete continuidad ni ofrece pausar o cambiar", () => {
     const { html } = buildReminderEmail({ ...base, hasPlan: false });
@@ -189,5 +220,54 @@ describe("mail del recordatorio mensual", () => {
     expect(html).not.toContain("action=pausa");
     expect(html).not.toContain("action=cambiar-plan");
     expect(html).toContain("action=baja");
+  });
+});
+
+describe("pago de un pendiente desde el portal", () => {
+  const today = "2026-11-15";
+  const row = pend({ suscripcion_id: "s1", periodo_inicio: "2026-11-01", periodo_fin: "2026-11-30", importe: 60000, saldo: 60000 });
+  const sub = { id: "s1", cancelada_at: null, fecha_inicio: "2026-11-01", fecha_fin: "2026-11-30", effective: "pendiente" };
+  const motivo = (o: Partial<Parameters<typeof debtPayment>[0]>) => {
+    const r = debtPayment({ row, sub, today, quoted: 60000, ...o });
+    return r.mode === "checkout" ? "checkout" : r.motivo;
+  };
+  it("abre el pago solo con misma suscripción, período vigente, saldo total y cotización igual", () => {
+    expect(motivo({})).toBe("checkout");
+  });
+  it("saldo parcial: nunca cobra el total", () => {
+    expect(motivo({ row: { ...row, saldo: 40000 }, quoted: 60000 })).toBe("parcial");
+    expect(motivo({ row: { ...row, saldo: 40000 }, quoted: 40000 })).toBe("parcial");
+  });
+  it("período vencido o futuro: no renueva otro período", () => {
+    expect(motivo({ today: "2026-12-02" })).toBe("fuera_de_periodo");
+    expect(motivo({ today: "2026-10-31" })).toBe("fuera_de_periodo");
+    expect(motivo({ sub: { ...sub, fecha_fin: null } })).toBe("fuera_de_periodo");
+    expect(motivo({ row: { ...row, periodo_inicio: "2026-10-01", periodo_fin: "2026-10-31" } })).toBe("fuera_de_periodo");
+  });
+  it("otra suscripción, vencida, cancelada o en verificación: no reutilizable", () => {
+    expect(motivo({ sub: { ...sub, id: "s2" } })).toBe("no_reutilizable");
+    expect(motivo({ sub: { ...sub, effective: "vencida" } })).toBe("no_reutilizable");
+    expect(motivo({ sub: { ...sub, effective: "pago_pendiente" } })).toBe("no_reutilizable");
+    expect(motivo({ sub: { ...sub, cancelada_at: "2026-11-02" } })).toBe("no_reutilizable");
+    expect(motivo({ sub: null })).toBe("no_reutilizable");
+  });
+  it("cotización distinta o sin confirmar: no abre el pago", () => {
+    expect(motivo({ quoted: 73500 })).toBe("importe_distinto");
+    expect(motivo({ quoted: null })).toBe("importe_distinto");
+  });
+  it("ya cubierta o consulta fallida: no afirma ni cobra", () => {
+    expect(motivo({ row: undefined })).toBe("cubierta");
+    expect(motivo({ row: { ...row, saldo: 0 } })).toBe("cubierta");
+    expect(motivo({ row: null })).toBe("incierta");
+  });
+});
+
+describe("cuotas y descuento", () => {
+  const prog = { tipo: "programa", cuotas_cantidad: 3, cuota_valor: 100000 };
+  it("solo ofrece cuotas cuando el valor de cuota corresponde al precio final", () => {
+    expect(offersInstallments(prog, { base: 300000, final: 300000 })).toBe(true);
+    expect(offersInstallments(prog, { base: 300000, final: 240000 })).toBe(false);
+    expect(offersInstallments(prog, { base: 300000, final: 0 })).toBe(false);
+    expect(offersInstallments({ tipo: "suscripcion" }, { base: 1, final: 1 })).toBe(false);
   });
 });

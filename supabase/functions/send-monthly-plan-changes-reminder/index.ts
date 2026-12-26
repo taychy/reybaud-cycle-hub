@@ -1,5 +1,5 @@
 // Recordatorio mensual (día 25, 10:00 AR) para alumnos sobre cambios de plan, pausas y bajas.
-// Disparado por pg_cron. También admite invocación manual con { dry_run, test_email }.
+// Disparado por pg_cron. La invocación manual ({ dry_run, test_email }) exige administración o clave de servicio.
 //
 // Mejoras aplicadas:
 //  1. Filtra alumnos pausados / vacaciones / bloqueados / cancelados.
@@ -24,7 +24,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const APP_URL = (Deno.env.get("PUBLIC_APP_URL")?.replace(/\/+$/, "") || "https://reybaud-app.com");
 
-import { buildReminderEmail, claimablePendientes, reminderDates, type PendienteRow } from "./template.ts";
+import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates, type PendienteRow } from "./template.ts";
 import { isActivoAdministrativo, isPlanEfectivamenteActivo } from "../_shared/student-audience.ts";
 
 async function sendOne(payload: any) {
@@ -45,6 +45,22 @@ async function sendOne(payload: any) {
 
 const sleep = (ms: number) => new Promise(res => setTimeout(res, ms));
 
+/** Clave de servicio o sesión de administración verificada en el servidor. */
+async function callerAuthorization(req: Request, admin: any): Promise<{ privileged: boolean }> {
+  const auth = req.headers.get("Authorization") || "";
+  const token = auth.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return { privileged: false };
+  if (token === SERVICE_ROLE) return { privileged: true };
+  try {
+    const { data: { user } } = await admin.auth.getUser(token);
+    if (!user) return { privileged: false };
+    const { data: isAdmin } = await admin.rpc("has_role", { _user_id: user.id, _role: "admin" });
+    return { privileged: isAdmin === true };
+  } catch (_) {
+    return { privileged: false };
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (!LOVABLE_API_KEY || !BREVO_API_KEY) {
@@ -54,15 +70,26 @@ Deno.serve(async (req) => {
   }
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
+  const json = (payload: unknown, status = 200) =>
+    new Response(JSON.stringify(payload), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   let body: any = {};
   try { body = await req.json(); } catch {}
   const dryRun: boolean = !!body.dry_run;
-  const testEmail: string | undefined = body.test_email?.toLowerCase().trim();
+  const testEmail: string | undefined = typeof body.test_email === "string" ? body.test_email.toLowerCase().trim() || undefined : undefined;
   const testHasDebt: boolean = !!body.test_has_debt;
 
   // Fecha límite y mes de aplicación: siempre calculados hoy en Buenos Aires.
   const now = new Date();
+
+  // Autorización (servidor): simulación, prueba y cualquier disparo manual exigen clave de servicio o
+  // una sesión de administración. Sin eso solo corre la tarea programada: día 25, 10 h de Buenos Aires,
+  // sin parámetros de prueba. Fuera de esa ventana un llamado público no hace nada.
+  const authz = await callerAuthorization(req, admin);
+  if (!authz.privileged) {
+    const manual = dryRun || !!testEmail || body.test_email != null || body.test_has_debt != null || body.test_has_plan != null;
+    if (manual || body.source !== "cron" || !isScheduledWindow(now)) return json({ error: "forbidden" }, 403);
+  }
   const { deadlineText, nextMonth, runTag, monthStartISO } = reminderDates(now);
 
   // Sender
@@ -95,13 +122,18 @@ Deno.serve(async (req) => {
       .map((a: any) => ({ email: a.email.toLowerCase().trim(), nombre: a.nombre || "Alumno", alumno_id: a.id }))
       .filter((r) => { if (seen.has(r.email)) return false; seen.add(r.email); return true; });
 
-    // Filtrar suppressed
+    // Filtrar suppressed. Si la lectura falla no se envía a nadie.
     if (recipients.length > 0) {
       const emails = recipients.map(r => r.email);
-      const { data: supp } = await admin
-        .from("suppressed_emails")
-        .select("email")
-        .in("email", emails);
+      const supp: any[] = [];
+      for (let i = 0; i < emails.length; i += 100) {
+        const { data: part, error: suppErr } = await admin
+          .from("suppressed_emails")
+          .select("email")
+          .in("email", emails.slice(i, i + 100));
+        if (suppErr) return json({ error: "No se pudieron leer las supresiones; no se envió nada." }, 500);
+        supp.push(...(part || []));
+      }
       const suppSet = new Set((supp || []).map((s: any) => s.email.toLowerCase()));
       if (suppSet.size > 0) {
         recipients = recipients.filter(r => !suppSet.has(r.email));
@@ -110,13 +142,14 @@ Deno.serve(async (req) => {
 
     // Un solo envío por mes y por dirección: si ya salió este mes, no se repite.
     if (recipients.length > 0) {
-      const { data: prev } = await admin
+      const { data: prev, error: prevErr } = await admin
         .from("email_send_log")
         .select("recipient_email")
         .eq("template_name", "monthly-plan-changes-reminder")
         .eq("status", "sent")
         .gte("created_at", `${monthStartISO}T03:00:00Z`)
         .limit(5000);
+      if (prevErr) return json({ error: "No se pudieron leer los envíos previos; no se envió nada." }, 500);
       const done = new Set((prev || []).map((r: any) => String(r.recipient_email).toLowerCase()));
       alreadySent = recipients.filter(r => done.has(r.email)).length;
       eligible = recipients;
@@ -129,11 +162,12 @@ Deno.serve(async (req) => {
   //  - plan vigente: misma regla que la pantalla Alumnos;
   //  - pendientes: saldo canónico (alumno_mensualidades_pendientes). Si la consulta falla, no se reclama nada.
   async function recipientState(alumnoId: string) {
-    const { data: subs } = await admin
+    const { data: subs, error: subsErr } = await admin
       .from("suscripciones")
       .select("estado, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, planes(es_programa_cerrado)")
       .eq("alumno_id", alumnoId)
       .in("estado", ["activa", "pendiente", "vencida", "pendiente_verificacion", "pausa"]);
+    if (subsErr) return { error: true as const, programa: false, hasPlan: false, pendientes: [] as PendienteRow[] };
     const list = (subs || []) as any[];
     const programa = list.some(s => s.planes?.es_programa_cerrado && ["activa", "pendiente", "vencida"].includes(s.estado));
     const hasPlan = list.some(s => isPlanEfectivamenteActivo(s));
@@ -141,7 +175,17 @@ Deno.serve(async (req) => {
     const { data: pend, error: pendErr } = await admin.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoId });
     if (pendErr) console.error("[monthly-reminder] pendientes no disponibles", alumnoId, pendErr.message);
     else pendientes = (pend || []) as PendienteRow[];
-    return { programa, hasPlan, pendientes };
+    return { error: false as const, programa, hasPlan, pendientes };
+  }
+
+  // Justo antes de cada envío real: ¿ya salió este mes a esta dirección? ¿quedó suprimida? Si no se puede leer, no se envía.
+  async function blockedNow(email: string): Promise<boolean> {
+    const [prev, supp] = await Promise.all([
+      admin.from("email_send_log").select("id").eq("template_name", "monthly-plan-changes-reminder").eq("status", "sent")
+        .eq("recipient_email", email).gte("created_at", `${monthStartISO}T03:00:00Z`).limit(1),
+      admin.from("suppressed_emails").select("email").eq("email", email).limit(1),
+    ]);
+    return !!prev.error || !!supp.error || (prev.data || []).length > 0 || (supp.data || []).length > 0;
   }
 
   const subject = buildReminderEmail({ nombre: "", now, appUrl: APP_URL, hasPlan: true }).subject;
@@ -152,6 +196,7 @@ Deno.serve(async (req) => {
     for (const r of eligible) {
       if (!r.alumno_id) continue;
       const st = await recipientState(r.alumno_id);
+      if (st.error) continue;
       if (st.programa) { programa++; continue; }
       if (!st.hasPlan) sinPlan++;
       if (claimablePendientes(st.pendientes).length > 0) conPendiente++;
@@ -176,7 +221,8 @@ Deno.serve(async (req) => {
       }
     } else if (r.alumno_id) {
       const st = await recipientState(r.alumno_id);
-      if (st.programa) { skipped++; continue; }
+      if (st.error || st.programa) { skipped++; continue; }
+      if (await blockedNow(r.email)) { skipped++; continue; }
       hasPlan = st.hasPlan;
       pendientes = st.pendientes;
     }

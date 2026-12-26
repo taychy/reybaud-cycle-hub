@@ -1296,6 +1296,13 @@
       "when": 1798252915017,
       "tag": "0184_alumno_mensualidades_pendientes",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798254377340,
+      "tag": "0185_alumno_mensualidades_pendientes_solo_mensualidades",
+      "breakpoints": true
     }
   ]
 }
