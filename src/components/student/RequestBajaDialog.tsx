@@ -63,7 +63,7 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
         {step === 1 ? (
           <>
             <DialogHeader>
@@ -78,11 +78,10 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
                 Esto pide la baja de la escuela completa, no de un plan puntual. Enviarla no cambia nada todavía.
               </p>
               <ul className="list-disc list-inside space-y-1.5 text-muted-foreground">
-                <li><span className="text-foreground">Cuándo aplica:</span> cuando administración la aprueba. No se fija una fecha automática; si necesitás que sea desde un día puntual, indicalo en el comentario del paso siguiente.</li>
-                <li><span className="text-foreground">Mientras está en revisión:</span> tus planes y tu acceso siguen igual, y podés cancelar la solicitud.</li>
-                <li><span className="text-foreground">Al aprobarse:</span> se detienen la renovación y los cobros futuros. Si tu mensualidad ya está abonada, conservás tu plan, tu grupo y tu acceso hasta el último día de ese período inclusive, y la baja rige desde el día siguiente. Si no hay un período abonado, la baja rige desde la aprobación y dejás de tener acceso a entrenamientos y comunidad.</li>
-                <li><span className="text-foreground">Pagos:</span> enviar la solicitud no genera cobros ni cambia lo que ya pagaste. Si tenés un saldo pendiente o una consulta sobre un pago, administración lo revisa con vos.</li>
-                <li>Tu historial (pagos, reservas, facturas) se conserva y podés volver más adelante eligiendo un plan.</li>
+                <li>Mientras revisamos tu solicitud, conservás el acceso y podés cancelarla.</li>
+                <li>Al aprobarla, frenamos la renovación. Si tu plan está pago o bonificado, mantenés tu grupo, la comunidad y los entrenamientos hasta el último día cubierto inclusive. La baja rige desde el día siguiente.</li>
+                <li>Sin un período cubierto, la baja rige al aprobarse.</li>
+                <li>Se conservan tu historial y los saldos pendientes. Enviar la solicitud no genera cobros.</li>
               </ul>
             </div>
             <DialogFooter>
