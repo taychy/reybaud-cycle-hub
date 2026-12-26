@@ -1571,16 +1571,19 @@ export type Database = {
       bajas_solicitudes: {
         Row: {
           alumno_id: string
+          cobertura_hasta: string | null
           comentario: string | null
           confirmada_at: string | null
           confirmada_notas: string | null
           confirmada_por_user_id: string | null
           created_at: string
+          efectiva_desde: string | null
           email_notificado: boolean
           estado: string
           evitada_at: string | null
           evitada_motivo: string | null
           evitada_por_user_id: string | null
+          finalizada_at: string | null
           id: string
           motivo: string
           motivo_otro_detalle: string | null
@@ -1592,16 +1595,19 @@ export type Database = {
         ComputedFields: never
         Insert: {
           alumno_id: string
+          cobertura_hasta?: string | null
           comentario?: string | null
           confirmada_at?: string | null
           confirmada_notas?: string | null
           confirmada_por_user_id?: string | null
           created_at?: string
+          efectiva_desde?: string | null
           email_notificado?: boolean
           estado?: string
           evitada_at?: string | null
           evitada_motivo?: string | null
           evitada_por_user_id?: string | null
+          finalizada_at?: string | null
           id?: string
           motivo: string
           motivo_otro_detalle?: string | null
@@ -1612,16 +1618,19 @@ export type Database = {
         }
         Update: {
           alumno_id?: string
+          cobertura_hasta?: string | null
           comentario?: string | null
           confirmada_at?: string | null
           confirmada_notas?: string | null
           confirmada_por_user_id?: string | null
           created_at?: string
+          efectiva_desde?: string | null
           email_notificado?: boolean
           estado?: string
           evitada_at?: string | null
           evitada_motivo?: string | null
           evitada_por_user_id?: string | null
+          finalizada_at?: string | null
           id?: string
           motivo?: string
           motivo_otro_detalle?: string | null
@@ -22068,6 +22077,20 @@ export type Database = {
         }
         Returns: undefined
       }
+      _baja_aplicar_efectiva: {
+        Args: {
+          p_actor: string
+          p_fecha: string
+          p_rol: string
+          p_solicitud_id: string
+        }
+        Returns: undefined
+      }
+      _baja_cobertura_hasta: {
+        Args: { p_alumno_id: string; p_hoy: string }
+        Returns: string
+      }
+      _baja_hoy: { Args: Record<PropertyKey, never>; Returns: string }
       _booking_alps_eligible: {
         Args: {
           p_alumno_id: string
@@ -24170,6 +24193,7 @@ export type Database = {
         Args: { p_alumno_id: string; p_plan_id?: string }
         Returns: number
       }
+      finalizar_bajas_programadas: { Args: { p_hoy?: string }; Returns: number }
       finalizar_control_camioneta_total: {
         Args: { p_chequeo_ids: string[] }
         Returns: Json
