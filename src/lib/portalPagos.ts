@@ -5,6 +5,7 @@
  */
 import { isCatalogSellable, isFormationProgram, type CatalogPlanLike } from "./programCatalogVisibility";
 import { isInternalCatalogPlan, priceUnit } from "./scheduledTariff";
+import { bajaAvisoAlumno } from "./bajaEscuela";
 
 export const INSTITUTIONAL_WHATSAPP_URL = "https://wa.me/5491140312299";
 
@@ -44,6 +45,8 @@ export interface PortalContext {
   subRequested?: boolean;
   /** Ese pendiente figura hoy entre los saldos reales de esta cuenta. null = no se pudo consultar. */
   subFound?: boolean | null;
+  /** Baja de la escuela ya aprobada y todavía con acceso (fechas ya formateadas). */
+  bajaProgramada?: { hasta: string; desde: string } | null;
 }
 
 /** Ancla del pendiente exacto dentro de «Estado de pagos». */
@@ -51,6 +54,11 @@ export const pendienteAnchor = (suscripcionId: string) => `pendiente-${suscripci
 
 /** Qué hace el portal con cada enlace del mail. Ninguna acción modifica datos: solo abre o explica. */
 export function resolvePortalAction(action: PortalAction | null, ctx: PortalContext): PortalStep {
+  // Baja ya aprobada: los enlaces de un mail anterior no ofrecen renovar, cambiar, pausar ni pedir otra baja.
+  // «pagar» sigue igual: una deuda real se conserva y se puede saldar.
+  if (ctx.bajaProgramada && action && action !== "pagar") {
+    return { kind: "notice", ...bajaAvisoAlumno(ctx.bajaProgramada), offerPlans: false };
+  }
   switch (action) {
     case "baja":
       return { kind: "open-baja" };

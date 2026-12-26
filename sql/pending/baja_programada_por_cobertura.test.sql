@@ -10,7 +10,8 @@ CREATE FUNCTION public.has_role(uuid, public.app_role) RETURNS boolean LANGUAGE 
 CREATE FUNCTION public.is_super_admin(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false';
 CREATE TABLE public.alumnos(id uuid PRIMARY KEY, email text, estado text, grupo public.grupo_ciclismo, fecha_baja date, motivo_baja text,
   baja_solicitud_id uuid, baja_confirmada_por_user_id uuid, pause_motivo text, pause_fecha_estimada_retorno date, updated_at timestamptz);
-CREATE TABLE public.planes(id uuid PRIMARY KEY, nombre text, tipo text, es_programa_cerrado boolean, frecuencia text, tipo_consumo text, categoria text);
+CREATE TABLE public.planes(id uuid PRIMARY KEY, nombre text, tipo text, es_programa_cerrado boolean, frecuencia text, tipo_consumo text, categoria text,
+  acceso_entrenamientos boolean DEFAULT true, acceso_whatsapp boolean DEFAULT false, cuotas_cantidad int);
 CREATE TABLE public.suscripciones(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), alumno_id uuid, plan_id uuid, estado text, fecha_inicio date, fecha_fin date,
   cancelada_at timestamptz, cancelada_motivo text, auto_renovacion boolean DEFAULT false, auto_cobro_activo boolean DEFAULT false, mp_preapproval_id text,
   metodo_pago text, mp_status text, origen_registro text, chequeado_admin boolean, mp_payment_id text, precio_final numeric DEFAULT 1000, updated_at timestamptz);
@@ -46,9 +47,16 @@ CREATE OR REPLACE FUNCTION public._baja_hoy() RETURNS date LANGUAGE sql STABLE A
 INSERT INTO public.planes VALUES
  ('00000000-0000-0000-0000-0000000000a1','Mensual grupal','suscripcion',false,'mensual','mensual','grupal'),
  ('00000000-0000-0000-0000-0000000000a2','Mensual pista','suscripcion',false,'mensual','mensual','grupal'),
- ('00000000-0000-0000-0000-0000000000a3','Programa cerrado','suscripcion',true,'unico','mensual','programa');
+ ('00000000-0000-0000-0000-0000000000a3','Programa en cuotas','programa',true,'unico','mensual','formacion');
+UPDATE public.planes SET cuotas_cantidad = 3 WHERE id = '00000000-0000-0000-0000-0000000000a3';
+INSERT INTO public.planes(id,nombre,tipo,es_programa_cerrado,frecuencia,tipo_consumo,categoria,acceso_entrenamientos,acceso_whatsapp) VALUES
+ ('00000000-0000-0000-0000-0000000000a4','Plan anual pago único','programa',false,'unico','mensual','otro',true,false),
+ ('00000000-0000-0000-0000-0000000000a5','Servicio sin acceso de escuela','suscripcion',false,'unico','mensual','otro',false,false),
+ ('00000000-0000-0000-0000-0000000000a6','Pack de clases','suscripcion',false,'mensual','bono','otro',true,true),
+ ('00000000-0000-0000-0000-0000000000a7','Plan Test anual','programa',false,'unico','mensual','otro',true,true),
+ ('00000000-0000-0000-0000-0000000000a8','Pausa','suscripcion',false,'mensual','mensual','pausa',false,true);
 CREATE FUNCTION pg_temp.alumno(n int) RETURNS uuid LANGUAGE sql AS $$ SELECT ('00000000-0000-0000-0000-0000000001'||lpad(n::text,2,'0'))::uuid $$;
-INSERT INTO public.alumnos(id,email,estado,grupo) SELECT pg_temp.alumno(n), 'a'||n||'@example.test','activo','G2' FROM generate_series(1,9) n;
+INSERT INTO public.alumnos(id,email,estado,grupo) SELECT pg_temp.alumno(n), 'a'||n||'@example.test','activo','G2' FROM generate_series(1,19) n;
 CREATE FUNCTION pg_temp.sub(n int, plan text, est text, fi date, ff date, pagada boolean, precio numeric DEFAULT 1000, origen text DEFAULT NULL) RETURNS uuid LANGUAGE sql AS $$
   INSERT INTO public.suscripciones(alumno_id,plan_id,estado,fecha_inicio,fecha_fin,metodo_pago,origen_registro,precio_final,auto_renovacion,mp_preapproval_id)
   VALUES (pg_temp.alumno(n), ('00000000-0000-0000-0000-0000000000'||plan)::uuid, est, fi, ff, CASE WHEN pagada THEN 'efectivo' ELSE 'pendiente' END,
@@ -120,12 +128,12 @@ SELECT pg_temp.ok((SELECT estado='inactivo' FROM public.alumnos WHERE id=pg_temp
 SELECT pg_temp.ok(public.finalizar_bajas_programadas('2027-02-01')=1, '01/02 efectiva');
 SELECT pg_temp.ok((SELECT estado='vencida' FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(4) AND plan_id='00000000-0000-0000-0000-0000000000a2' AND fecha_fin='2026-12-31'), 'impago del período terminado queda como deuda');
 
--- 5) Impago vigente no extiende; programa pago tampoco cuenta como mensualidad.
+-- 5) Impago vigente no extiende; un plan en cuotas tampoco (una cuota paga no acredita el plan completo).
 SELECT pg_temp.sub(5,'a1','activa','2026-12-01','2026-12-31',false);
 SELECT pg_temp.sub(5,'a3','activa','2026-11-01','2027-03-31',true);
 SELECT pg_temp.pedir(5) AS s5 \gset
 SELECT count(*) FROM public.confirm_baja_alumno(:'s5');
-SELECT pg_temp.ok((SELECT estado='confirmada' FROM public.bajas_solicitudes WHERE id=:'s5'), 'impago y programa no generan cobertura');
+SELECT pg_temp.ok((SELECT estado='confirmada' FROM public.bajas_solicitudes WHERE id=:'s5'), 'impago y plan en cuotas no generan cobertura');
 
 -- 6) Pago nuevo cargado por administración antes de la fecha: se reprograma, no se corta.
 SELECT pg_temp.sub(6,'a1','activa','2026-12-01','2026-12-31',true);
@@ -153,6 +161,49 @@ SELECT set_config('test.hoy','2027-01-01',false);
 SELECT pg_temp.sub(9,'a1','activa','2026-12-01','2026-12-31',true);
 SELECT count(*) FROM public.dar_baja_directa(pg_temp.alumno(9),'otro');
 SELECT pg_temp.ok((SELECT estado='inactivo' FROM public.alumnos WHERE id=pg_temp.alumno(9)), 'el 01/01 la baja es inmediata');
+
+-- 11) Plan no mensual ya abonado con acceso de escuela y vencimiento: cubre hasta su último día inclusive.
+SELECT set_config('test.hoy','2026-12-26',false);
+SELECT pg_temp.sub(11,'a4','activa','2026-03-01','2027-02-28',true);
+SELECT pg_temp.pedir(11) AS s11 \gset
+SELECT count(*) FROM public.confirm_baja_alumno(:'s11');
+SELECT pg_temp.ok((SELECT estado='programada' AND cobertura_hasta='2027-02-28' AND efectiva_desde='2027-03-01' FROM public.bajas_solicitudes WHERE id=:'s11'), 'plan no mensual pago con acceso: efectiva el 01/03');
+SELECT public.finalizar_bajas_programadas('2027-02-28'); -- último día del plan no mensual
+SELECT pg_temp.ok((SELECT estado='activo' AND grupo='G2' FROM public.alumnos WHERE id=pg_temp.alumno(11)), '28/02: activo y con grupo');
+-- 12) No extienden: servicio sin acceso de escuela, pack de clases, plan de prueba, plan no mensual impago.
+SELECT pg_temp.sub(12,'a5','activa','2026-03-01','2027-06-30',true);
+SELECT pg_temp.sub(12,'a6','activa','2026-12-01','2027-06-30',true);
+SELECT pg_temp.sub(12,'a7','activa','2026-03-01','2027-06-30',true);
+SELECT pg_temp.sub(12,'a4','activa','2026-03-01','2027-06-30',false);
+SELECT pg_temp.ok(public._baja_cobertura_hasta(pg_temp.alumno(12),'2026-12-26') IS NULL, 'extras, pruebas, servicios sin acceso e impagos no dan cobertura');
+SELECT pg_temp.sub(12,'a8','activa','2026-12-01','2026-12-31',true);
+SELECT pg_temp.ok(public._baja_cobertura_hasta(pg_temp.alumno(12),'2026-12-26') = '2026-12-31', 'pausa paga (acceso a la comunidad) cubre solo hasta su propio vencimiento');
+-- 13) La baja no borra deudas previas: un impago de un período ya terminado queda como deuda, no cancelado.
+SELECT pg_temp.sub(13,'a1','pendiente','2026-11-01','2026-11-30',false);
+SELECT pg_temp.sub(13,'a1','pago_pendiente','2026-10-01','2026-10-31',false);
+SELECT pg_temp.sub(13,'a1','pendiente','2026-12-01','2026-12-31',false);
+SELECT pg_temp.pedir(13) AS s13 \gset
+SELECT count(*) FROM public.confirm_baja_alumno(:'s13');
+SELECT pg_temp.ok((SELECT estado='inactivo' FROM public.alumnos WHERE id=pg_temp.alumno(13)), 'sin cobertura: baja inmediata aunque haya deuda');
+SELECT pg_temp.ok((SELECT count(*)=2 FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(13) AND estado='vencida' AND cancelada_at IS NULL AND fecha_fin<'2026-12-01'), 'deudas de períodos terminados se conservan (no se cancelan)');
+SELECT pg_temp.ok((SELECT public.obligacion_saldo_pendiente('suscripcion', id) > 0 FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(13) AND fecha_fin='2026-11-30'), 'el saldo de la deuda previa sigue vigente');
+SELECT pg_temp.ok((SELECT estado='cancelada' FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(13) AND fecha_fin='2026-12-31'), 'el período en curso impago se cancela como hasta ahora');
+-- 14) Cobro automático bloqueado en origen con la baja aprobada; un alta posterior legítima no se toca.
+SELECT pg_temp.sub(14,'a1','activa','2026-12-01','2026-12-31',true);
+SELECT pg_temp.pedir(14) AS s14 \gset
+SELECT count(*) FROM public.confirm_baja_alumno(:'s14');
+UPDATE public.suscripciones SET auto_renovacion=true, auto_cobro_activo=true, mp_status='approved' WHERE alumno_id=pg_temp.alumno(14);
+SELECT pg_temp.ok((SELECT NOT auto_renovacion AND NOT auto_cobro_activo AND mp_status='approved' FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(14)), 'aviso tardío con baja programada: no reactiva el cobro y el resto se guarda');
+INSERT INTO public.suscripciones(alumno_id,plan_id,estado,fecha_inicio,fecha_fin,auto_cobro_activo,auto_renovacion,origen_registro) VALUES (pg_temp.alumno(14),'00000000-0000-0000-0000-0000000000a1','pendiente','2027-01-01','2027-01-31',true,true,'automatico');
+SELECT pg_temp.ok((SELECT NOT auto_renovacion AND NOT auto_cobro_activo FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(14) AND fecha_inicio='2027-01-01'), 'alta con cobro automático durante la baja programada: queda apagado');
+DELETE FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(14) AND fecha_inicio='2027-01-01';
+SELECT pg_temp.ok(public.finalizar_bajas_programadas('2027-01-01')>=1, 'baja del caso 14 efectiva el 01/01');
+SELECT pg_temp.sub(14,'a1','pendiente','2027-01-01','2027-01-31',false) AS viejo \gset
+UPDATE public.suscripciones SET estado='cancelada', cancelada_at=now(), cancelada_motivo='Baja del alumno — economico' WHERE id=:'viejo';
+UPDATE public.suscripciones SET auto_cobro_activo=true WHERE id=:'viejo';
+SELECT pg_temp.ok((SELECT NOT auto_cobro_activo FROM public.suscripciones WHERE id=:'viejo'), 'plan cancelado por la baja: un aviso tardío no enciende el cobro');
+INSERT INTO public.suscripciones(alumno_id,plan_id,estado,fecha_inicio,fecha_fin,auto_cobro_activo,auto_renovacion,origen_registro,metodo_pago) VALUES (pg_temp.alumno(14),'00000000-0000-0000-0000-0000000000a1','activa','2027-03-01','2027-03-31',true,true,'automatico','mercadopago_recurrente');
+SELECT pg_temp.ok((SELECT auto_renovacion AND auto_cobro_activo FROM public.suscripciones WHERE alumno_id=pg_temp.alumno(14) AND fecha_inicio='2027-03-01'), 'alta posterior a la baja: cobro automático permitido');
 
 -- 10) Permisos.
 SELECT set_config('test.admin','0',false);

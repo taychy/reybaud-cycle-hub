@@ -6,6 +6,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCuentaMPTokenById, resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
+import { autocobroBloqueadoPorBaja, cerrarIncidenciaMp, registrarIncidenciaMp } from "../_shared/baja-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -35,8 +36,10 @@ Deno.serve(async (req) => {
     // Token: primero el de la suscripción (si existe), luego routing, luego legacy
     const { data: sub } = await supabaseAdmin
       .from("suscripciones")
-      .select("id, cuenta_mp_id")
+      .select("id, cuenta_mp_id, alumno_id, cancelada_at, cancelada_motivo")
       .eq("mp_preapproval_id", preapproval_id)
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     let token = "";
@@ -67,7 +70,16 @@ Deno.serve(async (req) => {
       );
     }
 
-    const isAuthorized = pa.status === "authorized";
+    // Un aviso tardío de Mercado Pago no reactiva el cobro de quien ya tiene la baja aprobada.
+    const mpAuthorized = pa.status === "authorized";
+    const bloqueado = mpAuthorized && !!sub && (await autocobroBloqueadoPorBaja(supabaseAdmin, sub.alumno_id, sub)).blocked;
+    if (bloqueado && sub) {
+      await registrarIncidenciaMp(supabaseAdmin, {
+        preapprovalId: preapproval_id, suscripcionId: sub.id, alumnoId: sub.alumno_id, motivo: "autorizada_tras_baja", cobroPosterior: true,
+      });
+    }
+    if (pa.status === "cancelled") await cerrarIncidenciaMp(supabaseAdmin, preapproval_id);
+    const isAuthorized = mpAuthorized && !bloqueado;
     await supabaseAdmin
       .from("suscripciones")
       .update({

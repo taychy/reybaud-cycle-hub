@@ -29,7 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import logo from "@/assets/logo.png";
 import BottomNav from "@/components/BottomNav";
 import RequestBajaDialog from "@/components/student/RequestBajaDialog";
-import { bajaProgramada, type BajaSolicitudLite } from "@/lib/bajaEscuela";
+import { bajaAvisoAlumno, bajaProgramada, type BajaSolicitudLite } from "@/lib/bajaEscuela";
 import type { Tables } from "@/integrations/supabase/types";
 import {
   DEBT_PAY_COPY, INSTITUTIONAL_WHATSAPP_URL, debtPayment, formatPeriodo, parsePortalAction, paymentStanding, pendienteAnchor,
@@ -388,6 +388,7 @@ const StudentPayments = () => {
       pendingCount: reales.length,
       subRequested: !!subId,
       subFound: pendientes === null ? null : reales.some((p) => p.suscripcion_id === subId),
+      bajaProgramada: bajaProgramada(pendingBaja),
     });
     const scrollTo = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     // Limpiar la URL antes de actuar para que no se repita al refrescar
@@ -466,29 +467,49 @@ const StudentPayments = () => {
   }
   const historicSubs = subscriptions.filter(s => !activeSubs.includes(s) && !hiddenDuplicateIds.has(s.id));
 
+  // Baja de la escuela ya aprobada y todavía con acceso: no se ofrece renovar, cambiar, pausar ni otra baja.
+  const bajaProg = bajaProgramada(pendingBaja);
+
+  /** Cancela el débito automático. Solo "confirmada" si Mercado Pago lo confirmó; "sin_confirmar" = detenido en la app y avisado a administración. */
+  const cancelAutoCharge = async (subId: string): Promise<"confirmada" | "sin_confirmar" | "error"> => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cancel-mp-preapproval`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ suscripcion_id: subId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok === true) return "confirmada";
+      return data?.local_blocked ? "sin_confirmar" : "error";
+    } catch {
+      return "error";
+    }
+  };
+
   const handleToggleRenovacion = async (sub: SubscriptionRecord) => {
     if (readOnly) return;
     setTogglingId(sub.id);
     try {
       if (hasRealAutoCharge(sub) || hasPendingAutoChargeAuth(sub)) {
-        const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cancel-mp-preapproval`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          },
-          body: JSON.stringify({ suscripcion_id: sub.id }),
-        });
-        if (!res.ok) throw new Error("cancel failed");
+        const mp = await cancelAutoCharge(sub.id);
+        if (mp === "error") throw new Error("No pudimos desactivar la renovación. Probá de nuevo o escribinos.");
         setSubscriptions(prev => prev.map(s => s.id === sub.id ? {
           ...s,
           auto_renovacion: false,
           auto_cobro_activo: false,
-          mp_preapproval_status: "cancelled",
+          mp_preapproval_status: mp === "confirmada" ? "cancelled" : s.mp_preapproval_status,
         } : s));
-        toast({ title: "Renovación desactivada", description: "No se cobrará automáticamente el próximo período." });
+        toast(mp === "confirmada"
+          ? { title: "Renovación desactivada", description: "No se cobrará automáticamente el próximo período." }
+          : { title: "Renovación detenida en la app", description: "Todavía no pudimos confirmar la cancelación en Mercado Pago. Administración ya fue avisada; si ves un cobro, escribinos y lo resolvemos." });
         return;
       }
+      if (bajaProg) return;
 
       const amount = sub.precio_final ?? sub.precio_base ?? sub.plan?.precio ?? 0;
       if (!alumno?.email || !amount) throw new Error("missing data");
@@ -522,7 +543,7 @@ const StudentPayments = () => {
       } : s));
       toast({ title: "Renovación autorizada", description: "Mercado Pago quedó habilitado para cobrar el próximo período." });
     } catch (err: any) {
-      toast({ title: "No se pudo activar", description: err?.message || "No se pudo actualizar la renovación automática.", variant: "destructive" });
+      toast({ title: "No se pudo actualizar", description: err?.message || "No se pudo actualizar la renovación automática.", variant: "destructive" });
     } finally {
       setTogglingId(null);
     }
@@ -532,16 +553,9 @@ const StudentPayments = () => {
     if (readOnly) return;
     setCancellingId(sub.id);
     const cancelledAt = new Date().toISOString();
-    if (hasRealAutoCharge(sub) || hasPendingAutoChargeAuth(sub)) {
-      await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cancel-mp-preapproval`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        },
-        body: JSON.stringify({ suscripcion_id: sub.id }),
-      }).catch(() => null);
-    }
+    // Solo se anota «cancelled» si Mercado Pago lo confirmó.
+    const mp = hasRealAutoCharge(sub) || hasPendingAutoChargeAuth(sub) ? await cancelAutoCharge(sub.id) : null;
+    const mpStatus = mp === "confirmada" ? "cancelled" : sub.mp_preapproval_status;
     const { error } = await supabase
       .from("suscripciones")
       .update({
@@ -550,17 +564,18 @@ const StudentPayments = () => {
         cancelada_motivo: "Cancelada por el alumno",
         auto_renovacion: false,
         auto_cobro_activo: false,
-        mp_preapproval_status: sub.mp_preapproval_id ? "cancelled" : sub.mp_preapproval_status,
+        mp_preapproval_status: mpStatus,
       } as any)
       .eq("id", sub.id);
     setCancellingId(null);
     if (error) {
       toast({ title: "Error", description: "No se pudo cancelar.", variant: "destructive" });
     } else {
-      setSubscriptions(prev => prev.map(s => s.id === sub.id ? { ...s, estado: "cancelada", cancelada_at: cancelledAt, auto_renovacion: false, auto_cobro_activo: false, mp_preapproval_status: s.mp_preapproval_id ? "cancelled" : s.mp_preapproval_status } : s));
+      setSubscriptions(prev => prev.map(s => s.id === sub.id ? { ...s, estado: "cancelada", cancelada_at: cancelledAt, auto_renovacion: false, auto_cobro_activo: false, mp_preapproval_status: mpStatus } : s));
       toast({
         title: "Suscripción cancelada",
-        description: `${sub.plan?.nombre || "Plan"}: acceso disponible hasta ${formatDate(sub.fecha_fin)}.`,
+        description: `${sub.plan?.nombre || "Plan"}: acceso disponible hasta ${formatDate(sub.fecha_fin)}.`
+          + (mp && mp !== "confirmada" ? " Todavía no pudimos confirmar la cancelación del débito en Mercado Pago: si ves un cobro, escribinos." : ""),
       });
     }
   };
@@ -917,7 +932,7 @@ const StudentPayments = () => {
                       }
 
                       if (effectiveStatus !== "activa" || !sub.fecha_fin) return null;
-                      if (sub.plan?.categoria === "pausa") return null;
+                      if (sub.plan?.categoria === "pausa" || bajaProg) return null;
                       const dLeft = daysUntil(sub.fecha_fin);
                       if (dLeft === null || dLeft < 0 || dLeft > EARLY_RENEWAL_WINDOW_DAYS) return null;
                       const startEarlyRenewal = () => goToCheckout(false);
@@ -993,6 +1008,11 @@ const StudentPayments = () => {
                           )}
                         </div>
 
+                        {bajaProg ? (
+                          <p className="rounded-lg border border-border bg-card/50 px-3 py-2.5 text-xs text-muted-foreground">
+                            Tu baja de la escuela ya está aprobada: este plan sigue vigente hasta el {bajaProg.hasta} inclusive, sin renovación ni nuevos cobros.
+                          </p>
+                        ) : (<>
                         {/* Título gestionar */}
                         <p className="text-[10px] font-heading font-semibold uppercase tracking-wider text-muted-foreground pt-1">
                           Gestionar plan
@@ -1143,6 +1163,7 @@ const StudentPayments = () => {
                             </AlertDialogContent>
                           </AlertDialog>
                         </div>
+                        </>)}
 
                         {facturasBySub[sub.id] && (
                           <Button
@@ -1170,7 +1191,7 @@ const StudentPayments = () => {
 
 
               {/* Add another plan */}
-              {!readOnly && (
+              {!readOnly && !bajaProg && (
                 <Button variant="gold-outline" className="w-full" onClick={handleChangePlan}>
                   <Plus className="w-4 h-4 mr-2" />
                   Contratar otro plan o servicio
@@ -1198,13 +1219,10 @@ const StudentPayments = () => {
           )}
 
           {/* ──────── Solicitud de baja ──────── */}
-          {alumno && (bajaProgramada(pendingBaja) ? (
+          {alumno && (bajaProg ? (
             <div role="status" className="rounded-xl border border-border bg-card/60 p-4 space-y-2">
-              <p className="text-sm font-medium text-foreground">Tu baja de la escuela está aprobada</p>
-              <p className="text-xs text-muted-foreground">
-                Como tu mensualidad ya está cubierta, conservás tu plan, tu grupo y tu acceso hasta el {bajaProgramada(pendingBaja)!.hasta} inclusive.
-                La baja rige desde el {bajaProgramada(pendingBaja)!.desde}. No se generan renovaciones ni nuevos cobros.
-              </p>
+              <p className="text-sm font-medium text-foreground">{bajaAvisoAlumno(bajaProg).title}</p>
+              <p className="text-xs text-muted-foreground">{bajaAvisoAlumno(bajaProg).body}</p>
               <Button variant="outline" size="sm" asChild>
                 <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
               </Button>

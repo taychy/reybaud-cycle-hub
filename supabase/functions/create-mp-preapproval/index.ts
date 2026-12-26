@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateSubscriptionPayment, authorizeSubscriptionPayer } from "../_shared/subscription-checkout-guard.ts";
 import { resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
+import { autocobroBloqueadoPorBaja } from "../_shared/baja-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -81,6 +82,20 @@ Deno.serve(async (req) => {
       return new Response(
         JSON.stringify({ error: "Suscripción inválida para activar renovación automática" }),
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Baja de la escuela ya aprobada: no se crean autorizaciones nuevas en Mercado Pago (se corta en origen).
+    const bajaGuard = await autocobroBloqueadoPorBaja(supabaseAdmin, alumno_id);
+    if (bajaGuard.blocked) {
+      return new Response(
+        JSON.stringify({
+          code: bajaGuard.reason === "lectura" ? "verificacion_no_disponible" : "baja_aprobada",
+          error: bajaGuard.reason === "lectura"
+            ? "No pudimos verificar tu cuenta para activar la renovación automática. Probá de nuevo en unos minutos."
+            : "Tu baja de la escuela ya está aprobada, por eso no se puede activar la renovación automática. Si cambiaste de idea, escribinos.",
+        }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 

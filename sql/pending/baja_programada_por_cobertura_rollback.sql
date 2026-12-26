@@ -10,6 +10,8 @@ BEGIN
     PERFORM cron.unschedule(jobid) FROM cron.job WHERE jobname = 'finalizar-bajas-programadas-daily';
   END IF;
 END $$;
+DROP TRIGGER IF EXISTS trg_suscripcion_sin_autocobro_con_baja ON public.suscripciones;
+DROP FUNCTION IF EXISTS public.tg_suscripcion_sin_autocobro_con_baja();
 DROP TRIGGER IF EXISTS trg_suscripcion_sin_renovacion_con_baja ON public.suscripciones;
 DROP FUNCTION IF EXISTS public.tg_suscripcion_sin_renovacion_con_baja();
 DROP FUNCTION IF EXISTS public.finalizar_bajas_programadas(date);

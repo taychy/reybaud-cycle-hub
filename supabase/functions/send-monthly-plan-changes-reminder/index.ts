@@ -10,6 +10,7 @@
 //  6. dry_run no envía ni registra; test_email se registra con plantilla "-test".
 //  7. Deuda: solo saldo canónico (RPC alumno_mensualidades_pendientes), nunca por estado de la suscripción.
 //  8. Un envío por dirección y mes; fechas y textos en template.ts.
+//  9. Con baja de la escuela ya aprobada (programada) no se envía; si esa lectura falla, tampoco.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const corsHeaders = {
@@ -103,6 +104,7 @@ Deno.serve(async (req) => {
   // Recipients
   let recipients: { email: string; nombre: string; alumno_id?: string }[] = [];
   let alreadySent = 0;
+  let excluidosBaja = 0;
   // Destinatarios elegibles antes del control de «ya enviado este mes» (solo para la simulación).
   let eligible: typeof recipients = [];
   if (testEmail) {
@@ -143,6 +145,17 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Baja de la escuela ya aprobada (sigue activo hasta el fin de su cobertura): no recibe el aviso de
+    // renovación. Si la lectura falla no se envía a nadie.
+    if (recipients.length > 0) {
+      const { data: bajas, error: bajasErr } = await admin
+        .from("bajas_solicitudes").select("alumno_id").eq("estado", "programada").limit(5000);
+      if (bajasErr) return json({ error: "No se pudieron leer las bajas aprobadas; no se envió nada." }, 500);
+      const conBaja = new Set((bajas || []).map((b: any) => b.alumno_id));
+      excluidosBaja = recipients.filter(r => r.alumno_id && conBaja.has(r.alumno_id)).length;
+      recipients = recipients.filter(r => !(r.alumno_id && conBaja.has(r.alumno_id)));
+    }
+
     // Un solo envío por mes y por dirección: si ya salió este mes, no se repite.
     if (recipients.length > 0) {
       const { data: prev, error: prevErr } = await admin
@@ -171,6 +184,10 @@ Deno.serve(async (req) => {
       .eq("alumno_id", alumnoId)
       .in("estado", ["activa", "pendiente", "vencida", "pendiente_verificacion", "pausa"]);
     if (subsErr) return { error: true as const, programa: false, hasPlan: false, pendientes: [] as PendienteRow[] };
+    // Revalidación: una baja aprobada entre el armado de la lista y este envío también lo excluye; sin lectura, no se envía.
+    const { data: baja, error: bajaErr } = await admin
+      .from("bajas_solicitudes").select("id").eq("alumno_id", alumnoId).eq("estado", "programada").limit(1);
+    if (bajaErr || (baja || []).length > 0) return { error: true as const, programa: false, hasPlan: false, pendientes: [] as PendienteRow[] };
     const list = (subs || []) as any[];
     const programa = list.some(s => s.planes?.es_programa_cerrado && ["activa", "pendiente", "vencida"].includes(s.estado));
     const hasPlan = list.some(s => isPlanEfectivamenteActivo(s));
@@ -206,7 +223,7 @@ Deno.serve(async (req) => {
     }
     return new Response(JSON.stringify({
       ok: true, dry_run: true, elegibles: eligible.length - programa, a_enviar_ahora: recipients.length, con_pendiente: conPendiente, sin_plan: sinPlan,
-      excluidos_programa: programa, ya_enviados_este_mes: alreadySent, subject, deadlineText, nextMonth,
+      excluidos_programa: programa, excluidos_baja_aprobada: excluidosBaja, ya_enviados_este_mes: alreadySent, subject, deadlineText, nextMonth,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 

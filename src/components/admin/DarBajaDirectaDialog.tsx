@@ -18,7 +18,7 @@ import {
 import { AlertTriangle, Search } from "lucide-react";
 import { toast } from "sonner";
 import { edgeFunctionErrorMessage, rpcErrorMessage } from "@/lib/edgeErrors";
-import { BAJA_REGLA_ADMIN, bajaResultadoAdmin, type BajaSolicitudLite } from "@/lib/bajaEscuela";
+import { BAJA_REGLA_ADMIN, bajaMpSinConfirmar, bajaResultadoAdmin, type BajaSolicitudLite } from "@/lib/bajaEscuela";
 
 
 interface Alumno {
@@ -117,12 +117,12 @@ export default function DarBajaDirectaDialog({ open, onOpenChange, initialAlumno
     const row = Array.isArray(data) ? data[0] : data;
     const preapprovals: string[] = (row as any)?.mp_preapproval_ids || [];
     const fallidos: string[] = [];
-    for (const pid of preapprovals.filter(Boolean)) {
+    for (const pid of [...new Set(preapprovals.filter(Boolean))]) {
       try {
         const { data: mpData, error: mpErr } = await supabase.functions.invoke("cancel-mp-preapproval", {
           body: { preapproval_id: pid },
         });
-        if (mpErr || (mpData as any)?.error) {
+        if (mpErr || (mpData as any)?.error || (mpData as any)?.ok !== true) {
           fallidos.push(pid);
           console.warn("cancel-mp-preapproval falló:", await edgeFunctionErrorMessage(mpErr, mpData as any));
         }
@@ -140,9 +140,7 @@ export default function DarBajaDirectaDialog({ open, onOpenChange, initialAlumno
     }
 
     if (fallidos.length > 0) {
-      toast.warning(
-        `${bajaResultadoAdmin(resultado)} ${fallidos.length} débito(s) automático(s) de Mercado Pago no se pudieron cancelar — revisalos manualmente.`,
-      );
+      toast.warning(`${bajaResultadoAdmin(resultado)} ${bajaMpSinConfirmar(fallidos.length)}`);
     } else {
       toast.success(bajaResultadoAdmin(resultado));
     }

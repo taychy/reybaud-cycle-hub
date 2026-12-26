@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendLegacyEmailPayload } from '../_shared/send-managed-email.ts';
+import { autocobroBloqueadoPorBaja, cerrarIncidenciaMp, registrarIncidenciaMp } from "../_shared/baja-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -346,11 +347,32 @@ Deno.serve(async (req) => {
       console.log("Preapproval details:", { id: pa?.id, status: pa?.status, via: resolved.slug });
 
       if (pa?.id) {
+        // Un aviso tardío no reactiva el cobro de quien ya tiene la baja de la escuela aprobada.
+        let bloqueado = false;
+        if (pa.status === "authorized") {
+          const { data: paSub } = await supabaseAdmin
+            .from("suscripciones")
+            .select("id, alumno_id, cancelada_at, cancelada_motivo")
+            .eq("mp_preapproval_id", String(pa.id))
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (paSub) {
+            bloqueado = (await autocobroBloqueadoPorBaja(supabaseAdmin, paSub.alumno_id, paSub)).blocked;
+            if (bloqueado) {
+              await registrarIncidenciaMp(supabaseAdmin, {
+                preapprovalId: String(pa.id), suscripcionId: paSub.id, alumnoId: paSub.alumno_id, motivo: "autorizada_tras_baja", cobroPosterior: true,
+              });
+            }
+          }
+        } else if (pa.status === "cancelled") {
+          await cerrarIncidenciaMp(supabaseAdmin, String(pa.id));
+        }
         await supabaseAdmin
           .from("suscripciones")
           .update({
             mp_preapproval_status: pa.status,
-            auto_cobro_activo: pa.status === "authorized",
+            auto_cobro_activo: pa.status === "authorized" && !bloqueado,
           })
           .eq("mp_preapproval_id", String(pa.id));
       }
@@ -382,7 +404,7 @@ Deno.serve(async (req) => {
 
       const { data: parentSub } = await supabaseAdmin
         .from("suscripciones")
-        .select("id, alumno_id, plan_id, precio_final, precio_base, moneda, intentos_cobro_fallidos")
+        .select("id, alumno_id, plan_id, precio_final, precio_base, moneda, intentos_cobro_fallidos, cancelada_at, cancelada_motivo")
         .eq("mp_preapproval_id", preapprovalId)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -412,6 +434,15 @@ Deno.serve(async (req) => {
           }
         }
 
+        // Cobro que llega con la baja ya aprobada: el pago se registra (es dinero real), pero no reactiva
+        // el cobro automático ni al alumno, y queda una tarea para que administración lo revise.
+        const bajaBloquea = (await autocobroBloqueadoPorBaja(supabaseAdmin, parentSub.alumno_id, parentSub)).blocked;
+        if (bajaBloquea) {
+          await registrarIncidenciaMp(supabaseAdmin, {
+            preapprovalId, suscripcionId: parentSub.id, alumnoId: parentSub.alumno_id, motivo: "cobro_tras_baja", cobroPosterior: true,
+          });
+        }
+
         const now = new Date();
         const fechaInicio = now.toISOString().split("T")[0];
         const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -430,7 +461,7 @@ Deno.serve(async (req) => {
           mp_status: "approved",
           mp_preapproval_id: preapprovalId,
           mp_preapproval_status: "authorized",
-          auto_cobro_activo: true,
+          auto_cobro_activo: !bajaBloquea,
           intentos_cobro_fallidos: 0,
           ultimo_intento_cobro_at: nowIso,
           precio_base: parentSub.precio_base,
@@ -444,12 +475,14 @@ Deno.serve(async (req) => {
           .update({ intentos_cobro_fallidos: 0, ultimo_intento_cobro_at: nowIso })
           .eq("id", parentSub.id);
 
-        await supabaseAdmin
-          .from("alumnos")
-          .update({ estado: "activo" })
-          .eq("id", parentSub.alumno_id);
+        if (!bajaBloquea) {
+          await supabaseAdmin
+            .from("alumnos")
+            .update({ estado: "activo" })
+            .eq("id", parentSub.alumno_id);
+        }
 
-        return new Response(JSON.stringify({ ok: true, kind: "auto_renewed" }), {
+        return new Response(JSON.stringify({ ok: true, kind: bajaBloquea ? "charged_after_baja" : "auto_renewed" }), {
           status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }

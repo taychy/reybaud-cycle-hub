@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCuentaMPTokenById, resolveCuentaMP } from "../_shared/resolve-cuenta-mp.ts";
+import { cancelPreapprovalAtMp, cerrarIncidenciaMp, registrarIncidenciaMp } from "../_shared/baja-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
 
     const { data: sub, error: subErr } = await supabaseAdmin
       .from("suscripciones")
-      .select("id, mp_preapproval_id, auto_cobro_activo, cuenta_mp_id")
+      .select("id, alumno_id, mp_preapproval_id, mp_preapproval_status, auto_cobro_activo, cuenta_mp_id")
       .eq("id", suscripcion_id)
       .single();
 
@@ -117,54 +118,54 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Resolver token: primero el de la cuenta de la sub, luego routing, luego legacy
-    let token = "";
-    if (sub.cuenta_mp_id) {
-      token = await getCuentaMPTokenById(supabaseAdmin, sub.cuenta_mp_id);
-    }
-    if (!token) {
-      const cuenta = await resolveCuentaMP(supabaseAdmin, { unidad_negocio: "suscripcion_escuela" });
-      token = cuenta.access_token;
-    }
-    if (!token) {
+    // Bloqueo local primero y siempre: pase lo que pase con Mercado Pago, la app no renueva ni cobra.
+    // Vale para todos los períodos que comparten esa autorización.
+    await supabaseAdmin
+      .from("suscripciones")
+      .update({ auto_cobro_activo: false, auto_renovacion: false })
+      .eq("mp_preapproval_id", sub.mp_preapproval_id);
+
+    // Ya confirmada antes: no se vuelve a llamar a Mercado Pago.
+    if (sub.mp_preapproval_status === "cancelled") {
+      await cerrarIncidenciaMp(supabaseAdmin, sub.mp_preapproval_id);
       return new Response(
-        JSON.stringify({ error: "Mercado Pago no configurado" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ ok: true, mp_confirmed: true, mp_status: "cancelled", already_cancelled: true }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const mpRes = await fetch(
-      `https://api.mercadopago.com/preapproval/${sub.mp_preapproval_id}`,
-      {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ status: "cancelled" }),
-      }
-    );
+    // Resolver token: primero el de la cuenta de la sub, luego routing, luego legacy
+    let token = "";
+    try {
+      if (sub.cuenta_mp_id) token = await getCuentaMPTokenById(supabaseAdmin, sub.cuenta_mp_id);
+      if (!token) token = (await resolveCuentaMP(supabaseAdmin, { unidad_negocio: "suscripcion_escuela" })).access_token;
+    } catch (_) { token = ""; }
 
-    const mpData = await mpRes.json().catch(() => ({}));
-    console.log("[cancel-mp-preapproval]", {
-      id: sub.mp_preapproval_id,
-      ok: mpRes.ok,
-      status: mpData?.status,
+    const outcome = token
+      ? await cancelPreapprovalAtMp(sub.mp_preapproval_id, token)
+      : ({ confirmed: false, reason: "sin_credencial" } as const);
+    console.log("[cancel-mp-preapproval]", { suscripcion_id, confirmed: outcome.confirmed, reason: outcome.confirmed ? null : outcome.reason });
+
+    if (outcome.confirmed) {
+      await supabaseAdmin.from("suscripciones").update({ mp_preapproval_status: "cancelled" }).eq("mp_preapproval_id", sub.mp_preapproval_id);
+      await cerrarIncidenciaMp(supabaseAdmin, sub.mp_preapproval_id);
+      return new Response(
+        JSON.stringify({ ok: true, mp_confirmed: true, mp_status: "cancelled" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Sin confirmación de Mercado Pago: no se guarda "cancelled" ni se responde éxito.
+    // Queda el bloqueo local y una tarea para administración (una sola por autorización).
+    const incidencia = await registrarIncidenciaMp(supabaseAdmin, {
+      preapprovalId: sub.mp_preapproval_id, suscripcionId: suscripcion_id, alumnoId: sub.alumno_id, motivo: outcome.reason,
     });
-
-    // Even if MP returns 404 (already gone), we still disable locally
-    await supabaseAdmin
-      .from("suscripciones")
-      .update({
-        auto_cobro_activo: false,
-        auto_renovacion: false,
-        mp_preapproval_status: mpData?.status || "cancelled",
-      })
-      .eq("id", suscripcion_id);
-
     return new Response(
-      JSON.stringify({ ok: true, mp_status: mpData?.status }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      JSON.stringify({
+        ok: false, mp_confirmed: false, local_blocked: true, incidencia,
+        error: "Mercado Pago no confirmó la cancelación. La renovación quedó detenida en la app y administración lo va a revisar.",
+      }),
+      { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
     console.error("cancel-mp-preapproval error:", err);

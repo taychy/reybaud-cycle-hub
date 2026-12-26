@@ -1,6 +1,6 @@
 -- BAJA DE ESCUELA CON COBERTURA PAGA — PENDIENTE DE APLICAR (no ejecutada en producción).
--- Regla: si al aprobar la baja hay mensualidad vigente abonada (o bonificada), el alumno conserva estado,
--- grupo y acceso hasta el último día cubierto inclusive (Buenos Aires) y la baja se hace efectiva al día
+-- Regla: si al aprobar la baja hay un plan vigente con acceso a la escuela ya abonado (o bonificado), el alumno
+-- conserva estado, grupo y acceso hasta el último día cubierto inclusive (Buenos Aires) y la baja se hace efectiva al día
 -- siguiente. Sin cobertura, la baja es inmediata como hasta ahora. Orden de salida: ver
 -- baja_programada_por_cobertura_ACTIVACION.md. Reversión: baja_programada_por_cobertura_rollback.sql.
 
@@ -23,8 +23,10 @@ CREATE OR REPLACE FUNCTION public._baja_hoy() RETURNS date
 LANGUAGE sql STABLE SET search_path TO 'public' AS
 $$ SELECT (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date $$;
 
--- Último día cubierto por mensualidades reales ya abonadas o bonificadas (varios planes y períodos).
--- No cuentan impagos, pagos informados sin validar, canceladas, programas, clases sueltas ni planes de prueba.
+-- Último día cubierto por un plan YA PAGO (o bonificado) que da acceso a la escuela: entrenamientos o comunidad.
+-- Vale para mensualidades y también para un plan no mensual con vencimiento (pago único), varios planes y períodos.
+-- No cuentan: impagos, pagos informados sin validar, cancelados, planes de prueba, planes sin acceso de escuela,
+-- bonos/packs de clases (extras) ni planes en cuotas (una cuota paga no acredita el plan completo: quedan a revisión manual).
 CREATE OR REPLACE FUNCTION public._baja_cobertura_hasta(p_alumno_id uuid, p_hoy date)
 RETURNS date LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
   SELECT max(s.fecha_fin)
@@ -35,10 +37,9 @@ RETURNS date LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS
     AND s.estado IN ('activa','pendiente','pago_pendiente','acceso_pausado','pausa')
     AND s.fecha_fin IS NOT NULL AND s.fecha_fin >= p_hoy
     AND p.nombre !~* '\mtest\M'
-    AND COALESCE(p.tipo, 'suscripcion') = 'suscripcion'
-    AND COALESCE(p.es_programa_cerrado, false) = false
-    AND COALESCE(p.frecuencia, 'mensual') <> 'unico'
+    AND (COALESCE(p.acceso_entrenamientos, false) OR COALESCE(p.acceso_whatsapp, false))
     AND COALESCE(p.tipo_consumo, 'mensual') = 'mensual'
+    AND COALESCE(p.cuotas_cantidad, 1) <= 1
     AND (public.is_subscription_paid(s.id)
          OR COALESCE(public.obligacion_saldo_pendiente('suscripcion', s.id), 1) <= 0.01)
 $$;
@@ -52,6 +53,21 @@ BEGIN
   IF v_sol IS NULL OR v_sol.estado NOT IN ('solicitada','programada') THEN RETURN; END IF;
   v_motivo_label := 'Baja del alumno — ' || v_sol.motivo;
 
+  -- La baja no borra deudas previas: los períodos ya terminados no se cancelan. Se cierran con su semántica
+  -- habitual (pago o bonificado = finalizada; impago = vencida, la deuda se conserva). Un pago informado y
+  -- todavía en verificación no se toca acá.
+  PERFORM set_config('app.sub_internal', 'on', true);
+  UPDATE public.suscripciones s
+  SET estado = CASE WHEN public.is_subscription_paid(s.id)
+                      OR COALESCE(public.obligacion_saldo_pendiente('suscripcion', s.id), 1) <= 0.01
+                    THEN 'finalizada' ELSE 'vencida' END,
+      auto_renovacion = false, auto_cobro_activo = false, updated_at = now()
+  FROM public.planes p
+  WHERE p.id = s.plan_id AND s.alumno_id = v_sol.alumno_id AND s.cancelada_at IS NULL
+    AND s.estado IN ('activa','pendiente','pago_pendiente','acceso_pausado')
+    AND s.fecha_fin IS NOT NULL AND s.fecha_fin < p_fecha AND COALESCE(p.categoria, '') <> 'pausa';
+
+  -- Lo vigente o futuro se cancela como siempre (ya no hay plan desde la fecha de baja).
   UPDATE public.suscripciones s
   SET estado = 'cancelada', cancelada_at = now(), cancelada_motivo = v_motivo_label,
       auto_renovacion = false, auto_cobro_activo = false, updated_at = now()
@@ -174,17 +190,6 @@ BEGIN
       CONTINUE;
     END IF;
 
-    PERFORM set_config('app.sub_internal', 'on', true);
-    -- Períodos ya terminados se cierran con su semántica habitual: pago = finalizada, impago = vencida (la deuda se conserva).
-    UPDATE public.suscripciones s
-    SET estado = CASE WHEN public.is_subscription_paid(s.id)
-                        OR COALESCE(public.obligacion_saldo_pendiente('suscripcion', s.id), 1) <= 0.01
-                      THEN 'finalizada' ELSE 'vencida' END,
-        updated_at = now()
-    FROM public.planes p
-    WHERE p.id = s.plan_id AND s.alumno_id = r.alumno_id AND s.estado = 'activa' AND s.cancelada_at IS NULL
-      AND s.fecha_fin IS NOT NULL AND s.fecha_fin < v_hoy AND COALESCE(p.categoria, '') <> 'pausa';
-
     PERFORM public._baja_aplicar_efectiva(r.id, r.efectiva_desde, NULL, 'sistema');
     n := n + 1;
   END LOOP;
@@ -206,6 +211,26 @@ END $$;
 DROP TRIGGER IF EXISTS trg_suscripcion_sin_renovacion_con_baja ON public.suscripciones;
 CREATE TRIGGER trg_suscripcion_sin_renovacion_con_baja BEFORE INSERT ON public.suscripciones
   FOR EACH ROW EXECUTE FUNCTION public.tg_suscripcion_sin_renovacion_con_baja();
+
+-- Bloqueo en origen del cobro automático: con la baja aprobada (programada) ningún proceso, pantalla vieja ni aviso
+-- tardío de Mercado Pago puede volver a encender la renovación o el cobro; tampoco sobre un plan cancelado por la
+-- baja. No rechaza la operación (el resto del registro se guarda): solo deja ambos indicadores apagados.
+-- Un alta posterior a la baja efectiva es un plan nuevo y no se toca.
+CREATE OR REPLACE FUNCTION public.tg_suscripcion_sin_autocobro_con_baja()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
+BEGIN
+  IF (COALESCE(NEW.auto_renovacion, false) OR COALESCE(NEW.auto_cobro_activo, false)) AND (
+       (NEW.cancelada_at IS NOT NULL AND COALESCE(NEW.cancelada_motivo, '') ~ '^(Baja del alumno|baja_alumno_auto)')
+       OR EXISTS (SELECT 1 FROM public.bajas_solicitudes bs WHERE bs.alumno_id = NEW.alumno_id AND bs.estado = 'programada')
+     ) THEN
+    NEW.auto_renovacion := false;
+    NEW.auto_cobro_activo := false;
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_suscripcion_sin_autocobro_con_baja ON public.suscripciones;
+CREATE TRIGGER trg_suscripcion_sin_autocobro_con_baja BEFORE INSERT OR UPDATE OF auto_renovacion, auto_cobro_activo ON public.suscripciones
+  FOR EACH ROW EXECUTE FUNCTION public.tg_suscripcion_sin_autocobro_con_baja();
 
 -- Solicitud del alumno/admin: si ya hay una baja programada, no se duplica.
 CREATE OR REPLACE FUNCTION public.request_baja_alumno(p_alumno_id uuid, p_motivo text, p_motivo_otro_detalle text DEFAULT NULL::text, p_comentario text DEFAULT NULL::text, p_origen text DEFAULT 'alumno'::text)
@@ -319,6 +344,7 @@ REVOKE ALL ON FUNCTION public._baja_cobertura_hasta(uuid, date) FROM PUBLIC, ano
 REVOKE ALL ON FUNCTION public._baja_aplicar_efectiva(uuid, date, uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.finalizar_bajas_programadas(date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.tg_suscripcion_sin_renovacion_con_baja() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.tg_suscripcion_sin_autocobro_con_baja() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.finalizar_bajas_programadas(date) TO service_role;
 
 -- Tarea diaria solo-SQL: 03:05 UTC = 00:05 de Buenos Aires. Idempotente; un día perdido se recupera al siguiente.

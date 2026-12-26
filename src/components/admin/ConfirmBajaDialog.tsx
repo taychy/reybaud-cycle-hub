@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { edgeFunctionErrorMessage } from "@/lib/edgeErrors";
-import { BAJA_REGLA_ADMIN, bajaResultadoAdmin } from "@/lib/bajaEscuela";
+import { BAJA_REGLA_ADMIN, bajaMpSinConfirmar, bajaResultadoAdmin } from "@/lib/bajaEscuela";
 
 
 interface SnapshotShape {
@@ -69,7 +69,7 @@ export default function ConfirmBajaDialog({ open, onOpenChange, solicitud, onCon
 
     const mpFailed = (data as any)?.mp_failed ?? [];
     if (mpFailed.length > 0) {
-      toast.warning(`${bajaResultadoAdmin(data as any)} ${mpFailed.length} débito(s) automático(s) de Mercado Pago no se pudieron cancelar — revisalos manualmente.`);
+      toast.warning(`${bajaResultadoAdmin(data as any)} ${bajaMpSinConfirmar(mpFailed.length)}`);
     } else {
       toast.success(bajaResultadoAdmin(data as any));
     }

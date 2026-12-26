@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import vm from "node:vm";
 import ts from "typescript";
 import { validateSubscriptionPayment, authorizeSubscriptionPayer } from "../../supabase/functions/_shared/subscription-checkout-guard";
+import { autocobroBloqueadoPorBaja, cerrarIncidenciaMp, registrarIncidenciaMp } from "../../supabase/functions/_shared/baja-guard";
 const sid="40000000-0000-4000-8000-000000000001", aid="10000000-0000-4000-8000-000000000001", pid="30000000-0000-4000-8000-000000000001";
 function load(name: string, options: { amount?: number; expected?: number; paid?: boolean; reject?: boolean; authorized?: boolean } = {}) {
  let handler: (req: Request) => Promise<Response> = async () => new Response();
@@ -25,7 +26,7 @@ function load(name: string, options: { amount?: number; expected?: number; paid?
  });
  let source=readFileSync(resolve(`supabase/functions/${name}/index.ts`),"utf8").replace(/^import .*?;\s*$/gm,"");
  const context={Deno:{env:{get:(key:string)=>key==="MP_ACCESS_TOKEN"?"isolated-not-a-secret":"isolated"},serve:(fn:any)=>{handler=fn;}},createClient:()=>client,
-  resolveCuentaMP:async()=>({access_token:"isolated-not-a-secret",slug:null,cuenta_id:null}),validateSubscriptionPayment,authorizeSubscriptionPayer,
+  resolveCuentaMP:async()=>({access_token:"isolated-not-a-secret",slug:null,cuenta_id:null}),validateSubscriptionPayment,authorizeSubscriptionPayer,autocobroBloqueadoPorBaja,cerrarIncidenciaMp,registrarIncidenciaMp,
   sendLegacyEmailPayload:async()=>{throw Error("Unexpected email");},fetch,Response,Request,URL,console,Date,crypto:globalThis.crypto,
   corsHeaders:{"Access-Control-Allow-Origin":"*"}};
  if(source.includes("const corsHeaders"))delete (context as any).corsHeaders;

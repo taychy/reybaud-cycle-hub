@@ -2,7 +2,8 @@
 //  1) Llama a RPC confirm_baja_alumno: con mensualidad ya abonada la baja queda programada para el día
 //     siguiente al último cubierto (el alumno sigue activo); sin cobertura es inmediata.
 //  2) Cancela los preapprovals MP devueltos por la RPC.
-//  3) Si corresponde, avisa al alumno (sin anunciar como efectiva una baja programada).
+//  3) Si corresponde, avisa al alumno (sin anunciar como efectiva una baja programada, sin asegurar una
+//     cancelación que Mercado Pago no confirmó y sin avisar nada si no se pudo leer el resultado).
 //
 // Requiere caller admin (la RPC ya valida).
 
@@ -48,46 +49,54 @@ Deno.serve(async (req) => {
     const alumnoId: string = row?.alumno_id;
     const preapprovals: string[] = row?.mp_preapproval_ids || [];
 
-    // Resultado real de la aprobación. Si la base aún no tiene estas columnas, la baja fue inmediata.
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+    // Resultado real de la aprobación. Si no se puede leer (dos intentos), no se afirma nada:
+    // ni baja inmediata ni fechas. Con la base anterior a la migración el estado es siempre «confirmada».
+    let estado: "programada" | "confirmada" | null = null;
     let programada: { hasta: string; desde: string } | null = null;
-    {
-      const { data: sol, error: solErr } = await supabase
+    for (const client of [supabase, admin]) {
+      const { data: sol, error: solErr } = await client
         .from("bajas_solicitudes").select("*").eq("id", body.solicitud_id).maybeSingle();
-      if (!solErr && sol?.estado === "programada" && sol.efectiva_desde && sol.cobertura_hasta) {
+      if (solErr || !sol) continue;
+      if (sol.estado === "programada" && sol.efectiva_desde && sol.cobertura_hasta) {
+        estado = "programada";
         programada = { hasta: sol.cobertura_hasta, desde: sol.efectiva_desde };
+      } else if (sol.estado === "confirmada") {
+        estado = "confirmada";
       }
+      break;
     }
 
     const cancelled: string[] = [];
     const failed: { id: string; error: string }[] = [];
 
-    // Cancelar preapprovals MP (best-effort)
-    for (const preapprovalId of preapprovals.filter(Boolean)) {
+    // Cancelar autorizaciones en Mercado Pago: una llamada por autorización. Solo cuenta como cancelada si
+    // Mercado Pago lo confirma; si no, la función deja el bloqueo local y una tarea para administración.
+    for (const preapprovalId of [...new Set(preapprovals.filter(Boolean))]) {
       try {
         const res = await supabase.functions.invoke("cancel-mp-preapproval", {
           body: { preapproval_id: preapprovalId },
         });
-        if (res.error) failed.push({ id: preapprovalId, error: res.error.message });
-        else cancelled.push(preapprovalId);
+        if (res.error || res.data?.ok !== true || res.data?.mp_confirmed === false) {
+          failed.push({ id: preapprovalId, error: res.error?.message || "sin confirmación de Mercado Pago" });
+        } else cancelled.push(preapprovalId);
       } catch (e) {
         failed.push({ id: preapprovalId, error: (e as Error).message });
       }
     }
 
     // Email opt-in (best-effort)
-    if (body.email_notificar !== false) {
+    let emailSolicitado = false;
+    if (body.email_notificar !== false && estado !== null) {
       try {
-        const admin = createClient(
-          Deno.env.get("SUPABASE_URL")!,
-          Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-        );
         const { data: alumno } = await admin
           .from("alumnos")
           .select("email, nombre, apellido")
           .eq("id", alumnoId)
           .maybeSingle();
         if (alumno?.email) {
-          const mail = buildBajaEmail({ nombre: alumno.nombre, programada });
+          const mail = buildBajaEmail({ nombre: alumno.nombre, programada, mpPendiente: failed.length > 0 });
           await sendLegacyEmailPayload({
               to: alumno.email,
               subject: mail.subject,
@@ -95,6 +104,7 @@ Deno.serve(async (req) => {
               label: mail.label,
               idempotency_key: `baja-${body.solicitud_id}`,
             }, admin);
+          emailSolicitado = true;
         }
       } catch (e) {
         console.warn("[process-baja-confirmacion] email warn:", (e as Error).message);
@@ -103,7 +113,7 @@ Deno.serve(async (req) => {
 
     return json({
       ok: true, alumno_id: alumnoId, mp_cancelled: cancelled, mp_failed: failed,
-      estado: programada ? "programada" : "confirmada",
+      estado: estado ?? "sin_confirmar", email_solicitado: emailSolicitado,
       cobertura_hasta: programada?.hasta ?? null, efectiva_desde: programada?.desde ?? null,
     });
   } catch (err) {
