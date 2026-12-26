@@ -7,7 +7,9 @@
 //  3. Loguea cada envío en `email_send_log` (status sent/failed/suppressed).
 //  4. Calcula deadline (día 28) y etiqueta en timezone Argentina (America/Argentina/Buenos_Aires).
 //  5. Throttle suave (~120/min) para no saturar Brevo.
-//  6. test_email y dry_run no escriben en email_send_log (excepto marcado test).
+//  6. dry_run no envía ni registra; test_email se registra con plantilla "-test".
+//  7. Deuda: solo saldo canónico (RPC alumno_mensualidades_pendientes), nunca por estado de la suscripción.
+//  8. Un envío por dirección y mes; fechas y textos en template.ts.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
 const corsHeaders = {
@@ -22,89 +24,8 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const APP_URL = (Deno.env.get("PUBLIC_APP_URL")?.replace(/\/+$/, "") || "https://reybaud-app.com");
 
-const AR_TZ = "America/Argentina/Buenos_Aires";
-const DAYS_ES = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
-const MONTHS_ES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-
-// Devuelve {y,m,d} en zona horaria AR
-function arParts(d: Date) {
-  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: AR_TZ, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
-  const parts = fmt.formatToParts(d);
-  const get = (t: string) => parts.find(p => p.type === t)?.value ?? "";
-  const y = parseInt(get("year"), 10);
-  const m = parseInt(get("month"), 10);
-  const day = parseInt(get("day"), 10);
-  return { y, m, d: day };
-}
-
-function formatDeadlineAR(y: number, m: number, d: number) {
-  // Construyo Date a mediodía UTC para que el día de la semana sea estable en AR.
-  const probe = new Date(Date.UTC(y, m - 1, d, 15, 0, 0));
-  const weekday = new Intl.DateTimeFormat("es-AR", { timeZone: AR_TZ, weekday: "long" }).format(probe);
-  const cap = weekday.charAt(0).toUpperCase() + weekday.slice(1);
-  return `${cap} ${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}/${String(y).slice(-2)}`;
-}
-
-function buildHtml(opts: { nombre: string; deadline: string; nextMonth: string; appUrl: string; hasDebt: boolean }) {
-  const { nombre, deadline, nextMonth, appUrl, hasDebt } = opts;
-  const btn = (href: string, label: string, color: string) => `
-    <a href="${href}" style="display:inline-block;background:${color};color:#ffffff;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:700;font-family:Arial,sans-serif;font-size:14px;margin:6px 4px;">${label}</a>`;
-
-  const payLabel = hasDebt ? "💳 Ver mi mensualidad pendiente" : "💳 Pagar próxima mensualidad";
-  const payColor = hasDebt ? "#d97706" : "#16a34a";
-  const debtNotice = hasDebt
-    ? `<div style="background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:12px 14px;margin:14px 0;color:#9a3412;font-size:14px;line-height:1.55;">
-         Además, nos figura una mensualidad pendiente de pago. Si ya la abonaste, ignorá este aviso y avisanos así lo revisamos.
-       </div>`
-    : "";
-
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"/></head>
-<body style="background:#ffffff;font-family:Arial,sans-serif;color:#1a1a1a;margin:0;padding:0;">
-  <div style="max-width:560px;margin:0 auto;padding:28px 22px;">
-    <h1 style="font-family:'Oswald',Arial,sans-serif;text-transform:uppercase;letter-spacing:1px;color:#1a1a1a;font-size:22px;margin:0 0 6px;">Recordatorio mensual 🗓️</h1>
-    <p style="color:#666;font-size:13px;margin:0 0 22px;">Cambios de plan, pausas y bajas · ${nextMonth}</p>
-
-    <p style="font-size:15px;line-height:1.6;margin:0 0 14px;">Hola <strong>${nombre}</strong>, ¿cómo estás?</p>
-
-    <p style="font-size:15px;line-height:1.6;margin:0 0 14px;">
-      Este es un aviso general que enviamos todos los meses a la comunidad: <strong>no requiere que hagas nada</strong>
-      y no significa que tengas algo pendiente por resolver.
-    </p>
-
-    <p style="font-size:15px;line-height:1.6;margin:0 0 14px;">
-      Si en algún momento querés <strong>cambiar de plan, tomarte una pausa o dar de baja</strong>, te pedimos avisarnos
-      antes del <strong>${deadline}</strong>. Así llegamos a organizar los grupos y tu facturación sale correcta.
-      Si querés seguir todo igual, no hace falta que respondas: tu plan continúa normalmente.
-    </p>
-
-    ${debtNotice}
-
-    <div style="background:#f6f7f9;border-radius:10px;padding:14px 16px;margin:18px 0;">
-      <p style="margin:0 0 6px;font-weight:700;font-size:14px;">💡 Un tip sobre los pagos</p>
-      <p style="margin:0;font-size:14px;line-height:1.55;color:#444;">
-        Si pagás tu mensualidad desde la App, podés dejar activada la <strong>renovación automática</strong>
-        y despreocuparte del trámite mes a mes. Es opcional, por supuesto.
-      </p>
-    </div>
-
-    <p style="font-size:14px;font-weight:700;margin:24px 0 8px;">Si necesitás hacer algún cambio:</p>
-    <div style="text-align:center;margin:6px 0 18px;">
-      ${btn(`${appUrl}/alumno/pagos?action=cambiar-plan`, "🔁 Cambiar mi plan", "#E8832A")}
-      ${btn(`${appUrl}/alumno/pagos?action=baja`, "✖️ Dar de baja", "#444444")}
-    </div>
-
-    <div style="text-align:center;margin:18px 0 6px;">
-      ${btn(`${appUrl}/alumno/pagos`, payLabel, payColor)}
-    </div>
-
-    <p style="font-size:13px;color:#777;line-height:1.55;margin:24px 0 0;text-align:center;border-top:1px solid #eee;padding-top:14px;">
-      Este correo es informativo y automático, se envía una vez por mes a todos los alumnos con plan mensual.
-      Si tenés cualquier duda, respondé este mail o escribinos por WhatsApp y te ayudamos. 🙌
-    </p>
-  </div>
-</body></html>`;
-}
-
+import { buildReminderEmail, claimablePendientes, reminderDates, type PendienteRow } from "./template.ts";
+import { isActivoAdministrativo, isPlanEfectivamenteActivo } from "../_shared/student-audience.ts";
 
 async function sendOne(payload: any) {
   const resp = await fetch(`${GATEWAY_URL}/smtp/email`, {
@@ -140,13 +61,9 @@ Deno.serve(async (req) => {
   const testEmail: string | undefined = body.test_email?.toLowerCase().trim();
   const testHasDebt: boolean = !!body.test_has_debt;
 
-  // Deadline: día 28 del mes en curso en AR.
+  // Fecha límite y mes de aplicación: siempre calculados hoy en Buenos Aires.
   const now = new Date();
-  const { y, m } = arParts(now);
-  const deadlineText = formatDeadlineAR(y, m, 28);
-  const nextMonthIdx = m % 12; // 0..11
-  const nextMonthYear = m === 12 ? y + 1 : y;
-  const nextMonth = `${MONTHS_ES[nextMonthIdx]} ${nextMonthYear}`;
+  const { deadlineText, nextMonth, runTag, monthStartISO } = reminderDates(now);
 
   // Sender
   const { data: cfg } = await admin.from("broadcast_sender_config").select("*").limit(1).maybeSingle();
@@ -155,13 +72,16 @@ Deno.serve(async (req) => {
 
   // Recipients
   let recipients: { email: string; nombre: string; alumno_id?: string }[] = [];
+  let alreadySent = 0;
+  // Destinatarios elegibles antes del control de «ya enviado este mes» (solo para la simulación).
+  let eligible: typeof recipients = [];
   if (testEmail) {
     recipients = [{ email: testEmail, nombre: "Alumno (prueba)" }];
   } else {
-    // Sólo alumnos plenamente activos: excluye pausa, vacaciones, bloqueado, cancelado, inactivo, baja, pendiente.
+    // Mismo criterio que Resumen/Alumnos/Mailing: ficha activa, no fusionada y no cuenta de prueba.
     const { data, error } = await admin
       .from("alumnos")
-      .select("id, email, nombre, estado")
+      .select("id, email, nombre, estado, fusionada_en, es_staff, user_id")
       .eq("estado", "activo");
     if (error) {
       return new Response(JSON.stringify({ error: error.message }), {
@@ -170,6 +90,7 @@ Deno.serve(async (req) => {
     }
     const seen = new Set<string>();
     recipients = (data || [])
+      .filter((a: any) => isActivoAdministrativo(a))
       .filter((a: any) => a.email && /.+@.+\..+/.test(a.email))
       .map((a: any) => ({ email: a.email.toLowerCase().trim(), nombre: a.nombre || "Alumno", alumno_id: a.id }))
       .filter((r) => { if (seen.has(r.email)) return false; seen.add(r.email); return true; });
@@ -187,71 +108,89 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Excluir alumnos de programas cerrados (ej. Programa Iniciación): su cursada tiene
-    // fecha fija y cuotas propias, no aplica cambio de plan / pausa / baja mensual.
+    // Un solo envío por mes y por dirección: si ya salió este mes, no se repite.
     if (recipients.length > 0) {
-      const ids = recipients.map(r => r.alumno_id).filter(Boolean) as string[];
-      const { data: progSubs } = await admin
-        .from("suscripciones")
-        .select("alumno_id, estado, planes!inner(es_programa_cerrado)")
-        .in("alumno_id", ids)
-        .in("estado", ["activa", "pendiente", "vencida"]);
-      const progSet = new Set<string>();
-      for (const s of (progSubs || []) as any[]) {
-        if (s.planes?.es_programa_cerrado) progSet.add(s.alumno_id);
-      }
-      if (progSet.size > 0) {
-        recipients = recipients.filter(r => !(r.alumno_id && progSet.has(r.alumno_id)));
-      }
+      const { data: prev } = await admin
+        .from("email_send_log")
+        .select("recipient_email")
+        .eq("template_name", "monthly-plan-changes-reminder")
+        .eq("status", "sent")
+        .gte("created_at", `${monthStartISO}T03:00:00Z`)
+        .limit(5000);
+      const done = new Set((prev || []).map((r: any) => String(r.recipient_email).toLowerCase()));
+      alreadySent = recipients.filter(r => done.has(r.email)).length;
+      eligible = recipients;
+      recipients = recipients.filter(r => !done.has(r.email));
     }
   }
 
-  // Mapa de alumnos con deuda: sub 'vencida' o 'activa' con fecha_fin < hoy
-  const debtSet = new Set<string>();
-  if (!testEmail && recipients.length > 0) {
-    const ids = recipients.map(r => r.alumno_id).filter(Boolean) as string[];
-    const todayISO = new Intl.DateTimeFormat("en-CA", { timeZone: AR_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  // Estado real de cada destinatario, leído justo antes de su envío:
+  //  - programa cerrado (cursada con fechas y cuotas propias): no recibe este aviso;
+  //  - plan vigente: misma regla que la pantalla Alumnos;
+  //  - pendientes: saldo canónico (alumno_mensualidades_pendientes). Si la consulta falla, no se reclama nada.
+  async function recipientState(alumnoId: string) {
     const { data: subs } = await admin
       .from("suscripciones")
-      .select("alumno_id, estado, fecha_fin")
-      .in("alumno_id", ids)
-      .in("estado", ["vencida", "activa", "pendiente"]);
-    for (const s of (subs || []) as any[]) {
-      if (s.estado === "vencida") { debtSet.add(s.alumno_id); continue; }
-      if ((s.estado === "activa" || s.estado === "pendiente") && s.fecha_fin && s.fecha_fin < todayISO) {
-        debtSet.add(s.alumno_id);
-      }
-    }
+      .select("estado, fecha_fin, cancelada_at, cancelada_motivo, mp_status, origen_registro, planes(es_programa_cerrado)")
+      .eq("alumno_id", alumnoId)
+      .in("estado", ["activa", "pendiente", "vencida", "pendiente_verificacion", "pausa"]);
+    const list = (subs || []) as any[];
+    const programa = list.some(s => s.planes?.es_programa_cerrado && ["activa", "pendiente", "vencida"].includes(s.estado));
+    const hasPlan = list.some(s => isPlanEfectivamenteActivo(s));
+    let pendientes: PendienteRow[] = [];
+    const { data: pend, error: pendErr } = await admin.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoId });
+    if (pendErr) console.error("[monthly-reminder] pendientes no disponibles", alumnoId, pendErr.message);
+    else pendientes = (pend || []) as PendienteRow[];
+    return { programa, hasPlan, pendientes };
   }
 
-
-  const subject = `Recordatorio mensual: si querés cambiar de plan, pausar o dar de baja (hasta el ${deadlineText})`;
-
+  const subject = buildReminderEmail({ nombre: "", now, appUrl: APP_URL, hasPlan: true }).subject;
 
   if (dryRun) {
+    // Solo recuentos: no se devuelven direcciones ni nombres.
+    let conPendiente = 0, sinPlan = 0, programa = 0;
+    for (const r of eligible) {
+      if (!r.alumno_id) continue;
+      const st = await recipientState(r.alumno_id);
+      if (st.programa) { programa++; continue; }
+      if (!st.hasPlan) sinPlan++;
+      if (claimablePendientes(st.pendientes).length > 0) conPendiente++;
+    }
     return new Response(JSON.stringify({
-      ok: true, dry_run: true, total: recipients.length, sample: recipients.slice(0, 5), subject, deadlineText, nextMonth,
+      ok: true, dry_run: true, elegibles: eligible.length - programa, a_enviar_ahora: recipients.length, con_pendiente: conPendiente, sin_plan: sinPlan,
+      excluidos_programa: programa, ya_enviados_este_mes: alreadySent, subject, deadlineText, nextMonth,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
-  const templateName = "monthly-plan-changes-reminder";
-  const runTag = `${y}-${String(m).padStart(2,"0")}`;
+  // Las pruebas se registran aparte para no bloquear el envío real del mes.
+  const templateName = testEmail ? "monthly-plan-changes-reminder-test" : "monthly-plan-changes-reminder";
 
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, skipped = 0;
   for (const r of recipients) {
-    const hasDebt = testEmail ? testHasDebt : !!(r.alumno_id && debtSet.has(r.alumno_id));
-    const html = buildHtml({ nombre: r.nombre, deadline: deadlineText, nextMonth, appUrl: APP_URL, hasDebt });
+    let hasPlan = true;
+    let pendientes: PendienteRow[] = [];
+    if (testEmail) {
+      hasPlan = body.test_has_plan !== false;
+      if (testHasDebt) {
+        pendientes = [{ suscripcion_id: "00000000-0000-0000-0000-000000000000", plan_nombre: "Plan de ejemplo", periodo_inicio: monthStartISO, periodo_fin: null, saldo: 1000, moneda: "ARS", es_historica: false }];
+      }
+    } else if (r.alumno_id) {
+      const st = await recipientState(r.alumno_id);
+      if (st.programa) { skipped++; continue; }
+      hasPlan = st.hasPlan;
+      pendientes = st.pendientes;
+    }
+    const mail = buildReminderEmail({ nombre: r.nombre, now, appUrl: APP_URL, hasPlan, pendientes });
     const payload = {
       sender: { email: senderEmail, name: senderName },
       to: [{ email: r.email, name: r.nombre }],
-      subject,
-      htmlContent: html,
+      subject: mail.subject,
+      htmlContent: mail.html,
       tags: ["monthly-plan-reminder", `month-${runTag}`, ...(testEmail ? ["test"] : [])],
     };
     const res = await sendOne(payload);
     if (res.ok) sent++; else failed++;
 
-    // Log siempre (incluye envíos de prueba para trazabilidad)
     try {
       await admin.from("email_send_log").insert({
         recipient_email: r.email,
@@ -267,6 +206,6 @@ Deno.serve(async (req) => {
   }
 
   return new Response(JSON.stringify({
-    ok: true, total: recipients.length, sent, failed, deadlineText, nextMonth, test: !!testEmail,
+    ok: true, total: recipients.length, sent, failed, skipped, ya_enviados_este_mes: alreadySent, deadlineText, nextMonth, test: !!testEmail,
   }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });

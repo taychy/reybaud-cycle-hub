@@ -30,6 +30,11 @@ import logo from "@/assets/logo.png";
 import BottomNav from "@/components/BottomNav";
 import RequestBajaDialog from "@/components/student/RequestBajaDialog";
 import type { Tables } from "@/integrations/supabase/types";
+import {
+  INSTITUTIONAL_WHATSAPP_URL, formatPeriodo, parsePortalAction, paymentStanding, resolvePortalAction,
+  splitPendientes, vencimientoLabel, type PendienteMensualidad,
+} from "@/lib/portalPagos";
+import { todayAR } from "@/lib/scheduledTariff";
 
 type Alumno = Tables<"alumnos">;
 
@@ -54,6 +59,8 @@ interface SubscriptionRecord {
     precio: number;
     frecuencia: string;
     permite_auto_cobro?: boolean;
+    categoria?: string | null;
+    moneda?: string | null;
   } | null;
   descuento: {
     nombre: string;
@@ -169,6 +176,11 @@ const StudentPayments = () => {
   const [pendingBaja, setPendingBaja] = useState<{ id: string; created_at: string } | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Mensualidades realmente pendientes (saldo canónico). null = no se pudo consultar: no se afirma nada.
+  const [pendientes, setPendientes] = useState<PendienteMensualidad[] | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ title: string; body: string; offerPlans: boolean } | null>(null);
+  const [highlightSubId, setHighlightSubId] = useState<string | null>(null);
+  const [oldDebtsOpen, setOldDebtsOpen] = useState(false);
   const toggleExpanded = (id: string) => {
     setExpandedIds(prev => {
       const next = new Set(prev);
@@ -202,7 +214,7 @@ const StudentPayments = () => {
 
       const { data: subs } = await supabase
         .from("suscripciones")
-        .select("id, estado, created_at, fecha_inicio, fecha_fin, mp_status, auto_renovacion, auto_cobro_activo, mp_preapproval_id, mp_preapproval_status, cancelada_at, plan_id, descuento_id, precio_base, precio_final, planes(nombre, precio, frecuencia, permite_auto_cobro), descuentos(nombre, valor, tipo, categoria)")
+        .select("id, estado, created_at, fecha_inicio, fecha_fin, mp_status, auto_renovacion, auto_cobro_activo, mp_preapproval_id, mp_preapproval_status, cancelada_at, plan_id, descuento_id, precio_base, precio_final, planes(nombre, precio, frecuencia, permite_auto_cobro, categoria, moneda), descuentos(nombre, valor, tipo, categoria)")
         .eq("alumno_id", alumnoData.id)
         .order("created_at", { ascending: false });
 
@@ -224,11 +236,15 @@ const StudentPayments = () => {
           descuento_id: s.descuento_id,
           precio_base: s.precio_base,
           precio_final: s.precio_final,
-          plan: s.planes ? { nombre: s.planes.nombre, precio: s.planes.precio, frecuencia: s.planes.frecuencia, permite_auto_cobro: s.planes.permite_auto_cobro ?? false } : null,
+          plan: s.planes ? { nombre: s.planes.nombre, precio: s.planes.precio, frecuencia: s.planes.frecuencia, permite_auto_cobro: s.planes.permite_auto_cobro ?? false, categoria: s.planes.categoria ?? null, moneda: s.planes.moneda ?? null } : null,
           descuento: s.descuentos ? { nombre: s.descuentos.nombre, valor: s.descuentos.valor, tipo: s.descuentos.tipo, categoria: s.descuentos.categoria } : null,
         }));
         setSubscriptions(mapped);
       }
+
+      // Pendientes reales: misma fuente que el recordatorio mensual. Si falla, no se muestra deuda ni "al día".
+      const { data: pend, error: pendErr } = await supabase.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoData.id });
+      if (!cancelled) setPendientes(pendErr ? null : ((pend ?? []) as PendienteMensualidad[]).map((r) => ({ ...r, saldo: Number(r.saldo), importe: r.importe == null ? null : Number(r.importe) })));
 
       // Cargar facturas aprobadas del alumno para mostrar botón "Descargar factura"
       const { data: facts } = await supabase
@@ -316,33 +332,44 @@ const StudentPayments = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Deep-links del mail mensual: ?action=cambiar-plan | pausa | baja
-  // Se aplican una vez que cargaron las suscripciones.
+  // Enlaces del mail mensual: ?action=gestionar | cambiar-plan | pausa | baja | pagar(&sub=)
+  // Se aplican una vez que cargaron los datos. Ninguno modifica nada: abren la gestión o explican el estado.
   useEffect(() => {
     if (loading) return;
-    const params = new URLSearchParams(window.location.search);
-    const action = params.get("action");
+    const { action, subId } = parsePortalAction(window.location.search);
     if (!action) return;
-
-    if (action === "baja") {
-      setBajaDialogOpen(true);
-    } else if (action === "pausa") {
+    const manageable = subscriptions.find((s) => {
+      if (s.estado === "cancelada" || s.cancelada_at) return false;
+      const eff = getEffectiveStatus(s);
+      return eff === "activa" || eff === "pendiente_verificacion" || eff === "pendiente" || eff === "pago_pendiente";
+    });
+    const step = resolvePortalAction(action, {
+      hasManageablePlan: !!manageable,
+      onPausa: manageable?.plan?.categoria === "pausa",
+      pendingCount: splitPendientes(pendientes).recientes.length,
+    });
+    const scrollTo = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    // Limpiar la URL antes de actuar para que no se repita al refrescar
+    window.history.replaceState({}, "", window.location.pathname);
+    if (step.kind === "open-baja") setBajaDialogOpen(true);
+    else if (step.kind === "open-change-plan" && manageable) setScopeDialogSub(manageable);
+    else if (step.kind === "go-pausa") {
+      if (readOnly) return;
+      if (alumno?.id) localStorage.setItem("registro_alumno_id", alumno.id);
       clearEarlyRenewal();
       navigate("/planes?categoria=pausa&returnTo=/alumno/pagos");
-      return;
-    } else if (action === "cambiar-plan") {
-      const activeSub = subscriptions.find((s) => {
-        if (s.estado === "cancelada" || s.cancelada_at) return false;
-        const eff = getEffectiveStatus(s);
-        return eff === "activa" || eff === "pendiente_verificacion" || eff === "pendiente" || eff === "pago_pendiente";
-      });
-      if (activeSub) setScopeDialogSub(activeSub);
+    } else if (step.kind === "show-options" && manageable) {
+      setExpandedIds((prev) => new Set(prev).add(manageable.id));
+      scrollTo(`plan-${manageable.id}`);
+    } else if (step.kind === "show-pending") {
+      setHighlightSubId(subId);
+      scrollTo("estado-pagos");
+    } else if (step.kind === "notice") {
+      setActionNotice({ title: step.title, body: step.body, offerPlans: step.offerPlans });
+      scrollTo("aviso-accion");
     }
-    // Limpiar query param para evitar re-disparos
-    const clean = window.location.pathname;
-    window.history.replaceState({}, "", clean);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, subscriptions]);
+  }, [loading]);
 
 
   // Categorize
@@ -524,6 +551,43 @@ const StudentPayments = () => {
   };
 
 
+  // Pago de un plan desde esta pantalla (misma acción para la tarjeta del plan y para "Pendientes de pago").
+  const goToCheckoutFor = (sub: SubscriptionRecord, skipPlanPicker = false) => {
+    if (readOnly) return;
+    clearEarlyRenewal();
+    clearReuseSubId();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const subEnd = sub.fecha_fin
+      ? (() => {
+          const [y, m, d] = sub.fecha_fin!.substring(0, 10).split("-").map(Number);
+          return new Date(y, m - 1, d);
+        })()
+      : null;
+    const stillCoversCurrentPeriod = subEnd ? subEnd.getTime() >= today.getTime() : false;
+    if (skipPlanPicker && stillCoversCurrentPeriod) {
+      setReuseSubId(sub.id);
+    } else if (!skipPlanPicker && sub.fecha_fin) {
+      setEarlyRenewal({
+        subId: sub.id,
+        planId: sub.plan_id,
+        fechaFin: sub.fecha_fin,
+        autoRenovacion: hasRealAutoCharge(sub),
+      });
+    }
+    if (alumno?.id) localStorage.setItem("registro_alumno_id", alumno.id);
+    localStorage.setItem("alumno_preselect_plan_id", sub.plan_id);
+    localStorage.setItem("alumno_pay_pending_skip", "1");
+    navigate("/planes?returnTo=/alumno/pagos");
+  };
+
+  const { recientes: pendRecientes, historicas: pendHistoricas } = splitPendientes(pendientes);
+  const standing = paymentStanding({
+    pendientes,
+    activePlans: activeSubs.map((s) => ({ precio: s.precio_final ?? s.precio_base ?? s.plan?.precio ?? 0 })),
+  });
+  const hoyAR = todayAR();
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -559,6 +623,105 @@ const StudentPayments = () => {
             Gestioná tus planes de forma simple
           </p>
 
+          {actionNotice && (
+            <div id="aviso-accion" role="status" className="scroll-mt-4 rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-4 space-y-2">
+              <p className="text-sm font-semibold text-foreground">{actionNotice.title}</p>
+              <p className="text-sm text-muted-foreground">{actionNotice.body}</p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {actionNotice.offerPlans && !readOnly && (
+                  <Button variant="gold" size="sm" onClick={handleChangePlan}>Ver planes disponibles</Button>
+                )}
+                <Button variant="outline" size="sm" asChild>
+                  <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* ──────── Estado de pagos (saldo real) ──────── */}
+          <section id="estado-pagos" aria-label="Estado de pagos" className="scroll-mt-4 space-y-3">
+            {standing === "pendiente" && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+                <h2 className="text-sm font-heading font-semibold uppercase tracking-wider text-foreground">
+                  Pendientes de pago ({pendRecientes.length})
+                </h2>
+                {pendRecientes.map((d) => {
+                  const sub = activeSubs.find((s) => s.id === d.suscripcion_id);
+                  const eff = sub ? getEffectiveStatus(sub) : null;
+                  const payable = !!sub && (eff === "pendiente" || eff === "pago_pendiente");
+                  const venc = vencimientoLabel(d.periodo_fin, hoyAR);
+                  const parcial = d.importe != null && d.saldo < d.importe - 0.01;
+                  return (
+                    <div key={d.suscripcion_id} className={`rounded-lg border bg-card/70 p-3 space-y-2 ${highlightSubId === d.suscripcion_id ? "border-primary ring-1 ring-primary" : "border-border"}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-foreground">{d.plan_nombre || "Mensualidad"}</p>
+                          <p className="text-xs text-muted-foreground">Período: {formatPeriodo(d.periodo_inicio, d.periodo_fin)}</p>
+                          {venc && <p className="text-xs text-muted-foreground">{venc}</p>}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-base font-semibold text-foreground">{formatPrice(d.saldo, d.moneda || "ARS")}</p>
+                          {parcial && <p className="text-[11px] text-muted-foreground">de {formatPrice(d.importe!, d.moneda || "ARS")}</p>}
+                        </div>
+                      </div>
+                      {payable && !readOnly ? (
+                        <Button variant="gold" className="w-full" onClick={() => goToCheckoutFor(sub!, eff === "pendiente")}>
+                          Pagar este pendiente
+                        </Button>
+                      ) : (
+                        <Button variant="outline" className="w-full" asChild>
+                          <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Coordinar el pago por WhatsApp</a>
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-muted-foreground">Si ya lo pagaste, escribinos por WhatsApp y lo revisamos.</p>
+              </div>
+            )}
+            {standing === "al_dia" && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-center gap-2 text-sm text-foreground">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Estás al día: no tenés mensualidades pendientes.
+              </div>
+            )}
+            {standing === "sin_plan" && (
+              <div className="rounded-xl border border-border bg-card/60 p-3 flex items-center gap-2 text-sm text-foreground">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> No tenés mensualidades pendientes de pago.
+              </div>
+            )}
+            {standing === "bonificado" && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-center gap-2 text-sm text-foreground">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Tu plan está bonificado al 100 %: no tenés nada que pagar.
+              </div>
+            )}
+            {pendHistoricas.length > 0 && (
+              <Collapsible open={oldDebtsOpen} onOpenChange={setOldDebtsOpen}>
+                <CollapsibleTrigger asChild>
+                  <button type="button" className="w-full flex items-center justify-between gap-2 rounded-xl border border-border bg-card/60 px-4 py-3 text-left">
+                    <span className="text-xs text-muted-foreground">
+                      Períodos anteriores con saldo en revisión ({pendHistoricas.length})
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${oldDebtsOpen ? "rotate-180" : ""}`} />
+                  </button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-2 space-y-2">
+                  <p className="text-xs text-muted-foreground px-1">
+                    Son períodos antiguos que figuran con saldo. No se cobran desde acá ni frenan tu plan actual: si ya los pagaste o querés regularizarlos, escribinos y los revisamos.
+                  </p>
+                  {pendHistoricas.map((d) => (
+                    <div key={d.suscripcion_id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card/50 px-3 py-2">
+                      <span className="text-xs text-foreground min-w-0 truncate">{d.plan_nombre || "Mensualidad"} · {formatPeriodo(d.periodo_inicio, d.periodo_fin)}</span>
+                      <span className="text-xs text-foreground shrink-0">{formatPrice(d.saldo, d.moneda || "ARS")}</span>
+                    </div>
+                  ))}
+                  <Button variant="outline" size="sm" className="w-full" asChild>
+                    <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
+                  </Button>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
+          </section>
+
           {/* ──────── Active Plans ──────── */}
           {activeSubs.length > 0 ? (
             <div className="space-y-4">
@@ -574,7 +737,7 @@ const StudentPayments = () => {
                   : 0;
 
                 return (
-                  <div key={sub.id} className="rounded-xl border border-primary/30 bg-card/80 backdrop-blur-sm p-4 space-y-3 shadow-lg shadow-black/20">
+                  <div key={sub.id} id={`plan-${sub.id}`} className="scroll-mt-4 rounded-xl border border-primary/30 bg-card/80 backdrop-blur-sm p-4 space-y-3 shadow-lg shadow-black/20">
                     {/* ── Compact header ── */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -617,33 +780,7 @@ const StudentPayments = () => {
 
                     {/* Prominent CTA + renewal shortcut. `renewalWindow` flag is returned to hide the tile-grid Renovar duplicate */}
                     {(() => {
-                      const goToCheckout = (skipPlanPicker = false) => {
-                        clearEarlyRenewal();
-                        clearReuseSubId();
-                        const today = new Date();
-                        today.setHours(0, 0, 0, 0);
-                        const subEnd = sub.fecha_fin
-                          ? (() => {
-                              const [y, m, d] = sub.fecha_fin!.substring(0, 10).split("-").map(Number);
-                              return new Date(y, m - 1, d);
-                            })()
-                          : null;
-                        const stillCoversCurrentPeriod = subEnd ? subEnd.getTime() >= today.getTime() : false;
-                        if (skipPlanPicker && stillCoversCurrentPeriod) {
-                          setReuseSubId(sub.id);
-                        } else if (!skipPlanPicker && sub.fecha_fin) {
-                          setEarlyRenewal({
-                            subId: sub.id,
-                            planId: sub.plan_id,
-                            fechaFin: sub.fecha_fin,
-                            autoRenovacion: hasRealAutoCharge(sub),
-                          });
-                        }
-                        if (alumno?.id) localStorage.setItem("registro_alumno_id", alumno.id);
-                        localStorage.setItem("alumno_preselect_plan_id", sub.plan_id);
-                        localStorage.setItem("alumno_pay_pending_skip", "1");
-                        navigate("/planes?returnTo=/alumno/pagos");
-                      };
+                      const goToCheckout = (skipPlanPicker = false) => goToCheckoutFor(sub, skipPlanPicker);
 
                       if (
                         effectiveStatus === "pendiente" ||
@@ -670,7 +807,7 @@ const StudentPayments = () => {
                       }
 
                       if (effectiveStatus !== "activa" || !sub.fecha_fin) return null;
-                      if ((sub.plan as any)?.categoria === "pausa") return null;
+                      if (sub.plan?.categoria === "pausa") return null;
                       const dLeft = daysUntil(sub.fecha_fin);
                       if (dLeft === null || dLeft < 0 || dLeft > EARLY_RENEWAL_WINDOW_DAYS) return null;
                       const startEarlyRenewal = () => goToCheckout(false);
@@ -824,7 +961,7 @@ const StudentPayments = () => {
                           )}
 
                           {/* Pausar → ofrecer plan reducido */}
-                          {(sub.plan as any)?.categoria !== "pausa" ? (
+                          {sub.plan?.categoria !== "pausa" ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -933,11 +1070,20 @@ const StudentPayments = () => {
           ) : (
             <div className="rounded-xl border border-border bg-card/80 backdrop-blur-sm p-6 text-center space-y-3 shadow-lg shadow-black/20">
               <CreditCard className="w-10 h-10 text-muted-foreground mx-auto" />
-              <p className="text-sm text-muted-foreground">No tenés planes activos.</p>
-              <p className="text-xs text-muted-foreground">Elegí un plan para acceder a tus entrenamientos.</p>
-              <Button variant="gold" size="sm" onClick={handleChangePlan}>
-                Ver planes disponibles
-              </Button>
+              <p className="text-sm text-foreground font-medium">Hoy no tenés un plan vigente.</p>
+              <p className="text-xs text-muted-foreground">
+                Por eso no hay nada para cambiar, pausar ni renovar. Si querés entrenar, elegí un plan: antes de pagar vas a ver el precio y el período.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {!readOnly && (
+                  <Button variant="gold" size="sm" onClick={handleChangePlan}>
+                    Ver planes disponibles
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" asChild>
+                  <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>
+                </Button>
+              </div>
             </div>
           )}
 
@@ -963,14 +1109,14 @@ const StudentPayments = () => {
                 Cancelar solicitud
               </Button>
             </div>
-          ) : activeSubs.length > 0 && (
+          ) : !readOnly && (
             <div className="text-center pt-2">
               <button
                 type="button"
                 onClick={() => setBajaDialogOpen(true)}
                 className="text-xs text-muted-foreground hover:text-destructive underline underline-offset-4 transition-colors"
               >
-                Darme de baja de la escuela
+                Solicitar baja de la escuela
               </button>
             </div>
           ))}

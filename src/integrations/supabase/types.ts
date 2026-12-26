@@ -23318,6 +23318,21 @@ export type Database = {
         Args: { p_monto: number; p_motivo: string; p_reservation_id: string }
         Returns: Json
       }
+      alumno_mensualidades_pendientes: {
+        Args: { p_alumno_id: string }
+        Returns: {
+          es_historica: boolean
+          estado: string
+          importe: number
+          moneda: string
+          periodo_fin: string
+          periodo_inicio: string
+          plan_id: string
+          plan_nombre: string
+          saldo: number
+          suscripcion_id: string
+        }[]
+      }
       alumno_puede_ver_entrenamientos: {
         Args: { _alumno_id: string }
         Returns: boolean

@@ -1,10 +1,10 @@
-import { isCatalogSellable } from "@/lib/programCatalogVisibility";
+import { accessSummary, catalogPriceUnit, installmentNote, isOfferedToStudent, openPlanIds } from "@/lib/portalPagos";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { formatPrice } from "@/lib/currency";
 import { useStudentDiscounts } from "@/hooks/useStudentDiscounts";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { calendarMonthPeriod, resolvePurchasePeriod, monthLabel, endOfCalendarMonth } from "@/lib/subscriptionPeriod";
 import { businessToday } from "@/lib/businessTime";
 import { useTarifasVigentes } from "@/hooks/useTarifasVigentes";
@@ -70,7 +70,6 @@ const frecuenciaLabels: Record<string, string> = {
 };
 
 import type { DeclaredPaymentMethod } from "@/components/checkout/CheckoutMethodStep";
-import { isInternalCatalogPlan } from "@/lib/scheduledTariff";
 
 type PaymentMethod = DeclaredPaymentMethod;
 type CheckoutStep = "select-plan" | "select-period" | "select-modality" | "select-method" | "confirm" | "processing" | "card-form";
@@ -200,6 +199,10 @@ const PlanSelection = () => {
   const [pausaBlocked, setPausaBlocked] = useState(false);
   const [endingPausa, setEndingPausa] = useState(false);
   const isUpgradeFlow = !!upgradeFromSubId && !!upgradePreselectPlanId;
+  // Llegada desde "Pausar" (portal o mail): se muestra solo el plan de pausa, si existe.
+  const [searchParams] = useSearchParams();
+  const onlyPausa = searchParams.get("categoria") === "pausa" && planes.some((p) => p.categoria === "pausa");
+  const visiblePlanes = onlyPausa ? planes.filter((p) => p.categoria === "pausa") : planes;
   const { applyDiscount, isSecondActivityForNew, discounts, loading: discountsLoading } = useStudentDiscounts(alumnoId);
 
 
@@ -215,23 +218,15 @@ const PlanSelection = () => {
       .eq("activo", true)
       .order("precio", { ascending: false })
       .then(async ({ data }) => {
-        const { data: ownSubs } = await supabase.from("suscripciones").select("plan_id").eq("alumno_id", alumnoId);
-        const ownPlanIds = new Set(((ownSubs as any[]) ?? []).map((r) => r.plan_id));
-        // Planes internos (test / pausa) y planes con visibilidad oculta: solo se muestran al
-        // titular que ya contrató ESE plan (renovación), aunque tenga otros contratos vigentes.
-        // Exención obligatoria: los planes de categoria "pausa" siguen visibles para quien nunca
-        // los contrató, porque iniciar la pausa se hace eligiéndolos en este catálogo (no hay
-        // otra ruta ni preselección automática del plan de pausa).
-        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => {
-          const isHidden = !!p.visibilidad && p.visibilidad !== "visible";
-          if (isHidden) return ownPlanIds.has(p.id);
-          if (p.categoria === "pausa") return true;
-          if (isInternalCatalogPlan(p)) return ownPlanIds.has(p.id);
-          // Programas de formación: contratación nueva solo en ventana de inscripción;
-          // quien ya lo contrató conserva acceso para gestionar pendientes.
-          if (!isCatalogSellable(p as any)) return ownPlanIds.has(p.id);
-          return true;
-        });
+        const { data: ownSubs } = await supabase.from("suscripciones").select("plan_id, estado, cancelada_at").eq("alumno_id", alumnoId);
+        const own = {
+          everPlanIds: new Set(((ownSubs as any[]) ?? []).map((r) => r.plan_id as string)),
+          openPlanIds: openPlanIds(((ownSubs as any[]) ?? []) as any),
+        };
+        // Oferta al alumno (regla única en portalPagos.ts): pausa siempre; planes de prueba y programas
+        // con inscripción cerrada solo si tiene un contrato propio todavía abierto; ocultos solo para renovar.
+        // El historial no se toca: se ve en Mis planes y pagos.
+        const planesData = (((data as any[]) || []) as Plan[]).filter((p: any) => isOfferedToStudent(p, own));
         const programIds = planesData.filter(p => p.tipo === "programa" && p.max_inscripciones).map(p => p.id);
         if (programIds.length > 0) {
           const { data: counts } = await supabase.rpc("get_program_inscriptions_count", { p_plan_ids: programIds } as any);
@@ -1307,16 +1302,22 @@ const PlanSelection = () => {
           <>
             <div className="text-center space-y-3" id="planes-grid">
               <h1 className="text-3xl font-heading font-bold uppercase tracking-wider text-foreground">
-                {isRenewal ? "Elegí tu nuevo plan" : "Elegí tu plan"}
+                {onlyPausa ? "Pausar tu plan" : isRenewal ? "Elegí tu nuevo plan" : "Elegí tu plan"}
               </h1>
               <p className="text-muted-foreground text-sm max-w-md mx-auto">
-                Seleccioná el plan que mejor se adapte a tus objetivos
+                {onlyPausa
+                  ? "La pausa se toma con el plan reducido, por hasta 2 meses. No se aplica nada hasta que confirmes: antes vas a ver qué planes se cancelan, la fecha de regreso y el importe."
+                  : "Seleccioná el plan que mejor se adapte a tus objetivos"}
               </p>
+              {onlyPausa && (
+                <Button variant="ghost" size="sm" onClick={() => navigate("/planes?returnTo=/alumno/pagos")}>Ver todos los planes</Button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {planes.map((plan, index) => {
-                const isPopular = index === 0;
+              {visiblePlanes.map((plan, index) => {
+                const isPopular = index === 0 && !onlyPausa;
+                const unit = catalogPriceUnit(plan as any);
                 const isSelected = selected === plan.id;
                 const basePrice = plan.tipo === "programa" && plan.precio_promocional ? plan.precio_promocional : plan.precio;
                 const disc = applyDiscount(basePrice, "planes", isSecondActivityForNew(plan.categoria));
@@ -1358,16 +1359,32 @@ const PlanSelection = () => {
                         )}
                         <br />
                         <span className="text-3xl font-heading font-bold gold-text-gradient">{formatPrice(disc.final, plan.moneda)}</span>
-                        {plan.tipo !== "programa" && <span className="text-muted-foreground text-sm"> /mes</span>}
+                        {unit && <span className="text-muted-foreground text-sm"> {unit}</span>}
                         {hasStudentDiscount && (
                           <p className="text-xs text-emerald-400 mt-1">{disc.discount!.nombre} (-{disc.discount!.valor}%)</p>
                         )}
                       </div>
-                      {plan.tipo === "programa" && plan.cuotas_cantidad && plan.cuota_valor && (
-                        <p className="text-sm text-muted-foreground">
-                          ó {plan.cuotas_cantidad} cuotas de {formatPrice(plan.cuota_valor, plan.moneda)}
-                        </p>
-                      )}
+                      {(() => {
+                        const note = installmentNote(plan, { base: basePrice, final: disc.final });
+                        if (!note) return null;
+                        return (
+                          <p className="text-sm text-muted-foreground">
+                            {note.kind === "cuotas" && <>o {note.cantidad} cuotas de {formatPrice(note.valor, plan.moneda)}</>}
+                            {note.kind === "bonificado" && "Bonificado al 100 %: no tenés nada que pagar."}
+                            {note.kind === "a_confirmar" && `También en ${note.cantidad} cuotas: el valor con tu descuento se muestra antes de pagar.`}
+                          </p>
+                        );
+                      })()}
+                      {plan.categoria === "pausa" && (() => {
+                        const acc = accessSummary(plan as any);
+                        if (acc.mantiene.length === 0 && acc.noIncluye.length === 0) return null;
+                        return (
+                          <div className="text-sm space-y-1">
+                            {acc.mantiene.length > 0 && <p className="text-foreground">Mantenés: {acc.mantiene.join(", ")}.</p>}
+                            {acc.noIncluye.length > 0 && <p className="text-muted-foreground">No incluye: {acc.noIncluye.join(", ")}.</p>}
+                          </div>
+                        );
+                      })()}
                       {plan.descripcion && <p className="text-sm text-secondary-foreground">{plan.descripcion}</p>}
                       {plan.tipo === "programa" && plan.max_inscripciones && (
                         <p className="text-xs text-muted-foreground">

@@ -1289,6 +1289,13 @@
       "when": 1798232415106,
       "tag": "0183_imputacion_estado_suscripcion",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1798252915017,
+      "tag": "0184_alumno_mensualidades_pendientes",
+      "breakpoints": true
     }
   ]
 }

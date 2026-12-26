@@ -55,7 +55,7 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
       toast.error(error.message);
       return;
     }
-    toast.success("Solicitud enviada. Te contactaremos a la brevedad.");
+    toast.success("Solicitud enviada. Queda en revisión: tus planes siguen igual hasta que administración la apruebe.");
     reset();
     onOpenChange(false);
     onSubmitted?.();
@@ -74,16 +74,16 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
               <DialogDescription>Antes de continuar, revisá qué implica este proceso.</DialogDescription>
             </DialogHeader>
             <div className="space-y-3 text-sm">
+              <p className="text-muted-foreground">
+                Esto pide la baja de la escuela completa, no de un plan puntual. Enviarla no cambia nada todavía.
+              </p>
               <ul className="list-disc list-inside space-y-1.5 text-muted-foreground">
-                <li>Se cancelarán tus planes activos.</li>
-                <li>Se apagará la renovación automática y cobros recurrentes.</li>
-                <li>Perdés acceso a entrenamientos y comunidad.</li>
-                <li>Tu historial (pagos, reservas, facturas) se conserva.</li>
-                <li>Podés volver más adelante eligiendo un nuevo plan.</li>
+                <li><span className="text-foreground">Cuándo aplica:</span> cuando administración la aprueba. No se fija una fecha automática; si necesitás que sea desde un día puntual, indicalo en el comentario del paso siguiente.</li>
+                <li><span className="text-foreground">Mientras está en revisión:</span> tus planes y tu acceso siguen igual, y podés cancelar la solicitud.</li>
+                <li><span className="text-foreground">Al aprobarse:</span> se cancelan tus planes vigentes y la renovación automática, y dejás de tener acceso a entrenamientos y comunidad.</li>
+                <li><span className="text-foreground">Pagos:</span> lo ya pagado no se reintegra ni queda como saldo. Si tenés un pendiente, administración lo revisa con vos.</li>
+                <li>Tu historial (pagos, reservas, facturas) se conserva y podés volver más adelante eligiendo un plan.</li>
               </ul>
-              <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400">
-                Tu solicitud va a ser revisada por administración antes de hacerse efectiva.
-              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => handleClose(false)}>Cancelar</Button>
@@ -114,12 +114,12 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
                   value={comentario}
                   onChange={(e) => setComentario(e.target.value)}
                   rows={3}
-                  placeholder="Contanos más para entender mejor tu situación"
+                  placeholder="Contanos más y, si querés, desde qué fecha pedís la baja"
                 />
               </div>
               <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
                 <Checkbox checked={confirma} onCheckedChange={(v) => setConfirma(!!v)} className="mt-0.5" />
-                <span>Entiendo que mi solicitud será revisada por administración antes de hacerse efectiva.</span>
+                <span>Entiendo que la baja se hace efectiva recién cuando administración la aprueba y que, hasta entonces, mis planes siguen igual.</span>
               </label>
             </div>
             <DialogFooter>
