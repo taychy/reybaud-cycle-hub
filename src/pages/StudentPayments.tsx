@@ -127,6 +127,30 @@ const statusConfig: Record<string, {
     message: "Tu suscripción fue cancelada.",
     badgeClass: "bg-muted text-muted-foreground border-border",
   },
+  finalizada: {
+    icon: <CheckCircle2 className="w-4 h-4" />,
+    label: "Finalizada",
+    message: "Tu plan finalizó.",
+    badgeClass: "bg-muted text-muted-foreground border-border",
+  },
+  pausada: {
+    icon: <Pause className="w-4 h-4" />,
+    label: "En pausa",
+    message: "Tu plan está en pausa.",
+    badgeClass: "bg-muted text-muted-foreground border-border",
+  },
+  conciliada: {
+    icon: <CheckCircle2 className="w-4 h-4" />,
+    label: "Conciliada",
+    message: "Este registro fue conciliado.",
+    badgeClass: "bg-muted text-muted-foreground border-border",
+  },
+  registro_historico: {
+    icon: <FileText className="w-4 h-4" />,
+    label: "Registro histórico",
+    message: "Registro histórico.",
+    badgeClass: "bg-muted text-muted-foreground border-border",
+  },
 };
 
 const formatDate = (dateStr: string | null) => {
@@ -802,7 +826,7 @@ const StudentPayments = () => {
 
               {activeSubs.map((sub) => {
                 const effectiveStatus = getEffectiveStatus(sub);
-                const config = statusConfig[effectiveStatus] || statusConfig.pendiente;
+                const config = statusConfig[effectiveStatus] || statusConfig.registro_historico;
                 const daysRemaining = sub.fecha_fin
                   ? Math.max(0, Math.ceil((new Date(sub.fecha_fin + "T23:59:59").getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
                   : 0;
@@ -1144,7 +1168,7 @@ const StudentPayments = () => {
                 </Button>
               )}
             </div>
-          ) : (
+          ) : actionNotice?.offerPlans ? null : (
             <div className="rounded-xl border border-border bg-card/80 backdrop-blur-sm p-6 text-center space-y-3 shadow-lg shadow-black/20">
               <CreditCard className="w-10 h-10 text-muted-foreground mx-auto" />
               <p className="text-sm text-foreground font-medium">Hoy no tenés un plan vigente.</p>
@@ -1219,7 +1243,8 @@ const StudentPayments = () => {
                 <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${historyOpen ? "rotate-180" : ""}`} />
               </button>
             </CollapsibleTrigger>
-            <CollapsibleContent className="pt-2">
+            <CollapsibleContent className="pt-2 space-y-2">
+              <p className="px-1 text-xs text-muted-foreground">Los importes corresponden a cada plan. Consultá el saldo de tus mensualidades arriba.</p>
               {historicSubs.length === 0 && activeSubs.length === 0 ? (
                 <div className="rounded-xl border border-border bg-card/80 p-6 text-center">
                   <p className="text-sm text-muted-foreground">No hay pagos registrados.</p>
@@ -1232,7 +1257,7 @@ const StudentPayments = () => {
                 <div className="rounded-xl border border-border bg-card/80 backdrop-blur-sm divide-y divide-border/60 overflow-hidden shadow-lg shadow-black/10">
                   {historicSubs.map((sub) => {
                     const effectiveStatus = getEffectiveStatus(sub);
-                    const config = statusConfig[effectiveStatus] || statusConfig.pendiente;
+                    const config = statusConfig[effectiveStatus] || statusConfig.registro_historico;
                     const monto = sub.precio_final ?? sub.precio_base ?? sub.plan?.precio ?? 0;
                     const factura = facturasBySub[sub.id];
                     return (

@@ -100,7 +100,9 @@ export function buildReminderEmail(input: ReminderEmailInput): { subject: string
   const nombre = esc((input.nombre || "").trim().split(/\s+/)[0] || "");
   const debts = claimablePendientes(input.pendientes);
   const link = (action: string) => `${app}/alumno/pagos?action=${action}`;
-  const subject = `Tu plan de ${nextMonthName}: cambios, pausas o bajas hasta el ${deadlineText}`;
+  const subject = input.hasPlan
+    ? `Tu plan de ${nextMonthName}: cambios, pausas o bajas hasta el ${deadlineText}`
+    : `Tus opciones para entrenar en ${nextMonth}`;
 
   const font = "font-family:Arial,Helvetica,sans-serif;";
   const p = (html: string) => `<p style="${font}font-size:16px;line-height:1.6;color:#1a1a1a;margin:0 0 16px;">${html}</p>`;
@@ -132,13 +134,13 @@ export function buildReminderEmail(input: ReminderEmailInput): { subject: string
     </div>
     ${p(nombre ? `Hola ${nombre}:` : "Hola:")}
     ${intro}
-    <a href="${link("gestionar")}" style="${font}display:block;background:#E8832A;color:#ffffff;border-radius:10px;padding:15px 16px;margin:22px 0 12px;text-decoration:none;font-size:16px;font-weight:700;text-align:center;">Gestionar mi plan</a>
+    <a href="${link("gestionar")}" style="${font}display:block;background:#E8832A;color:#ffffff;border-radius:10px;padding:15px 16px;margin:22px 0 12px;text-decoration:none;font-size:16px;font-weight:700;text-align:center;">${input.hasPlan ? "Gestionar mi plan" : "Ver planes y pagos"}</a>
     ${input.hasPlan ? secondary(link("cambiar-plan"), "Cambiar de plan") + secondary(link("pausa"), "Pausar") : ""}
     ${secondary(link("baja"), "Solicitar baja de la escuela")}
     <p style="${font}font-size:13px;line-height:1.5;color:#666666;margin:4px 0 0;">Ningún botón aplica cambios por sí solo: en la app ves el detalle y confirmás vos.</p>
     ${debtBlock}
     <p style="${font}font-size:14px;line-height:1.6;color:#444444;margin:26px 0 0;padding-top:16px;border-top:1px solid #eeeeee;">
-      ¿Necesitás ayuda? Escribinos por <a href="${WHATSAPP_URL}" style="color:#E8832A;font-weight:700;">WhatsApp</a>.
+      Necesitás ayuda? Escribinos por <a href="${WHATSAPP_URL}" style="color:#E8832A;font-weight:700;">WhatsApp</a>.
     </p>
     <p style="${font}font-size:12px;line-height:1.5;color:#888888;margin:10px 0 0;">Enviamos este aviso una vez por mes a los alumnos activos de la escuela.</p>
   </div>

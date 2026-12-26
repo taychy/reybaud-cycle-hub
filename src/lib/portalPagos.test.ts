@@ -204,8 +204,14 @@ describe("mail del recordatorio mensual", () => {
     expect(html).not.toContain("pendiente");
   });
   it("sin plan vigente no inventa una fecha límite para elegir plan", () => {
-    const { html } = buildReminderEmail({ ...base, hasPlan: false });
+    const { html, subject } = buildReminderEmail({ ...base, hasPlan: false });
     expect(html).not.toMatch(/elegir tu plan desde la app hasta/);
+    expect(subject).toBe("Tus opciones para entrenar en enero 2027");
+    expect(html).toContain("Ver planes y pagos");
+    expect(html).not.toContain("Gestionar mi plan");
+    expect(html).toContain("action=gestionar");
+    expect(html).toContain("Necesitás ayuda?");
+    expect(html).not.toContain("¿Necesitás ayuda?");
   });
   it("la tarea programada solo corre el día 25 a las 10 h de Buenos Aires", () => {
     expect(isScheduledWindow(new Date("2026-12-25T13:00:05Z"))).toBe(true);
