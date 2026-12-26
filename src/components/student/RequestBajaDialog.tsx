@@ -80,7 +80,7 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
               <ul className="list-disc list-inside space-y-1.5 text-muted-foreground">
                 <li><span className="text-foreground">Cuándo aplica:</span> cuando administración la aprueba. No se fija una fecha automática; si necesitás que sea desde un día puntual, indicalo en el comentario del paso siguiente.</li>
                 <li><span className="text-foreground">Mientras está en revisión:</span> tus planes y tu acceso siguen igual, y podés cancelar la solicitud.</li>
-                <li><span className="text-foreground">Al aprobarse:</span> se cancelan tus planes vigentes y la renovación automática, y dejás de tener acceso a entrenamientos y comunidad.</li>
+                <li><span className="text-foreground">Al aprobarse:</span> se detienen la renovación y los cobros futuros. Si tu mensualidad ya está abonada, conservás tu plan, tu grupo y tu acceso hasta el último día de ese período inclusive, y la baja rige desde el día siguiente. Si no hay un período abonado, la baja rige desde la aprobación y dejás de tener acceso a entrenamientos y comunidad.</li>
                 <li><span className="text-foreground">Pagos:</span> enviar la solicitud no genera cobros ni cambia lo que ya pagaste. Si tenés un saldo pendiente o una consulta sobre un pago, administración lo revisa con vos.</li>
                 <li>Tu historial (pagos, reservas, facturas) se conserva y podés volver más adelante eligiendo un plan.</li>
               </ul>
@@ -119,7 +119,7 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
               </div>
               <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
                 <Checkbox checked={confirma} onCheckedChange={(v) => setConfirma(!!v)} className="mt-0.5" />
-                <span>Entiendo que la baja se hace efectiva recién cuando administración la aprueba y que, hasta entonces, mis planes siguen igual.</span>
+                <span>Entiendo que la baja necesita la aprobación de administración y que, hasta entonces, mis planes siguen igual.</span>
               </label>
             </div>
             <DialogFooter>

@@ -29,9 +29,10 @@ import { useToast } from "@/hooks/use-toast";
 import logo from "@/assets/logo.png";
 import BottomNav from "@/components/BottomNav";
 import RequestBajaDialog from "@/components/student/RequestBajaDialog";
+import { bajaProgramada, type BajaSolicitudLite } from "@/lib/bajaEscuela";
 import type { Tables } from "@/integrations/supabase/types";
 import {
-  DEBT_PAY_COPY, INSTITUTIONAL_WHATSAPP_URL, debtPayment, formatPeriodo, parsePortalAction, paymentStanding,
+  DEBT_PAY_COPY, INSTITUTIONAL_WHATSAPP_URL, debtPayment, formatPeriodo, parsePortalAction, paymentStanding, pendienteAnchor,
   realPendientes, resolvePortalAction, vencimientoLabel, type PendienteMensualidad,
 } from "@/lib/portalPagos";
 import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
@@ -203,7 +204,7 @@ const StudentPayments = () => {
   const [changePlanSub, setChangePlanSub] = useState<SubscriptionRecord | null>(null);
   const [scopeDialogSub, setScopeDialogSub] = useState<SubscriptionRecord | null>(null);
   const [bajaDialogOpen, setBajaDialogOpen] = useState(false);
-  const [pendingBaja, setPendingBaja] = useState<{ id: string; created_at: string } | null>(null);
+  const [pendingBaja, setPendingBaja] = useState<({ id: string; created_at: string } & BajaSolicitudLite) | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [historyOpen, setHistoryOpen] = useState(false);
   // Mensualidades realmente pendientes (saldo canónico). null = no se pudo consultar: no se afirma nada.
@@ -301,9 +302,9 @@ const StudentPayments = () => {
       // Verificar si hay una solicitud de baja pendiente
       const { data: bajaPend } = await supabase
         .from("bajas_solicitudes")
-        .select("id, created_at")
+        .select("*")
         .eq("alumno_id", alumnoData.id)
-        .eq("estado", "solicitada")
+        .in("estado", ["solicitada", "programada"])
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -380,10 +381,13 @@ const StudentPayments = () => {
       const eff = getEffectiveStatus(s);
       return eff === "activa" || eff === "pendiente_verificacion" || eff === "pendiente" || eff === "pago_pendiente";
     });
+    const reales = realPendientes(pendientes);
     const step = resolvePortalAction(action, {
       hasManageablePlan: !!manageable,
       onPausa: manageable?.plan?.categoria === "pausa",
-      pendingCount: realPendientes(pendientes).length,
+      pendingCount: reales.length,
+      subRequested: !!subId,
+      subFound: pendientes === null ? null : reales.some((p) => p.suscripcion_id === subId),
     });
     const scrollTo = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     // Limpiar la URL antes de actuar para que no se repita al refrescar
@@ -399,8 +403,10 @@ const StudentPayments = () => {
       setExpandedIds((prev) => new Set(prev).add(manageable.id));
       scrollTo(`plan-${manageable.id}`);
     } else if (step.kind === "show-pending") {
-      setHighlightSubId(subId);
-      scrollTo("estado-pagos");
+      // Solo resalta y desplaza: nunca abre un pago ni otro pendiente.
+      const exact = subId && reales.some((p) => p.suscripcion_id === subId) ? subId : null;
+      setHighlightSubId(exact);
+      scrollTo(exact ? pendienteAnchor(exact) : "estado-pagos");
     } else if (step.kind === "notice") {
       setActionNotice({ title: step.title, body: step.body, offerPlans: step.offerPlans });
       scrollTo("aviso-accion");
@@ -784,7 +790,7 @@ const StudentPayments = () => {
                   const venc = vencimientoLabel(d.periodo_fin, hoyAR);
                   const parcial = d.importe != null && d.saldo < d.importe - 0.01;
                   return (
-                    <div key={d.suscripcion_id} className={`rounded-lg border bg-card/70 p-3 space-y-2 ${highlightSubId === d.suscripcion_id ? "border-primary ring-1 ring-primary" : "border-border"}`}>
+                    <div key={d.suscripcion_id} id={pendienteAnchor(d.suscripcion_id)} aria-current={highlightSubId === d.suscripcion_id ? "true" : undefined} className={`scroll-mt-4 rounded-lg border bg-card/70 p-3 space-y-2 ${highlightSubId === d.suscripcion_id ? "border-primary ring-1 ring-primary" : "border-border"}`}>
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-foreground">{d.plan_nombre || "Mensualidad"}</p>
@@ -1192,7 +1198,18 @@ const StudentPayments = () => {
           )}
 
           {/* ──────── Solicitud de baja ──────── */}
-          {alumno && (pendingBaja ? (
+          {alumno && (bajaProgramada(pendingBaja) ? (
+            <div role="status" className="rounded-xl border border-border bg-card/60 p-4 space-y-2">
+              <p className="text-sm font-medium text-foreground">Tu baja de la escuela está aprobada</p>
+              <p className="text-xs text-muted-foreground">
+                Como tu mensualidad ya está cubierta, conservás tu plan, tu grupo y tu acceso hasta el {bajaProgramada(pendingBaja)!.hasta} inclusive.
+                La baja rige desde el {bajaProgramada(pendingBaja)!.desde}. No se generan renovaciones ni nuevos cobros.
+              </p>
+              <Button variant="outline" size="sm" asChild>
+                <a href={INSTITUTIONAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
+              </Button>
+            </div>
+          ) : pendingBaja ? (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2">
               <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 text-sm font-medium">
                 <AlertTriangle className="w-4 h-4" /> Tu solicitud de baja está en revisión
@@ -1375,9 +1392,9 @@ const StudentPayments = () => {
             // recargar pending
             supabase
               .from("bajas_solicitudes")
-              .select("id, created_at")
+              .select("*")
               .eq("alumno_id", alumno.id)
-              .eq("estado", "solicitada")
+              .in("estado", ["solicitada", "programada"])
               .order("created_at", { ascending: false })
               .limit(1)
               .maybeSingle()

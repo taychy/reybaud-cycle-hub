@@ -60,6 +60,21 @@ export function claimablePendientes(rows: PendienteRow[] | null | undefined): Pe
     String(r.moneda ?? "").toUpperCase() === "ARS" && !!r.suscripcion_id);
 }
 
+/**
+ * Deuda ficticia para el envío de prueba: mes en curso completo, en pesos, con un identificador que no
+ * pertenece a nadie. Pasa por los mismos filtros que una deuda real (no se relaja ninguno).
+ */
+export function testDebtFixture(now: Date): PendienteRow[] {
+  const t = arToday(now);
+  const mm = String(t.m).padStart(2, "0");
+  const last = new Date(Date.UTC(t.y, t.m, 0)).getUTCDate();
+  return [{
+    suscripcion_id: "00000000-0000-0000-0000-000000000000", plan_nombre: "Plan de ejemplo",
+    periodo_inicio: `${t.y}-${mm}-01`, periodo_fin: `${t.y}-${mm}-${String(last).padStart(2, "0")}`,
+    importe: 1000, saldo: 1000, moneda: "ARS", es_historica: false,
+  }];
+}
+
 export function formatMoney(amount: number | string, moneda?: string | null): string {
   const n = Number(amount) || 0;
   const cur = (moneda || "ARS").toUpperCase();

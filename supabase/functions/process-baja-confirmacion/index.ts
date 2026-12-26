@@ -1,12 +1,14 @@
 // Orquesta la confirmación de una baja de alumno:
-//  1) Llama a RPC confirm_baja_alumno (cancela subs, pasa alumno a inactivo, audit).
+//  1) Llama a RPC confirm_baja_alumno: con mensualidad ya abonada la baja queda programada para el día
+//     siguiente al último cubierto (el alumno sigue activo); sin cobertura es inmediata.
 //  2) Cancela los preapprovals MP devueltos por la RPC.
-//  3) Si corresponde, encola email al alumno.
+//  3) Si corresponde, avisa al alumno (sin anunciar como efectiva una baja programada).
 //
 // Requiere caller admin (la RPC ya valida).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendLegacyEmailPayload } from '../_shared/send-managed-email.ts';
+import { buildBajaEmail } from './mail.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,6 +48,16 @@ Deno.serve(async (req) => {
     const alumnoId: string = row?.alumno_id;
     const preapprovals: string[] = row?.mp_preapproval_ids || [];
 
+    // Resultado real de la aprobación. Si la base aún no tiene estas columnas, la baja fue inmediata.
+    let programada: { hasta: string; desde: string } | null = null;
+    {
+      const { data: sol, error: solErr } = await supabase
+        .from("bajas_solicitudes").select("*").eq("id", body.solicitud_id).maybeSingle();
+      if (!solErr && sol?.estado === "programada" && sol.efectiva_desde && sol.cobertura_hasta) {
+        programada = { hasta: sol.cobertura_hasta, desde: sol.efectiva_desde };
+      }
+    }
+
     const cancelled: string[] = [];
     const failed: { id: string; error: string }[] = [];
 
@@ -75,14 +87,13 @@ Deno.serve(async (req) => {
           .eq("id", alumnoId)
           .maybeSingle();
         if (alumno?.email) {
+          const mail = buildBajaEmail({ nombre: alumno.nombre, programada });
           await sendLegacyEmailPayload({
-              kind: "baja_confirmada",
               to: alumno.email,
-              subject: "Baja procesada",
-              context: {
-                nombre: alumno.nombre,
-                apellido: alumno.apellido,
-              },
+              subject: mail.subject,
+              html: mail.html,
+              label: mail.label,
+              idempotency_key: `baja-${body.solicitud_id}`,
             }, admin);
         }
       } catch (e) {
@@ -90,7 +101,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    return json({ ok: true, alumno_id: alumnoId, mp_cancelled: cancelled, mp_failed: failed });
+    return json({
+      ok: true, alumno_id: alumnoId, mp_cancelled: cancelled, mp_failed: failed,
+      estado: programada ? "programada" : "confirmada",
+      cobertura_hasta: programada?.hasta ?? null, efectiva_desde: programada?.desde ?? null,
+    });
   } catch (err) {
     return json({ error: (err as Error).message }, 500);
   }

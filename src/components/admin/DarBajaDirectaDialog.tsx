@@ -18,6 +18,7 @@ import {
 import { AlertTriangle, Search } from "lucide-react";
 import { toast } from "sonner";
 import { edgeFunctionErrorMessage, rpcErrorMessage } from "@/lib/edgeErrors";
+import { BAJA_REGLA_ADMIN, bajaResultadoAdmin, type BajaSolicitudLite } from "@/lib/bajaEscuela";
 
 
 interface Alumno {
@@ -131,12 +132,19 @@ export default function DarBajaDirectaDialog({ open, onOpenChange, initialAlumno
       }
     }
 
+    // Resultado real: programada (con cobertura paga) o inmediata.
+    let resultado: BajaSolicitudLite | null = null;
+    if ((row as any)?.solicitud_id) {
+      const { data: sol } = await supabase.from("bajas_solicitudes").select("*").eq("id", (row as any).solicitud_id).maybeSingle();
+      resultado = (sol as BajaSolicitudLite | null) ?? null;
+    }
+
     if (fallidos.length > 0) {
       toast.warning(
-        `Baja registrada. ${fallidos.length} débito(s) automático(s) de Mercado Pago no se pudieron cancelar — revisalos manualmente.`,
+        `${bajaResultadoAdmin(resultado)} ${fallidos.length} débito(s) automático(s) de Mercado Pago no se pudieron cancelar — revisalos manualmente.`,
       );
     } else {
-      toast.success("Baja registrada correctamente");
+      toast.success(bajaResultadoAdmin(resultado));
     }
 
     onOpenChange(false);
@@ -152,7 +160,7 @@ export default function DarBajaDirectaDialog({ open, onOpenChange, initialAlumno
               <AlertTriangle className="w-5 h-5 text-destructive" /> Dar de baja directa
             </DialogTitle>
             <DialogDescription>
-              Registra una baja iniciada por el admin (sin solicitud previa del alumno). Cancela todas las suscripciones operativas.
+              Registra una baja iniciada por el admin (sin solicitud previa del alumno). {BAJA_REGLA_ADMIN}
             </DialogDescription>
           </DialogHeader>
 
@@ -243,7 +251,7 @@ export default function DarBajaDirectaDialog({ open, onOpenChange, initialAlumno
           <AlertDialogHeader>
             <AlertDialogTitle>¿Confirmás la baja directa?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se cancelan todas las suscripciones operativas de <b>{alumno ? [alumno.nombre, alumno.apellido].filter(Boolean).join(" ") : "—"}</b> y pasa a inactivo. El historial queda intacto.
+              Baja de <b>{alumno ? [alumno.nombre, alumno.apellido].filter(Boolean).join(" ") : "—"}</b>. {BAJA_REGLA_ADMIN} El historial queda intacto.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

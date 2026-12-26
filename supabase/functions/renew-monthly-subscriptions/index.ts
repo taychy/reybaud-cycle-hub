@@ -29,7 +29,7 @@
 //    correspondiente al mes siguiente, no duplicamos.
 //
 // Excluídos:
-//   - Alumnos con baja_solicitud abierta (estado='solicitada')
+//   - Alumnos con baja_solicitud abierta o aprobada y programada (estado 'solicitada' | 'programada')
 //   - Alumnos con pausa vigente (plan categoria='pausa' activa a hoy)
 //   - Planes no renovables: renovacion_auto_permitida=false, frecuencia='unico' o
 //     es_programa_cerrado=true. Un programa/cohorte es una inscripción de pago único,
@@ -169,7 +169,7 @@ Deno.serve(async (req) => {
       .from("bajas_solicitudes")
       .select("alumno_id")
       .in("alumno_id", alumnoIds)
-      .eq("estado", "solicitada");
+      .in("estado", ["solicitada", "programada"]);
     bajaOpen = new Set((bajas || []).map((b: any) => b.alumno_id));
 
     // Pausa vigente = sub activa cuya plan.categoria='pausa' y hoy dentro de rango

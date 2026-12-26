@@ -40,7 +40,14 @@ export interface PortalContext {
   onPausa: boolean;
   /** Cantidad de mensualidades con saldo real pendiente. */
   pendingCount: number;
+  /** El enlace nombra un pendiente puntual (?sub=). */
+  subRequested?: boolean;
+  /** Ese pendiente figura hoy entre los saldos reales de esta cuenta. null = no se pudo consultar. */
+  subFound?: boolean | null;
 }
+
+/** Ancla del pendiente exacto dentro de «Estado de pagos». */
+export const pendienteAnchor = (suscripcionId: string) => `pendiente-${suscripcionId}`;
 
 /** Qué hace el portal con cada enlace del mail. Ninguna acción modifica datos: solo abre o explica. */
 export function resolvePortalAction(action: PortalAction | null, ctx: PortalContext): PortalStep {
@@ -48,6 +55,17 @@ export function resolvePortalAction(action: PortalAction | null, ctx: PortalCont
     case "baja":
       return { kind: "open-baja" };
     case "pagar":
+      // Pendiente puntual que hoy no figura en esta cuenta (ya saldado, cancelado o de otra persona):
+      // se explica sin decir cuál de los casos es y sin mostrar nada de ese pendiente.
+      if (ctx.subRequested && ctx.subFound === false) {
+        return {
+          kind: "notice", title: "Ese pendiente no figura en tu cuenta",
+          body: ctx.pendingCount > 0
+            ? "Puede que ya esté saldado. Más abajo ves los pendientes que tenés hoy, con su importe y período."
+            : "Puede que ya esté saldado. Hoy no tenés mensualidades con saldo pendiente.",
+          offerPlans: false,
+        };
+      }
       return { kind: "show-pending" };
     case "gestionar":
       return ctx.hasManageablePlan ? { kind: "show-options" } : { kind: "none" };

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   accessSummary, catalogPriceUnit, formatPeriodo, installmentNote, isOfferedToStudent, openPlanIds,
-  debtPayment, isManagedContract, offersInstallments, parsePortalAction, paymentStanding, realPendientes, resolvePortalAction, vencimientoLabel,
+  debtPayment, isManagedContract, offersInstallments, parsePortalAction, pendienteAnchor, paymentStanding, realPendientes, resolvePortalAction, vencimientoLabel,
   type PendienteMensualidad,
 } from "./portalPagos";
 import { getSafeReturnTo } from "./pendingOtp";
-import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates } from "../../supabase/functions/send-monthly-plan-changes-reminder/template";
+import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates, testDebtFixture } from "../../supabase/functions/send-monthly-plan-changes-reminder/template";
 
 const pend = (o: Partial<PendienteMensualidad>): PendienteMensualidad => ({
   suscripcion_id: "11111111-1111-4111-8111-111111111111", plan_id: "p", plan_nombre: "Grupal 1x por semana",
@@ -275,5 +275,54 @@ describe("cuotas y descuento", () => {
     expect(offersInstallments(prog, { base: 300000, final: 240000 })).toBe(false);
     expect(offersInstallments(prog, { base: 300000, final: 0 })).toBe(false);
     expect(offersInstallments({ tipo: "suscripcion" }, { base: 1, final: 1 })).toBe(false);
+  });
+});
+
+describe("mail → portal: pendiente exacto", () => {
+  const ctx = { hasManageablePlan: true, onPausa: false, pendingCount: 2 };
+  const A = "11111111-1111-4111-8111-111111111111";
+  it("con varias deudas lleva al ítem nombrado y solo lo muestra", () => {
+    const step = resolvePortalAction("pagar", { ...ctx, subRequested: true, subFound: true });
+    expect(step.kind).toBe("show-pending");
+    expect(pendienteAnchor(A)).toBe(`pendiente-${A}`);
+  });
+  it("pendiente ya saldado o ajeno: avisa sin exponer nada ni abrir otro", () => {
+    for (const pendingCount of [0, 2]) {
+      const step = resolvePortalAction("pagar", { ...ctx, pendingCount, subRequested: true, subFound: false });
+      expect(step.kind).toBe("notice");
+      if (step.kind === "notice") {
+        expect(step.offerPlans).toBe(false);
+        expect(step.title + step.body).not.toMatch(/\$|ARS|otra persona|ajen/i);
+      }
+    }
+  });
+  it("sin identificador o sin poder consultar, muestra el estado de pagos sin afirmar nada", () => {
+    expect(resolvePortalAction("pagar", ctx).kind).toBe("show-pending");
+    expect(resolvePortalAction("pagar", { ...ctx, subRequested: true, subFound: null }).kind).toBe("show-pending");
+  });
+  it("un identificador mal formado no llega al portal", () => {
+    expect(parsePortalAction("?action=pagar&sub=1%20or%201=1").subId).toBeNull();
+    expect(parsePortalAction("?action=baja&sub=" + A).subId).toBeNull();
+  });
+});
+
+describe("simulador del mail de prueba", () => {
+  it("la deuda de prueba pasa los mismos filtros y aparece con período, ARS y su enlace", () => {
+    for (const iso of ["2026-12-26T15:00:00Z", "2027-02-10T15:00:00Z", "2027-01-01T01:00:00Z"]) {
+      const now = new Date(iso);
+      const rows = testDebtFixture(now);
+      expect(claimablePendientes(rows)).toHaveLength(1);
+      expect(rows[0].periodo_fin).toMatch(/^\d{4}-\d{2}-(28|29|30|31)$/);
+      const { html, debtCount } = buildReminderEmail({ nombre: "Prueba", now, appUrl: "https://app.test", hasPlan: true, pendientes: rows });
+      expect(debtCount).toBe(1);
+      expect(html).toContain("action=pagar&amp;sub=00000000-0000-0000-0000-000000000000");
+      expect(html).toContain("ARS");
+    }
+    expect(testDebtFixture(new Date("2027-01-01T01:00:00Z"))[0].periodo_inicio).toBe("2026-12-01");
+  });
+  it("sin deuda de prueba no hay bloque de deuda", () => {
+    const { html, debtCount } = buildReminderEmail({ nombre: "Prueba", now: new Date("2026-12-26T15:00:00Z"), appUrl: "https://app.test", hasPlan: true, pendientes: [] });
+    expect(debtCount).toBe(0);
+    expect(html).not.toContain("action=pagar");
   });
 });

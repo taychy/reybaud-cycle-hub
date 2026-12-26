@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { RefreshCw, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import ConfirmBajaDialog from "@/components/admin/ConfirmBajaDialog";
+import { bajaProgramada } from "@/lib/bajaEscuela";
 
 type Row = {
   id: string;
@@ -21,6 +22,8 @@ type Row = {
   comentario: string | null;
   estado: string;
   created_at: string;
+  efectiva_desde?: string | null;
+  cobertura_hasta?: string | null;
   snapshot: any;
   alumnos: { id: string; nombre: string; apellido: string | null; email: string } | null;
 };
@@ -37,6 +40,7 @@ const MOTIVOS_LABEL: Record<string, string> = {
 
 const ESTADO_BADGE: Record<string, string> = {
   solicitada: "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-400",
+  programada: "bg-cyan-500/15 text-cyan-700 border-cyan-500/30 dark:text-cyan-400",
   confirmada: "bg-red-500/15 text-red-700 border-red-500/30 dark:text-red-400",
   evitada: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400",
   cancelada_por_alumno: "bg-muted text-muted-foreground border-border",
@@ -62,7 +66,7 @@ export default function BajasSolicitudesList() {
     try {
       const { data, error } = await supabase
         .from("bajas_solicitudes")
-        .select("id, alumno_id, origen, motivo, motivo_otro_detalle, comentario, estado, created_at, snapshot, alumnos:alumnos!bajas_solicitudes_alumno_id_fkey(id, nombre, apellido, email)")
+        .select("*, alumnos:alumnos!bajas_solicitudes_alumno_id_fkey(id, nombre, apellido, email)")
         .order("created_at", { ascending: false })
         .limit(200);
       if (error) throw error;
@@ -100,6 +104,7 @@ export default function BajasSolicitudesList() {
             <SelectTrigger className="w-[200px] h-9"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="solicitada">Pendientes</SelectItem>
+              <SelectItem value="programada">Aprobadas, aún con acceso</SelectItem>
               <SelectItem value="confirmada">Confirmadas</SelectItem>
               <SelectItem value="evitada">Retenidas</SelectItem>
               <SelectItem value="cancelada_por_alumno">Canceladas por alumno</SelectItem>
@@ -147,8 +152,16 @@ export default function BajasSolicitudesList() {
                   <TableCell className="text-xs">{MOTIVOS_LABEL[r.motivo] || r.motivo}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${ESTADO_BADGE[r.estado] || ""}`}>{r.estado}</Badge>
+                    {bajaProgramada(r) && (
+                      <div className="text-[11px] text-muted-foreground mt-1">Acceso hasta el {bajaProgramada(r)!.hasta} · efectiva el {bajaProgramada(r)!.desde}</div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
+                    {r.estado === "programada" && (
+                      <Button size="sm" variant="outline" className="h-7" onClick={() => { setEvitarRow(r); setEvitarMotivo(""); }}>
+                        <ShieldCheck className="w-3 h-3 mr-1" /> Dejar sin efecto
+                      </Button>
+                    )}
                     {r.estado === "solicitada" && (
                       <div className="flex gap-1 justify-end">
                         <Button size="sm" variant="outline" className="h-7" onClick={() => { setEvitarRow(r); setEvitarMotivo(""); }}>

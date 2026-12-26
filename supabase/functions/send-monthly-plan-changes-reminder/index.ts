@@ -24,7 +24,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const APP_URL = (Deno.env.get("PUBLIC_APP_URL")?.replace(/\/+$/, "") || "https://reybaud-app.com");
 
-import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates, type PendienteRow } from "./template.ts";
+import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates, testDebtFixture, type PendienteRow } from "./template.ts";
 import { isActivoAdministrativo, isPlanEfectivamenteActivo } from "../_shared/student-audience.ts";
 import { consumeCronTicket, CRON_TICKET_HEADER } from "./cron-ticket.ts";
 
@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
     if (testEmail) {
       hasPlan = body.test_has_plan !== false;
       if (testHasDebt) {
-        pendientes = [{ suscripcion_id: "00000000-0000-0000-0000-000000000000", plan_nombre: "Plan de ejemplo", periodo_inicio: monthStartISO, periodo_fin: null, saldo: 1000, moneda: "ARS", es_historica: false }];
+        pendientes = testDebtFixture(now);
       }
     } else if (r.alumno_id) {
       const st = await recipientState(r.alumno_id);

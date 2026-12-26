@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { edgeFunctionErrorMessage } from "@/lib/edgeErrors";
+import { BAJA_REGLA_ADMIN, bajaResultadoAdmin } from "@/lib/bajaEscuela";
 
 
 interface SnapshotShape {
@@ -68,9 +69,9 @@ export default function ConfirmBajaDialog({ open, onOpenChange, solicitud, onCon
 
     const mpFailed = (data as any)?.mp_failed ?? [];
     if (mpFailed.length > 0) {
-      toast.warning(`Baja procesada. ${mpFailed.length} preapproval MP fallaron al cancelarse — revisar manualmente.`);
+      toast.warning(`${bajaResultadoAdmin(data as any)} ${mpFailed.length} débito(s) automático(s) de Mercado Pago no se pudieron cancelar — revisalos manualmente.`);
     } else {
-      toast.success("Baja procesada correctamente.");
+      toast.success(bajaResultadoAdmin(data as any));
     }
     onOpenChange(false);
     onConfirmed?.();
@@ -93,7 +94,7 @@ export default function ConfirmBajaDialog({ open, onOpenChange, solicitud, onCon
 
           <div className="space-y-3 text-sm max-h-[55vh] overflow-y-auto pr-1">
             <div className="rounded-md border bg-muted/40 p-3 space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Planes activos que se cancelarán</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Planes al momento de la solicitud</p>
               {planes.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Ninguno.</p>
               ) : (
@@ -150,7 +151,7 @@ export default function ConfirmBajaDialog({ open, onOpenChange, solicitud, onCon
           <DialogFooter>
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
             <Button variant="destructive" onClick={() => setConfirmOpen(true)} disabled={loading}>
-              Confirmar baja definitiva
+              Aprobar baja
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -161,8 +162,7 @@ export default function ConfirmBajaDialog({ open, onOpenChange, solicitud, onCon
           <AlertDialogHeader>
             <AlertDialogTitle>¿Confirmás la baja?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción cancela todas las suscripciones operativas del alumno y lo pasa a inactivo.
-              El historial queda intacto pero deberá contratar un plan nuevo para volver.
+              {BAJA_REGLA_ADMIN} El historial queda intacto y deberá contratar un plan nuevo para volver.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
