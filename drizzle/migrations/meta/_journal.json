@@ -1303,6 +1303,13 @@
       "when": 1798254377340,
       "tag": "0185_alumno_mensualidades_pendientes_solo_mensualidades",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1798254935923,
+      "tag": "0186_monthly_reminder_cron_ticket",
+      "breakpoints": true
     }
   ]
 }

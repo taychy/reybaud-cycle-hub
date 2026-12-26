@@ -2657,6 +2657,34 @@ export type Database = {
           },
         ]
       }
+      cron_run_tickets: {
+        Row: {
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          job: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          job: string
+          token_hash: string
+        }
+        Update: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          job?: string
+          token_hash?: string
+        }
+        Relationships: []
+      }
       cuenta_ajustes: {
         Row: {
           alumno_id: string

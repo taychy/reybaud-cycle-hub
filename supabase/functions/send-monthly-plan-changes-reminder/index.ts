@@ -26,6 +26,7 @@ const APP_URL = (Deno.env.get("PUBLIC_APP_URL")?.replace(/\/+$/, "") || "https:/
 
 import { buildReminderEmail, claimablePendientes, isScheduledWindow, reminderDates, type PendienteRow } from "./template.ts";
 import { isActivoAdministrativo, isPlanEfectivamenteActivo } from "../_shared/student-audience.ts";
+import { consumeCronTicket, CRON_TICKET_HEADER } from "./cron-ticket.ts";
 
 async function sendOne(payload: any) {
   const resp = await fetch(`${GATEWAY_URL}/smtp/email`, {
@@ -84,11 +85,13 @@ Deno.serve(async (req) => {
 
   // Autorización (servidor): simulación, prueba y cualquier disparo manual exigen clave de servicio o
   // una sesión de administración. Sin eso solo corre la tarea programada: día 25, 10 h de Buenos Aires,
-  // sin parámetros de prueba. Fuera de esa ventana un llamado público no hace nada.
+  // sin parámetros de prueba y con el permiso de un solo uso que genera el propio cron. Una marca pública
+  // y la hora no alcanzan: sin permiso, vencido, repetido o fuera de horario no se hace nada.
   const authz = await callerAuthorization(req, admin);
   if (!authz.privileged) {
     const manual = dryRun || !!testEmail || body.test_email != null || body.test_has_debt != null || body.test_has_plan != null;
     if (manual || body.source !== "cron" || !isScheduledWindow(now)) return json({ error: "forbidden" }, 403);
+    if (!(await consumeCronTicket(admin, req.headers.get(CRON_TICKET_HEADER)))) return json({ error: "forbidden" }, 403);
   }
   const { deadlineText, nextMonth, runTag, monthStartISO } = reminderDates(now);
 
