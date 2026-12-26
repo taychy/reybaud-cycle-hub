@@ -192,6 +192,45 @@ Deno.test("un teléfono repetido en demasiados registros no une identidades", ()
   assertEquals(r.counts.telefonos_descartados, 1);
 });
 
+Deno.test("agenda CR1 + local de 8 dígitos: una dirección y bloqueo de otra excluye todo el conjunto", () => {
+  const etiqueta = { nombre: "Apodo", apellido: "CR1" }, telefono = "+54 9 45678923";
+  const d = mk([
+    c("q1", "q1@ej.test", { ...etiqueta, telefono }),
+    c("q2", "q2@ej.test", { ...etiqueta, telefono }),
+    c("q3", "suprimida@ej.test", { ...etiqueta, telefono, opt_in_marketing: false }),
+    c("ok", "ok@ej.test"),
+  ], { suppressed: [{ id: "s", email: "suprimida@ej.test" }] });
+  const r = computeSanLuisAudience(d);
+  assertEquals([...r.allowed], ["ok@ej.test"]);
+  assertEquals(r.counts.supresion_local, 0);
+  assertEquals(r.counts.cuarentena_agenda, 2);
+
+  const sinBloqueo = mk([
+    c("q1", "q1@ej.test", { ...etiqueta, telefono }),
+    c("q2", "q2@ej.test", { ...etiqueta, telefono }),
+  ]);
+  assertEquals(computeSanLuisAudience(sinBloqueo).allowed.size, 1);
+  assertEquals(computeSanLuisAudience(sinBloqueo).counts.duplicado_persona, 1);
+});
+
+Deno.test("agenda CR1 no descarta homónimos con teléfonos completos contradictorios ni locales distintos", () => {
+  const etiqueta = { nombre: "Apodo", apellido: "CR1" }, telefono = "+54 9 45678923";
+  const contradictorios = mk([
+    c("q1", "q1@ej.test", { ...etiqueta, telefono, telefono_normalizado: "1145678923" }),
+    c("q2", "q2@ej.test", { ...etiqueta, telefono, telefono_normalizado: "3514567892" }),
+  ]);
+  assertEquals(emails(contradictorios), ["q1@ej.test", "q2@ej.test"]);
+  const localesDistintos = mk([
+    c("q1", "q1@ej.test", { ...etiqueta, telefono }),
+    c("q2", "q2@ej.test", { ...etiqueta, telefono: "+54 9 45678924" }),
+  ]);
+  assertEquals(emails(localesDistintos), ["q1@ej.test", "q2@ej.test"]);
+  assertEquals(emails(mk([
+    c("g1", "g1@ej.test", { nombre: "CR1", apellido: "", telefono }),
+    c("g2", "g2@ej.test", { nombre: "CR1", apellido: "", telefono }),
+  ])), ["g1@ej.test", "g2@ej.test"]);
+});
+
 Deno.test("Brevo: solo bloqueos, quejas, rebotes duros y bajas desde el corte; lectura vacía corta", () => {
   const ev = [
     { event: "requests", email: "a@ej.test", date: "2026-12-23T03:30:00Z" },

@@ -107,6 +107,31 @@ export function nameKey(nombre: unknown, apellido: unknown): string | null {
   return [...new Set(t)].sort().join(" ");
 }
 
+/** Etiqueta completa de agenda para la cuarentena de esta campaña; admite un sufijo CR1, no un CR1 solo. */
+const agendaLabelKey = (nombre: unknown, apellido: unknown): string | null => {
+  const t = `${nombre ?? ""} ${apellido ?? ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().split(/[^a-zñ0-9]+/).filter(Boolean);
+  if (t.length < 2) return null;
+  const core = /^cr\d+$/.test(t[t.length - 1]) ? t.slice(0, -1) : t;
+  if (!core.length || core.some((x) => /\d/.test(x) || x.length < 2 || GENERIC.has(x)) || core.join("").length < 4) return null;
+  return t.join(" ");
+};
+
+/** Local argentino de 8 dígitos, con prefijo 54/9 opcional; nunca es una identidad por sí solo. */
+const agendaLocalPhoneKey = (raw: unknown): string | null => {
+  const s = String(raw ?? "").trim();
+  if (!s || /[a-z]/i.test(s) || /[\/;,|]/.test(s)) return null;
+  const intl = /^(\+|00)/.test(s);
+  let d = s.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (intl && !d.startsWith("54")) return null;
+  if (d.startsWith("54")) {
+    d = d.slice(2);
+    if (d.startsWith("9")) d = d.slice(1);
+  }
+  return d.length === 8 && !fakeDigits(d) ? `local${d}` : null;
+};
+
 /** Un teléfono repetido en demasiados registros distintos no identifica a una persona. */
 const MAX_PHONE_OWNERS = 6;
 
@@ -147,6 +172,7 @@ export function computeSanLuisAudience(d: SlData): SlResult {
   const A = (id: unknown) => { const r = rootOf(id as string); return r ? `a:${r}` : null; };
   const phoneLinks: [string, string][] = [];
   const names: [string, string][] = [];
+  const agendaBuckets = new Map<string, any[]>();
   const phone = (node: string | null, raw: unknown) => { const k = phoneKey(raw); if (node && k) phoneLinks.push([k, node]); };
   const name = (node: string | null, n: unknown, a: unknown) => { const k = nameKey(n, a); if (node && k) names.push([k, node]); };
 
@@ -196,6 +222,11 @@ export function computeSanLuisAudience(d: SlData): SlResult {
     phone(node, c.telefono);
     phone(node, c.telefono_normalizado);
     name(node, c.nombre, c.apellido);
+    const label = agendaLabelKey(c.nombre, c.apellido), local = agendaLocalPhoneKey(c.telefono);
+    if (label && local) {
+      const k = `${label}|${local}`;
+      (agendaBuckets.get(k) ?? agendaBuckets.set(k, []).get(k)!).push(c);
+    }
   }
   // Teléfonos: se unen solo los que identifican a pocas personas (antes de unir por teléfono).
   const owners = new Map<string, Set<string>>();
@@ -211,6 +242,20 @@ export function computeSanLuisAudience(d: SlData): SlResult {
   for (const [k, node] of names) { const g = find(node); (groupNames.get(g) ?? groupNames.set(g, new Set()).get(g)!).add(k); }
   const hasPhone = (g: string) => !!groupPhones.get(g)?.size;
 
+  // Cuarentena conservadora: misma etiqueta completa y mismo local de 8 dígitos. Si hay
+  // teléfonos completos contradictorios, se conservan como personas distintas.
+  const agendaKeys = new Map<string, string>();
+  for (const [k, bucket] of agendaBuckets) {
+    if (bucket.length < 2) continue;
+    const full = new Set<string>();
+    for (const c of bucket) for (const raw of [c.telefono, c.telefono_normalizado]) {
+      const p = phoneKey(raw);
+      if (p) full.add(p);
+    }
+    if (full.size > 1) continue;
+    for (const c of bucket) agendaKeys.set(c.id, k);
+  }
+
   // --- Motivos que excluyen al grupo completo ---
   const flag = (nodes: Iterable<string | null>) => { const s = new Set<string>(); for (const n of nodes) if (n) s.add(find(n)); return s; };
   const gBaja = flag(d.contacts.filter((c) => c.opt_out_at).map((c) => `c:${c.id}`));
@@ -218,10 +263,17 @@ export function computeSanLuisAudience(d: SlData): SlResult {
   const gBrevo = flag([...d.brevoBlocked].map((e) => E(e)));
   const gLive = flag(liveNodes);
   const gTest = flag([...SL.testAlumnoIds.map((id) => A(id) ?? `a:${id}`), ...SL.testEmails.map((e) => E(e))]);
+  const blocked = new Set<string>([...gBaja, ...gSup, ...gTest, ...gLive, ...gBrevo]);
+  const agendaBlocked = new Set<string>();
+  for (const [k, bucket] of agendaBuckets) {
+    if (!agendaKeys.has(bucket[0].id)) continue;
+    const groups = new Set(bucket.map((c) => find(`c:${c.id}`)));
+    if ([...groups].some((g) => blocked.has(g))) for (const g of groups) agendaBlocked.add(g);
+  }
 
   const counts: Record<string, number> = {
     contactos_leidos: d.contacts.length, base: 0, baja_expresa: 0, supresion_local: 0, prueba: 0, reserva_vigente: 0,
-    brevo: 0, duplicado_persona: 0, homonimo_sin_corroborar: 0, elegibles: 0,
+    brevo: 0, cuarentena_agenda: 0, duplicado_persona: 0, homonimo_sin_corroborar: 0, elegibles: 0,
     unidos_por_telefono: 0, telefonos_descartados: telefonosDescartados,
   };
   let rows = d.contacts
@@ -238,15 +290,22 @@ export function computeSanLuisAudience(d: SlData): SlResult {
   step("prueba", (c) => !gTest.has(c.g));
   step("reserva_vigente", (c) => !gLive.has(c.g));
   step("brevo", (c) => !gBrevo.has(c.g));
+  step("cuarentena_agenda", (c) => !agendaBlocked.has(c.g));
   // Una dirección por identidad: principal de ficha vigente, no secundario, con teléfono normalizado, id estable.
   const rank = (c: any) => (principal.get(c.email) ?? 2) * 4 + (c.es_email_secundario ? 2 : 0) + (c.telefono_normalizado ? 0 : 1);
   rows.sort((a, b) => rank(a) - rank(b) || String(a.id).localeCompare(String(b.id)));
   const seen = new Set<string>();
-  step("duplicado_persona", (c) => (seen.has(c.g) ? false : (seen.add(c.g), true)));
+  const seenAgenda = new Set<string>();
+  step("duplicado_persona", (c) => {
+    const k = agendaKeys.get(c.id);
+    if (seen.has(c.g) || (k && seenAgenda.has(k))) return false;
+    seen.add(c.g);
+    if (k) seenAgenda.add(k);
+    return true;
+  });
 
   // Mismo nombre y apellido sin teléfonos que corroboren: no se fusiona, pero el alternativo queda apartado.
   // Dos homónimos con teléfonos identificables y distintos son personas distintas y se conservan.
-  const blocked = new Set<string>([...gBaja, ...gSup, ...gTest, ...gLive, ...gBrevo]);
   const blockedByName = new Map<string, string[]>();
   for (const g of blocked) for (const k of groupNames.get(g) || []) (blockedByName.get(k) ?? blockedByName.set(k, []).get(k)!).push(g);
   const distinct = (a: string, b: string) => hasPhone(a) && hasPhone(b);
