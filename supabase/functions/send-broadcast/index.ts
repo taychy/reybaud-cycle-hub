@@ -11,6 +11,7 @@ const markRsvpSent = async (a: any, r: any, f: any, t = false) => { await markRs
 import {
   computeSanLuisAudience, isSanLuisException, loadSanLuisData, sanLuisGateError, SL, templateMismatch,
 } from "./san-luis-exception.ts";
+import { syncBrevoSuppressions } from "./brevo-suppressions.ts";
 import { keepAllowedEstados, loadPlanActivoIds, missingEstadoError, recheckStudentRecipient } from "./segment-eligibility.ts";
 import {
   alumnoBlockMotivo, emailBlockMotivo, isStaffFicha, operativoError, planFiltroOf, resumenMotivos, tipoEnvioOf,
@@ -551,6 +552,24 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Lectura de Brevo (solo GET) con reintentos acotados; si no responde bien, se corta con error.
+    const brevoGetJson = async (path: string) => {
+      for (let attempt = 0; ; attempt++) {
+        const res = await fetch(`${GATEWAY_URL}${path}`, {
+          headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": BREVO_API_KEY!, Accept: "application/json" },
+        });
+        if (res.ok) return await res.json();
+        const txt = await res.text();
+        if (attempt >= 3 || ![429, 500, 502, 503].includes(res.status)) throw new Error(`Lectura de Brevo fallida [${res.status}]: ${txt.slice(0, 200)}`);
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      }
+    };
+    // Bloqueos permanentes de Brevo → supresiones locales, un barrido por operación y antes de armar
+    // cualquier lista (vista previa, envío y reintento; todas las audiencias). Si falla, no se envía.
+    const brevoSync = body.mode === "preview_count" || body.mode === "send" || body.mode === "retry_failed"
+      ? await syncBrevoSuppressions(admin, brevoGetJson, { id: user.id, email: user.email }, body.mode)
+      : undefined;
+
     const excludedSet = new Set((body.excluded_emails || []).map((e) => e.toLowerCase()));
 
     // Público de la excepción de San Luis: mismo cálculo en vivo para vista previa y envío.
@@ -559,18 +578,7 @@ Deno.serve(async (req) => {
     let slCounts: Record<string, number> | undefined;
     const applySanLuis = async (rows: any[]) => {
       if (!slActive) return rows;
-      const getJson = async (path: string) => {
-        for (let attempt = 0; ; attempt++) {
-          const res = await fetch(`${GATEWAY_URL}${path}`, {
-            headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "X-Connection-Api-Key": BREVO_API_KEY!, Accept: "application/json" },
-          });
-          if (res.ok) return await res.json();
-          const txt = await res.text();
-          if (attempt >= 3 || ![429, 500, 502, 503].includes(res.status)) throw new Error(`Lectura de Brevo fallida [${res.status}]: ${txt.slice(0, 200)}`);
-          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-        }
-      };
-      const r = computeSanLuisAudience(await loadSanLuisData(admin, getJson, Date.now()));
+      const r = computeSanLuisAudience(await loadSanLuisData(admin, brevoGetJson, Date.now()));
       slCounts = r.counts;
       return rows.filter((x: any) => x.contact_type === "marketing" && r.allowed.has(String(x.email).trim().toLowerCase()));
     };
@@ -600,6 +608,7 @@ Deno.serve(async (req) => {
         excluded_summary: resumenMotivos(excluded),
         excluded: body.include_full_list ? excluded : undefined,
         san_luis_exception: slCounts,
+        brevo_sync: brevoSync,
         count: filtered.length,
         sample: mapped.slice(0, 5),
         recipients: body.include_full_list ? mapped : undefined,
