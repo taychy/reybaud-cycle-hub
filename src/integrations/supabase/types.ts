@@ -18499,6 +18499,92 @@ export type Database = {
           },
         ]
       }
+      training_camp_credit_regularization_allocations: {
+        Row: {
+          amount_ars: number
+          conciliation_id: string
+          created_at: string
+          id: string
+          is_cession: boolean
+          payment_id: string
+          receipt_id: string
+          source_holder_alumno_id: string
+          source_reservation_id: string
+          target_holder_alumno_id: string
+          target_reservation_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_ars: number
+          conciliation_id: string
+          created_at?: string
+          id?: string
+          is_cession?: boolean
+          payment_id: string
+          receipt_id: string
+          source_holder_alumno_id: string
+          source_reservation_id: string
+          target_holder_alumno_id: string
+          target_reservation_id: string
+        }
+        Update: {
+          amount_ars?: number
+          conciliation_id?: string
+          created_at?: string
+          id?: string
+          is_cession?: boolean
+          payment_id?: string
+          receipt_id?: string
+          source_holder_alumno_id?: string
+          source_reservation_id?: string
+          target_holder_alumno_id?: string
+          target_reservation_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_camp_credit_regularization__source_reservation_id_fkey"
+            columns: ["source_reservation_id"]
+            isOneToOne: false
+            referencedRelation: "event_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "training_camp_credit_regularization__source_reservation_id_fkey"
+            columns: ["source_reservation_id"]
+            isOneToOne: false
+            referencedRelation: "v_reservation_account"
+            referencedColumns: ["reservation_id"]
+          },
+          {
+            foreignKeyName: "training_camp_credit_regularization__target_reservation_id_fkey"
+            columns: ["target_reservation_id"]
+            isOneToOne: false
+            referencedRelation: "event_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "training_camp_credit_regularization__target_reservation_id_fkey"
+            columns: ["target_reservation_id"]
+            isOneToOne: false
+            referencedRelation: "v_reservation_account"
+            referencedColumns: ["reservation_id"]
+          },
+          {
+            foreignKeyName: "training_camp_credit_regularization_alloca_conciliation_id_fkey"
+            columns: ["conciliation_id"]
+            isOneToOne: false
+            referencedRelation: "training_camp_credit_conciliations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "training_camp_credit_regularization_allocations_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "reservation_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       training_templates: {
         Row: {
           created_at: string
@@ -22107,6 +22193,14 @@ export type Database = {
         Args: { p_product_id: string; p_variante: Json }
         Returns: string
       }
+      _camp_credit_group_plan: {
+        Args: { p_receipt_id: string; p_sources: string[] }
+        Returns: Json
+      }
+      _camp_credit_group_snapshot: {
+        Args: { p_reservations: string[] }
+        Returns: Json
+      }
       _camp_credit_source_available: {
         Args: { p_source_reservation_id: string }
         Returns: number
@@ -22766,6 +22860,10 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_applied_camp_credit_group_preview: {
+        Args: { p_source_reservation_id: string }
+        Returns: Json
+      }
       admin_applied_camp_credit_preview: {
         Args: { p_source_reservation_id: string }
         Returns: Json
@@ -23085,6 +23183,15 @@ export type Database = {
           p_note: string
           p_payment_id: string
           p_source_reservation_id: string
+        }
+        Returns: Json
+      }
+      admin_regularize_applied_camp_credit_group: {
+        Args: {
+          p_confirm_cession?: boolean
+          p_note: string
+          p_receipt_id: string
+          p_source_reservation_ids: string[]
         }
         Returns: Json
       }
