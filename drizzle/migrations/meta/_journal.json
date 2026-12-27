@@ -1324,6 +1324,20 @@
       "when": 1798341389596,
       "tag": "0188_cuenta_publica_cargos_manuales",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1798397261577,
+      "tag": "0189_camp_credit_regularizacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798397348514,
+      "tag": "0190_camp_credit_regularizacion_caso_occhiuzzo",
+      "breakpoints": true
     }
   ]
 }

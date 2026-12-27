@@ -3,7 +3,7 @@
 // luego la regla estructurada del evento (events.metadata.cancellation_rules).
 // Si solo hay texto libre, nunca se interpreta: queda en "revision_manual".
 
-export type RefundEstado = "no_corresponde" | "pendiente" | "parcial" | "completada" | "revision_manual";
+export type RefundEstado = "no_corresponde" | "pendiente" | "parcial" | "completada" | "revision_manual" | "credito_aplicado";
 
 export interface CancellationTramo {
   /** Días mínimos de anticipación al inicio para aplicar este tramo. */
@@ -97,6 +97,8 @@ export function suggestRefund(input: {
 
 /** Estado según lo devuelto realmente (espejo del trigger SQL). */
 export function refundEstado(sugerido: number, devuelto: number, actual: RefundEstado): RefundEstado {
+  // El saldo ya se usó como crédito en otra reserva: cierre definitivo, sin devolución en dinero.
+  if (actual === "credito_aplicado") return "credito_aplicado";
   if (actual === "revision_manual" && !(devuelto > 0)) return "revision_manual";
   if (!(sugerido > 0)) return "no_corresponde";
   if (devuelto + 0.01 >= sugerido) return "completada";
@@ -110,4 +112,5 @@ export const REFUND_ESTADO_LABEL: Record<RefundEstado, string> = {
   parcial: "Parcial",
   completada: "Completada",
   revision_manual: "Revisión manual",
+  credito_aplicado: "Crédito aplicado",
 };

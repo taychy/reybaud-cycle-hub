@@ -18351,6 +18351,7 @@ export type Database = {
           expected_target_total: number
           fx_ars_per_unit: number
           id: string
+          kind: string
           payment_id: string | null
           recognized_amount: number
           recognized_currency: string
@@ -18370,6 +18371,7 @@ export type Database = {
           expected_target_total: number
           fx_ars_per_unit: number
           id?: string
+          kind?: string
           payment_id?: string | null
           recognized_amount: number
           recognized_currency: string
@@ -18388,6 +18390,7 @@ export type Database = {
           expected_target_total?: number
           fx_ars_per_unit?: number
           id?: string
+          kind?: string
           payment_id?: string | null
           recognized_amount?: number
           recognized_currency?: string
@@ -22104,6 +22107,10 @@ export type Database = {
         Args: { p_product_id: string; p_variante: Json }
         Returns: string
       }
+      _camp_credit_source_available: {
+        Args: { p_source_reservation_id: string }
+        Returns: number
+      }
       _cancel_store_order_core: {
         Args: { p_order_id: string; p_reason: string; p_user_id: string }
         Returns: Json
@@ -22759,6 +22766,10 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_applied_camp_credit_preview: {
+        Args: { p_source_reservation_id: string }
+        Returns: Json
+      }
       admin_assign_shared_trip_room: {
         Args: { p_note: string; p_reservation_id: string; p_room_id: string }
         Returns: undefined
@@ -23066,6 +23077,14 @@ export type Database = {
           _monto: number
           _mp_movement_id?: string
           _reserva_id: string
+        }
+        Returns: Json
+      }
+      admin_regularize_applied_camp_credit: {
+        Args: {
+          p_note: string
+          p_payment_id: string
+          p_source_reservation_id: string
         }
         Returns: Json
       }
@@ -25095,6 +25114,10 @@ export type Database = {
       impute_validated_payments_to_installments: {
         Args: { p_reservation_id: string }
         Returns: Json
+      }
+      is_camp_credit_payment: {
+        Args: { p_payment_id: string }
+        Returns: boolean
       }
       is_metodo_auto_conciliado: {
         Args: { _metodo: string; _mp_payment_id: string }

@@ -32,3 +32,11 @@ describe("cancellationRefund", () => {
     expect(refundEstado(0, 0, "revision_manual")).toBe("revision_manual");
   });
 });
+
+describe("cancellationRefund · crédito aplicado en otra reserva", () => {
+  it("es un cierre definitivo: ninguna devolución posterior lo reabre", () => {
+    expect(refundEstado(0, 0, "credito_aplicado")).toBe("credito_aplicado");
+    expect(refundEstado(684860, 0, "credito_aplicado")).toBe("credito_aplicado");
+    expect(refundEstado(684860, 684860, "credito_aplicado")).toBe("credito_aplicado");
+  });
+});
