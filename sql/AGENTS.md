@@ -1,0 +1,1 @@
+- Créditos entre camps ya aplicados: regularizar con `admin_regularize_applied_camp_credit` (vincula el pago existente vía `training_camp_credit_conciliations.kind='regularizacion'`, sin pago ni devolución nuevos); la clasificación es `is_camp_credit_payment`, nunca editar el pago ni el recibo. Why: recibos asistidos inmutables y sin doble ingreso/reembolso.
