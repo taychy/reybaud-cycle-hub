@@ -12,10 +12,12 @@ import { toast } from "sonner";
 import { buildWhatsAppUrl } from "@/lib/contactInfo";
 
 interface Deuda {
-  tipo: "suscripcion" | "evento_cuota" | "tienda" | "preventa";
+  // "ajuste_cargo": cargo manual informativo, sin pago desde este link.
+  tipo: "suscripcion" | "evento_cuota" | "tienda" | "preventa" | "ajuste_cargo";
   ref_id: string;
   concepto: string;
   due_date: string | null;
+  fecha?: string | null;
   total: number;
   pagado: number;
   por_pagar: number;
@@ -54,7 +56,7 @@ interface Resp {
   movimientos?: MovimientoRow[];
 }
 
-const TIPO_FN: Record<Exclude<Deuda["tipo"], "suscripcion">, string> = {
+const TIPO_FN: Record<Exclude<Deuda["tipo"], "suscripcion" | "ajuste_cargo">, string> = {
   evento_cuota: "create-event-mp-preference",
   tienda: "create-store-order-mp-preference",
   preventa: "create-preorder-total-mp-preference",
@@ -114,6 +116,7 @@ export default function PublicCuentaCorriente() {
   useEffect(() => { load(); }, [token]);
 
   const handlePay = async (d: Deuda, customAmount?: number) => {
+    if (d.tipo === "ajuste_cargo") return;
     setPaying(d.ref_id + (customAmount ? ":custom" : ""));
     const win = window.open("about:blank", "_blank");
 
@@ -320,7 +323,9 @@ export default function PublicCuentaCorriente() {
                         ) : null;
                       })()}
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Vence: {fmtDate(d.due_date)} · {d.moneda}
+                        {d.tipo === "ajuste_cargo"
+                          ? `Fecha: ${fmtDate(d.fecha ?? null)}`
+                          : `Vence: ${fmtDate(d.due_date)}`} · {d.moneda}
                       </p>
                       {aplicado > 0.01 && (
                         <p className="text-[11px] text-emerald-400 mt-0.5">
@@ -337,6 +342,11 @@ export default function PublicCuentaCorriente() {
                         <p className="text-[10px] text-muted-foreground">Pagado {formatPrice(d.pagado, d.moneda)} de {formatPrice(d.total, d.moneda)}</p>
                       )}
                     </div>
+                    {d.tipo === "ajuste_cargo" ? (
+                      <p className="text-[11px] text-muted-foreground shrink-0 sm:max-w-[9rem] sm:text-right">
+                        Cargo registrado por administración
+                      </p>
+                    ) : (
                     <div className="flex flex-col gap-1.5 shrink-0">
                       <Button
                         size="sm"
@@ -363,6 +373,7 @@ export default function PublicCuentaCorriente() {
                         </Button>
                       )}
                     </div>
+                    )}
                   </div>
                 );
               })}

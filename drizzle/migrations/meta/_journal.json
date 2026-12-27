@@ -1317,6 +1317,13 @@
       "when": 1798310393164,
       "tag": "0187_baja_programada_por_cobertura",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1798341389596,
+      "tag": "0188_cuenta_publica_cargos_manuales",
+      "breakpoints": true
     }
   ]
 }

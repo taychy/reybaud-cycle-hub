@@ -22116,6 +22116,18 @@ export type Database = {
         Args: { p_event_id: string; p_token: string }
         Returns: string
       }
+      _cuenta_publica_cargos_pendientes: {
+        Args: { p_alumno_id: string }
+        Returns: {
+          concepto: string
+          fecha: string
+          id: string
+          moneda: string
+          pagado: number
+          por_pagar: number
+          total: number
+        }[]
+      }
       _delivery_variant_norm: { Args: { v: string }; Returns: string }
       _event_benefit_is_live: {
         Args: { p_benefit_id: string }
