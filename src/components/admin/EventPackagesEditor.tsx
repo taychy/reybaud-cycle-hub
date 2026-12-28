@@ -14,6 +14,7 @@ import { PackagePriceStagesEditor } from "./PackagePriceStagesEditor";
 import EventLodgingManager from "./EventLodgingManager";
 import { fetchPriceStages, type PriceStage } from "@/lib/priceStages";
 import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
+import { SharedPoolCapacityLine, useSharedPoolCapacity } from "./SharedPoolCapacity";
 import { packageVigentePrice } from "@/lib/packageVigentePrice";
 
 interface PackageRow {
@@ -225,6 +226,13 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
     void refreshStages();
   }, [refreshStages]);
 
+  // San Luis Full y Mini: el cupo de los paquetes con alojamiento es el del pool compartido (solo lectura del servidor).
+  const sharedPool = useSharedPoolCapacity(
+    eventId,
+    items.filter((p) => !p.sin_alojamiento).map((p) => p.id),
+    showVigente,
+  );
+
   const addPackage = async () => {
     if (!draft.nombre.trim()) {
       toast.error("Nombre obligatorio");
@@ -373,6 +381,13 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
         habitaciones cargadas en el módulo <strong>Alojamiento</strong> del panel de reservas.
       </p>
 
+      {showVigente && (
+        <p className="text-xs rounded-md border border-primary/30 bg-primary/5 p-2">
+          <strong>Cupo compartido Full y Mini.</strong> En los paquetes con alojamiento, las plazas disponibles y la
+          capacidad de cada tipo son las mismas para ambos camps: no se suman entre modalidades ni planes.
+        </p>
+      )}
+
       {loading ? (
         <div className="flex justify-center py-4">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -508,7 +523,8 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
             const isOpen = !!expanded[p.id];
             const isDayOnly = !!p.sin_alojamiento;
             const dayCap = isDayOnly ? (p.cupo ?? 0) : 0;
-            const canSell = isDayOnly ? dayCap > 0 : hasRooms;
+            const sharedCap = showVigente && !isDayOnly;
+            const canSell = isDayOnly ? dayCap > 0 : sharedCap || hasRooms;
             return (
               <div
                 key={p.id}
@@ -572,6 +588,8 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
                             <AlertTriangle className="w-3 h-3" /> Definí un cupo total para poder vender
                           </span>
                         )
+                      ) : sharedCap ? (
+                        <SharedPoolCapacityLine cap={sharedPool.get(p.id)} onRetry={sharedPool.retry} />
                       ) : hasRooms ? (
                         <>
                           <span
@@ -633,9 +651,12 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
                       ) : (
                         <>
                           <div className="flex items-center gap-1.5 font-medium text-muted-foreground">
-                            <Info className="w-3 h-3" /> Cupo según habitaciones cargadas en Alojamiento
+                            <Info className="w-3 h-3" />{" "}
+                            {sharedCap ? "Mismas plazas para Full y Mini (no se suman)" : "Cupo según habitaciones cargadas en Alojamiento"}
                           </div>
-                          {hasRooms ? (
+                          {sharedCap ? (
+                            <SharedPoolCapacityLine cap={sharedPool.get(p.id)} onRetry={sharedPool.retry} variant="detail" />
+                          ) : hasRooms ? (
                             <>
                               <div>
                                 Capacidad total: <strong>{cap!.total}</strong> plazas en {cap!.roomCount}{" "}
