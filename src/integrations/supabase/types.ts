@@ -23175,6 +23175,10 @@ export type Database = {
         Args: { p_reservation_id: string }
         Returns: Json
       }
+      admin_group_benefit: {
+        Args: { p_event_id: string; p_input?: Json }
+        Returns: Json
+      }
       admin_hold_trip_request_capacity: {
         Args: { p_note: string; p_release: boolean; p_request_id: string }
         Returns: Json
@@ -26577,6 +26581,10 @@ export type Database = {
       student_benefits_access_reason: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      student_group_benefit: {
+        Args: { p_event_id: string; p_input: Json }
+        Returns: undefined
       }
       student_portal_data_allowed: {
         Args: Record<PropertyKey, never>

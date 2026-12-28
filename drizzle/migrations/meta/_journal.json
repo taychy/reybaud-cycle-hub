@@ -1408,6 +1408,13 @@
       "when": 1798487680350,
       "tag": "0200_group_benefits",
       "breakpoints": true
+    },
+    {
+      "idx": 201,
+      "version": "7",
+      "when": 1798489894288,
+      "tag": "0201_apply_pending_group_benefits",
+      "breakpoints": true
     }
   ]
 }
