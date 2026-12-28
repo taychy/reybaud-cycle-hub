@@ -1352,6 +1352,27 @@
       "when": 1798408803151,
       "tag": "0192_camp_credit_regularizacion_grupo_caso_russo_alonso",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1798425406575,
+      "tag": "0193_camp_credit_regularizacion_titular_externo",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1798425430406,
+      "tag": "0194_camp_credit_regularizacion_caso_condoleo",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1798425495029,
+      "tag": "0195_camp_credit_regularizacion_grupo_permisos",
+      "breakpoints": true
     }
   ]
 }

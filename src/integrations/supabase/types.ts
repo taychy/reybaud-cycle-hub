@@ -22201,6 +22201,10 @@ export type Database = {
         Args: { p_reservations: string[] }
         Returns: Json
       }
+      _camp_credit_same_holder: {
+        Args: { p_alumno_id: string; p_target_reservation_id: string }
+        Returns: boolean
+      }
       _camp_credit_source_available: {
         Args: { p_source_reservation_id: string }
         Returns: number

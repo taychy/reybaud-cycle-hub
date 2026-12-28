@@ -1,3 +1,9 @@
+## Créditos entre camps ya aplicados · grupo y titular externo (27-28/12/2026)
+- [x] Recibo compartido (Solange/Rodrigo): regularización de grupo con distribución exacta y cesión autorizada; migraciones 0191/0192 aplicadas y verificadas.
+- [x] Destino externo del mismo titular (Diego): comprobación estricta de correo único, nombre y apellido; migraciones 0193/0194 aplicadas y verificadas.
+- [x] Pruebas locales ficticias 31+36+17; panel con vista previa y confirmación de grupo.
+- [ ] Publicar el panel: espera la revisión de Scarlett.
+
 ## San Luis enero · Paso 1 acreditación manual (07/12/2026)
 - [x] PostgreSQL17 aislado: reproducido total acreditado/pendiente/due NULL; triggers y recálculo actuales, rol admin en user_roles.
 - [x] SQL pendiente exclusivo Full/Mini; panel separa validación/ingreso, historial y errores; flujo genérico sin cambios manuales de estado/pago.
