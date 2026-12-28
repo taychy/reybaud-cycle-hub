@@ -8,13 +8,14 @@ import { formatVariante } from "@/lib/productQr";
 import { estadoCambioLabel } from "@/lib/cambios";
 import {
   agruparPruebasPorAlumno,
+  conNombresDePrueba,
   esPruebaParaPreparar,
   filtrarPruebasPreparacion,
-  nombreAlumnoPrueba,
   nombreProductoPrueba,
   puedeMarcarPruebaPreparada,
   pruebaPreparacionLabelData,
   type PruebaLabelData,
+  type PruebaNombre,
   type PruebaPreparacion,
 } from "@/lib/pruebasPreparacion";
 import PruebaLabelsDialog from "@/components/deposito/PruebaLabelsDialog";
@@ -32,17 +33,28 @@ const PruebasPreparacionSection = ({ search = "" }: Props) => {
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("store_cambios" as any)
-      .select("*, producto:store_products!store_cambios_producto_id_fkey(name), alumnos(nombre, apellido)")
-      .eq("tipo", "prueba")
-      .order("created_at", { ascending: true });
+    // El rol depósito no lee fichas de alumnos: el nombre llega por una
+    // función de solo lectura que devuelve únicamente id de prueba + nombre.
+    const [{ data, error }, { data: nombres, error: nombresError }] = await Promise.all([
+      supabase
+        .from("store_cambios" as any)
+        .select("*, producto:store_products!store_cambios_producto_id_fkey(name)")
+        .eq("tipo", "prueba")
+        .order("created_at", { ascending: true }),
+      supabase.rpc("deposito_pruebas_activas_nombres" as any),
+    ]);
     if (error) {
       setLoading(false);
       toast({ title: "No se pudieron cargar las pruebas", description: error.message, variant: "destructive" });
       return;
     }
-    const rows = ((data as unknown as PruebaPreparacion[]) || []).filter(esPruebaParaPreparar);
+    if (nombresError) {
+      toast({ title: "No se pudieron cargar los nombres", description: "Las pruebas se muestran sin nombre. Actualizá la página para reintentar.", variant: "destructive" });
+    }
+    const rows = conNombresDePrueba(
+      ((data as unknown as PruebaPreparacion[]) || []).filter(esPruebaParaPreparar),
+      (nombres as unknown as PruebaNombre[] | null) || [],
+    );
     setItems(rows);
     setLoading(false);
   };

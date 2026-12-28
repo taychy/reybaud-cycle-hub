@@ -24324,6 +24324,14 @@ export type Database = {
         }
         Returns: Json
       }
+      deposito_pruebas_activas_nombres: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          apellido: string
+          nombre: string
+          prueba_id: string
+        }[]
+      }
       deposito_recibir_cambio: {
         Args: {
           p_cambio_id: string

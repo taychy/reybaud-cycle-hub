@@ -60,6 +60,24 @@ export const puedeMarcarPruebaPreparada = (row: PruebaPreparacion | null | undef
 export const nombreAlumnoPrueba = (row: PruebaPreparacion): string =>
   [row.alumnos?.nombre, row.alumnos?.apellido].filter(Boolean).join(" ").trim() || "Alumno sin nombre";
 
+export interface PruebaNombre {
+  prueba_id: string;
+  nombre?: string | null;
+  apellido?: string | null;
+}
+
+/** Completa el nombre de cada prueba con la respuesta mínima del servidor (id + nombre). */
+export const conNombresDePrueba = (
+  rows: PruebaPreparacion[],
+  nombres: PruebaNombre[],
+): PruebaPreparacion[] => {
+  const byId = new Map(nombres.map((n) => [n.prueba_id, n]));
+  return rows.map((row) => {
+    const found = byId.get(row.id);
+    return found ? { ...row, alumnos: { nombre: found.nombre, apellido: found.apellido } } : row;
+  });
+};
+
 export const nombreProductoPrueba = (row: PruebaPreparacion): string =>
   row.producto?.name?.trim() || "Producto sin nombre";
 
