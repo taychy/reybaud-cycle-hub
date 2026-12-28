@@ -1394,6 +1394,13 @@
       "when": 1798485562545,
       "tag": "0198_cuenta_corriente_indices_lectura",
       "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1798487289174,
+      "tag": "0199_trip_assisted_active_price",
+      "breakpoints": true
     }
   ]
 }

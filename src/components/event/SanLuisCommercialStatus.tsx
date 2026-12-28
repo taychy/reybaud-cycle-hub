@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useTripNativeFlow } from '@/hooks/useTripNativeFlow';
 
-export default function SanLuisCommercialStatus({ eventId, packageId }: { eventId: string; packageId: string; price: number }) {
+export default function SanLuisCommercialStatus({ eventId, packageId }: { eventId: string; packageId: string; price?: number }) {
  const [remaining, setRemaining] = useState<number | null>(null);
  const [failed, setFailed] = useState(false);
  const nativeFlow = useTripNativeFlow(eventId) !== false; // copy only: no flash of the superseded 48 h wording while loading

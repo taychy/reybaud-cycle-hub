@@ -14,6 +14,15 @@ import { CampKey, SAN_LUIS_INTAKE_ENABLED, sanLuisCamps, sanLuisPackages } from 
 import { sanLuisIncludedServices, sanLuisExcludedServices } from "@/lib/sanLuisConfirmedServices";
 import { formatPrice } from "@/lib/currency";
 import { useTripNativeFlow } from "@/hooks/useTripNativeFlow";
+import { useTripAssistedOffers, type AssistedOfferEntry } from "@/hooks/useTripAssistedOffers";
+import { assistedStageLabel } from "@/lib/tripAssistedSale";
+
+/** Price of the active stage, read from the server; never a fixed amount. */
+function OfferPrice({ entry }: { entry: AssistedOfferEntry }) {
+  if (entry.status === "ready") return <>{formatPrice(entry.offer.price, "ARS")}</>;
+  return <span role="status" className="text-base font-body font-normal text-muted-foreground">{entry.status === "loading" ? "Consultando precio…" : "Precio a confirmar"}</span>;
+}
+const stageOf = (entry: AssistedOfferEntry) => entry.status === "ready" ? assistedStageLabel(entry.offer.stage_nombre) : null;
 
 // Copy for trips whose reservations do not expire (circuito de Eventos y Viajes habilitado).
 const confirmFaqNoExpiry = "Al completar los datos y aceptar las condiciones se crea una reserva pendiente de seña y tu plaza queda reservada, sin vencimiento automático. Los medios de pago de Viajes quedan disponibles en tu enlace privado. La reserva queda confirmada al acreditar la seña del 30% y las cuotas que ya hayan vencido. Un comprobante sin verificar no confirma pago.";
@@ -43,6 +52,8 @@ export default function SanLuis2027() {
   // Copy only: while the server answer is loading, never flash the superseded 48 h wording.
   const nativeFlow = useTripNativeFlow(current.id) !== false;
   const selected = sanLuisPackages[camp].find(p => p.id === packageId);
+  const offerOf = useTripAssistedOffers(current.id, sanLuisPackages[camp].map(p => p.id));
+  const prices = Object.fromEntries(sanLuisPackages[camp].map(p => { const e = offerOf(p.id); return [p.id, e.status === "ready" ? e.offer.price : undefined]; }));
   return <div className="bg-background text-foreground min-h-screen">
     <header className="flex items-center justify-between max-w-6xl mx-auto px-5 py-3 md:px-8">
       <Link to="/eventos" aria-label="Volver a eventos Reybaud"><img src={logo} alt="Reybaud" className="h-12 w-28 object-contain" /></Link>
@@ -70,13 +81,13 @@ export default function SanLuis2027() {
           {(["full", "mini"] as const).map(key => <TabsContent key={key} value={key} className="space-y-6">
             <div className="border-y border-border py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div className="space-y-2"><h3 className="text-2xl">{sanLuisCamps[key].dates} <span className="text-muted-foreground">2027</span></h3><div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground"><span className="flex gap-2 items-center"><CalendarDays className="h-4 w-4" />{sanLuisCamps[key].days} días · {sanLuisCamps[key].nights} noches</span><span className="flex gap-2 items-center"><Users className="h-4 w-4" />Máximo comercial: {sanLuisCamps[key].capacity} ciclistas</span><span>Checkout domingo 24</span></div></div>
-              <div className="shrink-0"><p className="text-xs text-accent uppercase font-semibold">Desde · cabaña sin almuerzo ni cena</p><p className="text-3xl font-heading font-semibold">{formatPrice(sanLuisPackages[key][3].price, "ARS")} <span className="text-sm text-muted-foreground font-body">ARS / ciclista</span></p></div>
+              <div className="shrink-0"><p className="text-xs text-accent uppercase font-semibold">Desde · cabaña sin almuerzo ni cena{stageOf(offerOf(sanLuisPackages[key][3].id)) ? ` · ${stageOf(offerOf(sanLuisPackages[key][3].id))}` : ""}</p><p className="text-3xl font-heading font-semibold"><OfferPrice entry={offerOf(sanLuisPackages[key][3].id)} /> <span className="text-sm text-muted-foreground font-body">ARS / ciclista</span></p></div>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{sanLuisPackages[key].map((p, i) => <article key={p.id} className={`rounded-lg border p-5 flex flex-col gap-4 ${packageId === p.id ? "border-primary bg-primary/5" : "border-border bg-card"}`}>
               <div className="flex items-center justify-between"><BedDouble className="h-6 w-6 text-accent" />{i === 3 && <span className="text-xs font-semibold text-accent">Menor tarifa</span>}</div>
               <div><h4 className="text-xl leading-tight min-h-14">{p.label}</h4><p className="text-sm text-muted-foreground mt-1">{p.occupancy === 3 ? "Cabaña de 3 plazas" : `${p.occupancy} ${p.occupancy === 1 ? "persona" : "personas"} por habitación`}</p></div>
               <ul className="text-sm space-y-2 flex-1"><li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />{sanLuisCamps[key].nights} noches de alojamiento</li><li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-accent" />Desayuno incluido</li><li className="flex gap-2"><Utensils className="h-4 w-4 shrink-0 text-accent" />{p.meals ? "Almuerzo y cena incluidos" : "Sin almuerzo ni cena"}</li></ul>
-              <div><p className="text-2xl font-heading font-semibold">{formatPrice(p.price, "ARS")}</p><p className="text-xs text-muted-foreground">ARS por ciclista · no por habitación</p></div>
+              <div><p className="text-2xl font-heading font-semibold"><OfferPrice entry={offerOf(p.id)} /></p><p className="text-xs text-muted-foreground">{stageOf(offerOf(p.id)) ? `${stageOf(offerOf(p.id))} · ` : ""}ARS por ciclista · no por habitación</p></div>
               <Button asChild variant={packageId === p.id ? "default" : "outline"} className="min-h-11 w-full"><a href="#inscripcion" aria-label={`Reservar mi lugar: ${p.label}`} onClick={() => select(key, p.id)}>{packageId === p.id ? <><Check className="h-4 w-4" /> Reservar mi lugar</> : "Reservar mi lugar"}</a></Button>
             </article>)}</div>
           </TabsContent>)}
@@ -100,8 +111,8 @@ export default function SanLuis2027() {
 
       <section id="inscripcion" className="relative scroll-mt-6 max-w-6xl mx-auto px-5 py-12 md:px-8 md:py-16 grid lg:grid-cols-[1fr_1.5fr] gap-10">
         <span id="preinscripcion" className="absolute -top-6" aria-hidden="true" />
-        <div><p className="text-accent text-sm uppercase font-semibold mb-2">{nativeFlow ? "Inscripción" : "Solicitud con revisión manual"}</p><h2 className="text-4xl mb-4">Reservar mi lugar</h2><p className="text-muted-foreground leading-relaxed">Contanos quiénes vienen y qué propuesta eligen. No necesitás ser alumno ni tener una cuenta en Reybaud. Si ya dejaste una preinscripción con el mismo email, la vinculamos sin borrarla.</p>{selected && <div className="mt-7"><SanLuisCommercialStatus eventId={current.id} packageId={selected.id} price={selected.price} /></div>}</div>
-        <TripAssistedBookingForm camp={camp} packageId={packageId} onSelectionChange={select} />
+        <div><p className="text-accent text-sm uppercase font-semibold mb-2">{nativeFlow ? "Inscripción" : "Solicitud con revisión manual"}</p><h2 className="text-4xl mb-4">Reservar mi lugar</h2><p className="text-muted-foreground leading-relaxed">Contanos quiénes vienen y qué propuesta eligen. No necesitás ser alumno ni tener una cuenta en Reybaud. Si ya dejaste una preinscripción con el mismo email, la vinculamos sin borrarla.</p>{selected && <div className="mt-7"><SanLuisCommercialStatus eventId={current.id} packageId={selected.id} /></div>}</div>
+        <TripAssistedBookingForm camp={camp} packageId={packageId} onSelectionChange={select} prices={prices} />
       </section>
       <section className="max-w-6xl mx-auto px-5 pb-10 md:px-8"><TripParticipantRecovery /></section>
       <section className="max-w-6xl mx-auto px-5 pb-14 md:px-8"><h2 className="text-3xl mb-6">Antes de sumarte</h2><Accordion type="single" collapsible>{faqs.map(([q, a], i) => [q, i === 0 && nativeFlow ? confirmFaqNoExpiry : a] as const).map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`}><AccordionTrigger className="text-left gap-4">{q}</AccordionTrigger><AccordionContent className="max-w-3xl text-muted-foreground leading-relaxed">{a}</AccordionContent></AccordionItem>)}</Accordion></section>

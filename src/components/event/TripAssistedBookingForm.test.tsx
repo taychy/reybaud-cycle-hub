@@ -66,3 +66,21 @@ describe('Reserva asistida · identidad y datos',()=>{
     expect(mocks.rpc.mock.calls.filter(c=>c[0]==='submit_trip_assisted_booking')).toHaveLength(1);
   });
 });
+describe('Reserva asistida · precio vigente del servidor',()=>{
+  const fill=()=>{fireEvent.change(screen.getByLabelText('Nombre *'),{target:{value:'Ana'}});fireEvent.change(screen.getByLabelText('Apellido *'),{target:{value:'Prueba'}});fireEvent.change(screen.getByLabelText('Email de contacto *'),{target:{value:'ana@example.test'}});fireEvent.change(screen.getByLabelText('WhatsApp de contacto *'),{target:{value:'1123456789'}});};
+  it('envía la oferta vista y, si el importe cambió, exige volver a aceptar con el precio nuevo',async()=>{
+    const seen={...offer,price:2145000,stage_id:'s2',stage_nombre:'Etapa 2 — Precio actualizado',offer_id:'oferta-a'};
+    const next={...seen,price:2359500,stage_id:'s3',stage_nombre:'Etapa 3 — Final',offer_id:'oferta-b'};
+    mocks.rpc.mockReset().mockImplementation(async(name:string)=>{if(name==='submit_trip_assisted_booking')throw new Error('El importe vigente cambió. Revisá el precio actualizado y volvé a confirmar; no se creó ninguna reserva.');return mocks.rpc.mock.calls.filter(c=>c[0]==='submit_trip_assisted_booking').length?next:seen;});
+    render(form());
+    await waitFor(()=>expect(screen.getByText('Etapa 2 · precio vigente')).toBeTruthy());
+    fill();fireEvent.click(screen.getByRole('checkbox',{name:/Leí y acepto/}));fireEvent.click(screen.getByRole('button',{name:'Reservar mi lugar'}));
+    await waitFor(()=>expect(mocks.rpc).toHaveBeenCalledWith('submit_trip_assisted_booking',expect.objectContaining({p_terms_version:'test-v1@oferta:oferta-a'})));
+    expect(Object.keys(mocks.rpc.mock.calls.find(c=>c[0]==='submit_trip_assisted_booking')![1]).some(k=>/price|precio|monto|amount/i.test(k))).toBe(false);
+    await waitFor(()=>expect(screen.getByText('Etapa 3 · precio vigente')).toBeTruthy());
+    expect(screen.getByText(/El precio vigente se actualizó/)).toBeTruthy();
+    expect(screen.getAllByText(/2\.359\.500/).length).toBe(2);
+    expect(screen.getByRole('checkbox',{name:/Leí y acepto/}).getAttribute('aria-checked')).toBe('false');
+    expect((screen.getByRole('button',{name:'Reservar mi lugar'}) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
