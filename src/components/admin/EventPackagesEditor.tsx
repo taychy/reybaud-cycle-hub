@@ -12,6 +12,9 @@ import { formatPrice } from "@/lib/currency";
 import { PackagePaymentPlanEditor } from "./PackagePaymentPlanEditor";
 import { PackagePriceStagesEditor } from "./PackagePriceStagesEditor";
 import EventLodgingManager from "./EventLodgingManager";
+import { fetchPriceStages, type PriceStage } from "@/lib/priceStages";
+import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
+import { packageVigentePrice } from "@/lib/packageVigentePrice";
 
 interface PackageRow {
   id: string;
@@ -210,6 +213,18 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
     load();
   }, [load]);
 
+  // San Luis enero 2027: el resumen muestra el importe de la etapa vigente; la base solo se edita.
+  const showVigente = isSanLuisEvent(eventId);
+  const [stages, setStages] = useState<Record<string, PriceStage[]>>({});
+  const packageIdsKey = items.map((p) => p.id).join(",");
+  const refreshStages = useCallback(async () => {
+    if (!showVigente || !packageIdsKey) return;
+    setStages(await fetchPriceStages(packageIdsKey.split(",")));
+  }, [showVigente, packageIdsKey]);
+  useEffect(() => {
+    void refreshStages();
+  }, [refreshStages]);
+
   const addPackage = async () => {
     if (!draft.nombre.trim()) {
       toast.error("Nombre obligatorio");
@@ -394,7 +409,7 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Precio *</Label>
+                      <Label className="text-xs">{showVigente ? "Precio base *" : "Precio *"}</Label>
                       <Input
                         type="number"
                         value={editDraft.precio}
@@ -511,7 +526,18 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
                         className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform ${isOpen ? "rotate-180" : "-rotate-90"}`}
                       />
                       <span className="text-sm font-medium">{p.nombre}</span>
-                      <span className="text-xs text-muted-foreground">{formatPrice(p.precio, p.currency as any)}</span>
+                      {(() => {
+                        const v = packageVigentePrice(p.precio, p.currency, showVigente ? stages[p.id] : undefined);
+                        return v.stageName ? (
+                          <>
+                            <span className="text-xs font-medium">{formatPrice(v.precio, v.currency as any)}</span>
+                            <span className="text-[10px] text-accent">Vigente · {v.stageName}</span>
+                            <span className="text-[10px] text-muted-foreground">Base {formatPrice(p.precio, p.currency as any)}</span>
+                          </>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">{formatPrice(p.precio, p.currency as any)}</span>
+                        );
+                      })()}
                       {p.sena != null && (
                         <span className="text-[10px] text-muted-foreground">
                           seña: {formatPrice(p.sena, p.currency as any)}
@@ -651,8 +677,8 @@ export const EventPackagesEditor = ({ eventId, eventCurrency, eventTitle }: Prop
                         </>
                       )}
                     </div>
-                    <PackagePriceStagesEditor packageId={p.id} packageBasePrice={p.precio} baseCurrency={p.currency} />
-                    <PackagePaymentPlanEditor packageId={p.id} packagePrice={p.precio} currency={p.currency} eventId={eventId} />
+                    <PackagePriceStagesEditor packageId={p.id} packageBasePrice={p.precio} baseCurrency={p.currency} onStagesChange={refreshStages} />
+                    <PackagePaymentPlanEditor packageId={p.id} packagePrice={packageVigentePrice(p.precio, p.currency, showVigente ? stages[p.id] : undefined).precio} currency={p.currency} eventId={eventId} />
                   </div>
                 )}
               </div>

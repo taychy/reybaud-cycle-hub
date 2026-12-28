@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ interface Props {
   packageId: string;
   packageBasePrice: number;
   baseCurrency: string;
+  /** Called after the stages were re-read following a change (not on the first load). */
+  onStagesChange?: () => void;
 }
 
 interface Draft {
@@ -55,7 +57,10 @@ const isoToLocal = (iso: string | null): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-export const PackagePriceStagesEditor = ({ packageId, packageBasePrice, baseCurrency }: Props) => {
+export const PackagePriceStagesEditor = ({ packageId, packageBasePrice, baseCurrency, onStagesChange }: Props) => {
+  const loadedOnce = useRef(false);
+  const notifyChange = useRef(onStagesChange);
+  notifyChange.current = onStagesChange;
   const [items, setItems] = useState<PriceStage[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -84,9 +89,11 @@ export const PackagePriceStagesEditor = ({ packageId, packageBasePrice, baseCurr
       incremento_pct: r.incremento_pct != null ? Number(r.incremento_pct) : null,
     })) as PriceStage[]);
     setLoading(false);
+    if (loadedOnce.current) notifyChange.current?.();
+    loadedOnce.current = true;
   }, [packageId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadedOnce.current = false; load(); }, [load]);
 
   const previousStagePrice = (): number => {
     if (items.length > 0) return items[items.length - 1].precio;
@@ -216,6 +223,7 @@ export const PackagePriceStagesEditor = ({ packageId, packageBasePrice, baseCurr
     setPropagating(false);
     if (error) { toast.error("Error propagando: " + error.message); return; }
     toast.success(`Etapa copiada a ${selected.length} paquete${selected.length === 1 ? "" : "s"}`);
+    notifyChange.current?.();
     setPropagateOpen(false);
     setLastAdded(null);
     setSiblings([]);
