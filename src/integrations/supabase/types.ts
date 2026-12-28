@@ -19859,6 +19859,70 @@ export type Database = {
           },
         ]
       }
+      turnera_vinculos_alumno: {
+        Row: {
+          alumno_id: string | null
+          cc_liberada_at: string | null
+          created_at: string
+          estado: string
+          reserva_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alumno_id?: string | null
+          cc_liberada_at?: string | null
+          created_at?: string
+          estado: string
+          reserva_id: string
+          updated_at?: string
+        }
+        Update: {
+          alumno_id?: string | null
+          cc_liberada_at?: string | null
+          created_at?: string
+          estado?: string
+          reserva_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "turnera_vinculos_alumno_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "alumnos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "turnera_vinculos_alumno_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_identidad_sugerida"
+            referencedColumns: ["alumno_sugerido_id"]
+          },
+          {
+            foreignKeyName: "turnera_vinculos_alumno_alumno_id_fkey"
+            columns: ["alumno_id"]
+            isOneToOne: false
+            referencedRelation: "vw_backfill_saldos_comparacion"
+            referencedColumns: ["alumno_id"]
+          },
+          {
+            foreignKeyName: "turnera_vinculos_alumno_reserva_id_fkey"
+            columns: ["reserva_id"]
+            isOneToOne: true
+            referencedRelation: "reservas_turnera"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "turnera_vinculos_alumno_reserva_id_fkey"
+            columns: ["reserva_id"]
+            isOneToOne: true
+            referencedRelation: "vw_turnera_sede_backfill"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       unidad_routing: {
         Row: {
           activa: boolean
@@ -22801,6 +22865,15 @@ export type Database = {
       _turnera_calcular_movimiento: {
         Args: { p_servicio_id: string }
         Returns: Record<string, unknown>
+      }
+      _turnera_doc_nucleo: { Args: { p_doc: string }; Returns: string }
+      _turnera_nombre_clave: {
+        Args: { p_apellido: string; p_nombre: string }
+        Returns: string
+      }
+      _turnera_reconciliar_alta: {
+        Args: { p_alumno_id: string }
+        Returns: string
       }
       accept_my_reservation_terms: {
         Args: { p_reservation_id: string; p_version: string }

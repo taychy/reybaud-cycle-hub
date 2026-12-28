@@ -1373,6 +1373,13 @@
       "when": 1798425495029,
       "tag": "0195_camp_credit_regularizacion_grupo_permisos",
       "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1798462067276,
+      "tag": "0196_turnera_reconciliar_alta",
+      "breakpoints": true
     }
   ]
 }
