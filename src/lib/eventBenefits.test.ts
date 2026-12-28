@@ -17,7 +17,7 @@ describe("enlaces de inscripción", () => {
   it("solo acepta https", () => {
     expect(isSafeHttpsUrl("https://example.com/a")).toBe(true);
     for (const bad of ["http://example.com", "javascript:alert(1)", "data:text/html,x", "//example.com", "example.com", "https://exa mple.com", "", null, undefined]) {
-      expect(isSafeHttpsUrl(bad as any)).toBe(false);
+      expect(isSafeHttpsUrl(bad)).toBe(false);
     }
   });
 });
@@ -118,5 +118,22 @@ describe("beneficio sin vencimiento", () => {
     expect(isOpenEndedBenefit(null)).toBe(false);
     expect(benefitAdminState({ status: "activo", valid_from: "2026-12-16", valid_until: OPEN_ENDED_UNTIL }, "2027-03-15")).toBe("vigente");
     expect(benefitAdminState({ status: "activo", valid_from: "2026-12-16", valid_until: OPEN_ENDED_UNTIL }, "2031-01-01")).toBe("vigente");
+  });
+});
+
+describe("Una sola tarjeta por carrera", () => {
+  const group = { event_id: "e", status: "activo", paid_per_block: 9, spots_per_block: 1,
+    reported: 8, validated: 7, can_participate: true };
+  const benefit = { id: "e", event_id: "e", access_mode: "grupo", group, codes: [{ code: "FICTICIO" }] };
+  it("admite equipo sin código, preserva los códigos coexistentes y limita el modo administrador", () => {
+    const read = (reason: string) => parseMyEventBenefits({ access: true, reason, benefits: [benefit, { ...benefit, access_mode: "codigo" }] }).benefits;
+    expect(read("ok")[0]).toMatchObject({ access_mode: "grupo", codes: [], group });
+    expect(read("ok")[1].codes[0].code).toBe("FICTICIO");
+    expect(read("admin")[0].group.can_participate).toBe(false);
+  });
+  it("oculta reglas de otra carrera, inválidas o en borrador", () => {
+    const benefits = [{ event_id: "otra" }, { paid_per_block: 0 }, { validated: 9 }, { status: "borrador" }]
+      .map(patch => ({ ...benefit, group: { ...group, ...patch } }));
+    expect(parseMyEventBenefits({ access: true, reason: "ok", benefits }).benefits).toEqual([]);
   });
 });

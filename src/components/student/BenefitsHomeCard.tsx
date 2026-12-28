@@ -1,14 +1,17 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, Ticket } from "lucide-react";
-import { useBenefitsAccess } from "@/hooks/useMyEventBenefits";
+import { groupProgress } from "@/lib/groupBenefits";
+import { useMyEventBenefits } from "@/hooks/useMyEventBenefits";
 
 /**
  * Acceso desde Inicio a los cupones de carreras. No muestra códigos: solo navega.
  * Aparece únicamente cuando el servidor confirma el acceso; mientras carga, si falla o si no corresponde, no se muestra.
  */
 const BenefitsHomeCard = () => {
-  const allowed = useBenefitsAccess();
-  if (!allowed) return null;
+  const q = useMyEventBenefits();
+  if (!q.isSuccess || !q.data?.access) return null;
+  const close = q.data.benefits.find(({ group: g }) => g?.can_participate && !g.my_status
+    && g.paid_per_block > 1 && groupProgress(g, g.validated).missing === 1);
   return (
   <Link
     to="/alumno/beneficios"
@@ -19,7 +22,7 @@ const BenefitsHomeCard = () => {
     </span>
     <span className="min-w-0 flex-1">
       <span className="block text-sm font-heading font-semibold text-foreground">Mis beneficios y cupones</span>
-      <span className="block text-xs text-muted-foreground">Descuentos exclusivos para alumnos</span>
+      <span className="block text-xs text-muted-foreground">{close ? `Falta una inscripción validada en ${close.event_title}. Ya te anotaste?` : "Descuentos y beneficios para alumnos"}</span>
     </span>
     <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
   </Link>

@@ -1,3 +1,4 @@
+import GroupBenefitEditor from "@/components/admin/GroupBenefitEditor";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Ticket, Trash2 } from "lucide-react";
@@ -78,12 +79,12 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
       const { error } = await supabase.rpc("admin_save_event_benefit", {
         p_event_id: eventId!,
         p_data: { discount_label: d.discount_label, conditions: d.conditions, valid_from: d.valid_from, valid_until: d.valid_until, registration_url_override: d.registration_url_override, status, access_mode: d.access_mode },
-        p_codes: (d.access_mode === "token_alumno" ? [] : cleanDraftCodes(d.codes)) as any,
+        p_codes: d.access_mode === "token_alumno" ? [] : cleanDraftCodes(d.codes).map(c => ({ ...c })),
       });
       if (error) throw error;
     },
     onSuccess: (_r, v) => { toast.success(v.status === "activo" ? "Beneficio activado" : "Beneficio guardado como borrador"); refresh(); },
-    onError: (e: any) => toast.error(e?.message ?? "No se pudo guardar el beneficio"),
+    onError: (e: Error) => toast.error(e?.message ?? "No se pudo guardar el beneficio"),
   });
 
   const remove = useMutation({
@@ -92,7 +93,7 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Beneficio eliminado"); setConfirmDelete(false); setDraft(null); refresh(); },
-    onError: (e: any) => toast.error(e?.message ?? "No se pudo eliminar"),
+    onError: (e: Error) => toast.error(e?.message ?? "No se pudo eliminar"),
   });
 
   if (currentType !== "carrera" && savedType !== "carrera") return null;
@@ -116,7 +117,7 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
       </legend>
 
       {!ready ? (
-        <p className="text-sm text-muted-foreground">Guardá el evento como carrera para poder cargar su cupón de descuento.</p>
+        <p className="text-sm text-muted-foreground">Guardá el evento como carrera para poder cargar sus beneficios.</p>
       ) : q.isLoading ? (
         <p role="status" className="text-sm text-muted-foreground">Cargando…</p>
       ) : q.isError ? (
@@ -127,13 +128,12 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            Cupón de descuento de esta carrera para alumnos con plan que incluye «Beneficios». El título, la fecha, la imagen y el link de inscripción se toman de este evento.
-            Solo se ve si el beneficio está activo, dentro de su vigencia (fecha de Argentina) y la carrera está publicada y visible para alumnos.
+            Podés ofrecer un cupón, un beneficio colectivo o ambos. Los alumnos con acceso a Beneficios los ven durante su vigencia si la carrera está publicada y visible.
           </p>
 
           {!draft ? (
             <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setDraft({ ...EMPTY_EVENT_BENEFIT_DRAFT, codes: [{ distance_label: "", code: "" }] })}>
-              <Plus className="h-4 w-4" />Agregar beneficio
+              <Plus className="h-4 w-4" />Agregar cupón o credencial
             </Button>
           ) : (
             <div className="space-y-4">
@@ -213,6 +213,7 @@ export default function EventBenefitsEditor({ eventId, savedType, currentType, s
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {ready && <GroupBenefitEditor eventId={eventId!} disabled={currentType !== "carrera"} />}
     </fieldset>
   );
 }

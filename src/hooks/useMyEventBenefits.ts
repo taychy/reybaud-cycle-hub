@@ -6,14 +6,7 @@ import { parseMyEventBenefits, type MyEventBenefits } from "@/lib/eventBenefits"
 
 const NO_SESSION: MyEventBenefits = { access: false, reason: "sin_sesion", benefits: [] };
 
-/**
- * Consulta única de beneficios del alumno. Sin `eventId` devuelve la lista; con `eventId`, el de esa carrera.
- * Sin sesión no consulta nada. El servidor decide el derecho y qué beneficios están vigentes y publicados.
- * El caché se separa por cuenta (y por ficha vista en «Ver como»): al cambiar de cuenta o cerrar sesión
- * nunca se muestra la respuesta de la cuenta anterior. El prefijo `my-event-benefits` sigue invalidando todo.
- */
-export function useMyEventBenefits(eventId?: string) {
-  const { isImpersonating, targetAlumno } = useImpersonation();
+export function useBenefitUserId() {
   // undefined = todavía no se sabe quién está; null = sin sesión.
   const [uid, setUid] = useState<string | null | undefined>(undefined);
   useEffect(() => {
@@ -24,12 +17,26 @@ export function useMyEventBenefits(eventId?: string) {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => { if (alive) setUid(session?.user?.id ?? null); });
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, []);
+  return uid;
+}
+
+/**
+ * Consulta única de beneficios del alumno. Sin `eventId` devuelve la lista; con `eventId`, el de esa carrera.
+ * Sin sesión no consulta nada. El servidor decide el derecho y qué beneficios están vigentes y publicados.
+ * El caché se separa por cuenta (y por ficha vista en «Ver como»): al cambiar de cuenta o cerrar sesión
+ * nunca se muestra la respuesta de la cuenta anterior. El prefijo `my-event-benefits` sigue invalidando todo.
+ */
+export function useMyEventBenefits(eventId?: string) {
+  const { isImpersonating, targetAlumno } = useImpersonation();
+  const uid = useBenefitUserId();
   const viewer = uid ? `${uid}:${isImpersonating ? targetAlumno?.id ?? "?" : "self"}` : "anon";
 
   return useQuery({
     queryKey: ["my-event-benefits", viewer, eventId ?? "all"],
     enabled: uid !== undefined,
     staleTime: 60_000,
+    // Solo mientras haya una convocatoria visible. React Query pausa en segundo plano.
+    refetchInterval: (q) => q.state.data?.benefits.some(b => b.group) ? 45_000 : false,
     retry: false,
     queryFn: async (): Promise<MyEventBenefits> => {
       const { data: { session } } = await supabase.auth.getSession();

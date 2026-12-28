@@ -1,3 +1,4 @@
+import GroupBenefitPanel from "@/components/benefits/GroupBenefitPanel";
 import scottLogo from "@/assets/email/scott-sports-logo-white.png.asset.json";
 import scottPhoto from "@/assets/events/scott-marathon-edicion-2026.jpg.asset.json";
 import { ChevronDown, MapPin, Mountain } from "lucide-react";
@@ -46,6 +47,7 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
   };
 
   const tokenMode = benefit.access_mode === "token_alumno";
+  const groupOnly = benefit.access_mode === "grupo";
   const title = embedded ? "Tu beneficio de alumno" : benefit.event_title;
 
   // Fall back to the standard card if the admin changes the offer structure.
@@ -101,6 +103,7 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
           </div>
         </details>
         <StudentTokenPanel benefitId={benefit.id} />
+        {benefit.group && <GroupBenefitPanel group={benefit.group} />}
       </article>
     );
   }
@@ -110,7 +113,7 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
       {image && <img src={image} alt="" loading="lazy" className="h-32 w-full object-cover" />}
       <div className="space-y-3 p-4">
         <div className="space-y-1">
-          <p className="text-sm font-semibold uppercase tracking-wider text-primary break-words">{benefit.discount_label}</p>
+          {!groupOnly && <p className="text-sm font-semibold uppercase tracking-wider text-primary break-words">{benefit.discount_label}</p>}
           <h2 className="font-heading text-lg font-semibold leading-tight text-foreground break-words">{title}</h2>
           {!embedded && eventDate && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -118,14 +121,14 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
               <span>Carrera: {eventDate}{benefit.event_location ? ` · ${benefit.event_location}` : ""}</span>
             </p>
           )}
-          {!isOpenEndedBenefit(benefit.valid_until) && <p className="text-sm font-medium text-foreground">Usalo hasta el {formatBenefitDate(benefit.valid_until)} inclusive</p>}
+          {!groupOnly && !isOpenEndedBenefit(benefit.valid_until) && <p className="text-sm font-medium text-foreground">Usalo hasta el {formatBenefitDate(benefit.valid_until)} inclusive</p>}
         </div>
 
         {benefit.conditions && <p className="whitespace-pre-line text-sm text-muted-foreground break-words">{benefit.conditions}</p>}
 
         {tokenMode && <StudentTokenPanel benefitId={benefit.id} />}
 
-        {!tokenMode && <ul className="space-y-2" aria-label="Códigos de descuento">
+        {!tokenMode && !groupOnly && <ul className="space-y-2" aria-label="Códigos de descuento">
           {benefit.codes.map((c) => {
             const k = key(c);
             const isCopied = copied === k;
@@ -157,6 +160,8 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
           })}
         </ul>}
 
+        {benefit.group && <GroupBenefitPanel group={benefit.group} />}
+
         <p role="status" aria-live="polite" className={copied ? "text-sm font-medium text-foreground" : "sr-only"}>{copied ? "Código copiado" : ""}</p>
 
         <div className="flex flex-col gap-2">
@@ -167,7 +172,7 @@ const EventBenefitCard = ({ benefit, embedded = false }: Props) => {
                 <span className="sr-only">(abre en una nueva pestaña)</span>
               </a>
             </Button>
-          ) : (
+          ) : groupOnly ? null : (
             <p className="rounded-lg border border-border px-3 py-3 text-center text-sm text-muted-foreground">
               Inscripción no disponible por el momento. Consultá la ficha de la carrera.
             </p>

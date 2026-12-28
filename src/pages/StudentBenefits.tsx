@@ -28,7 +28,7 @@ const StudentBenefits = () => {
 
       <main className="flex-1 px-4 pb-8">
         <div className="w-full max-w-md mx-auto space-y-4 pt-2 animate-fade-in">
-          <p className="text-sm text-muted-foreground">Beneficios en comercios y cupones para carreras.</p>
+          <p className="text-sm text-muted-foreground">Descuentos, beneficios en equipo y sorteos para alumnos.</p>
 
           {q.isLoading && <p role="status" className="text-sm text-muted-foreground">Cargando tus beneficios…</p>}
 
@@ -50,8 +50,8 @@ const StudentBenefits = () => {
           {q.data?.access && q.data.benefits.length === 0 && (
             <div className="rounded-xl border border-border bg-card p-5 text-center space-y-2">
               <Ticket className="mx-auto h-6 w-6 text-primary" aria-hidden="true" />
-              <p className="font-heading font-semibold text-foreground">Todavía no hay cupones disponibles</p>
-              <p className="text-sm text-muted-foreground">Cuando haya un descuento vigente para una carrera, lo vas a ver acá.</p>
+              <p className="font-heading font-semibold text-foreground">Todavía no hay beneficios disponibles</p>
+              <p className="text-sm text-muted-foreground">Cuando haya un beneficio vigente, lo vas a ver acá.</p>
             </div>
           )}
 

@@ -1,3 +1,5 @@
+import type { GroupBenefit } from "./groupBenefits";
+
 // Beneficios (cupones) de carreras. El evento es la única fuente de título, fecha, imagen y enlace de inscripción;
 // acá solo viven los atributos del cupón. Los códigos nunca están en el cliente: llegan desde get_my_event_benefits()
 // únicamente cuando el servidor confirma el derecho del alumno.
@@ -9,8 +11,9 @@ export type EventBenefitAccessMode = "codigo" | "token_alumno";
 export interface EventBenefit {
   id: string;
   /** «token_alumno»: sin código compartido; el alumno muestra un token temporal que solo acredita que es alumno activo. */
-  access_mode?: EventBenefitAccessMode;
+  access_mode?: EventBenefitAccessMode | "grupo";
   event_id: string;
+  group?: GroupBenefit | null;
   event_title: string;
   event_date: string | null;
   event_end_date: string | null;
@@ -113,9 +116,9 @@ export function validateEventBenefitDraft(d: EventBenefitDraft, status: EventBen
 /** Mensaje para el alumno sin acceso. Nunca expone motivos financieros ni datos internos. */
 export function benefitsDeniedMessage(reason: string): { title: string; body: string } {
   if (reason === "sin_plan_con_beneficios") {
-    return { title: "Tu plan actual no incluye beneficios", body: "Los cupones para carreras están disponibles para planes con acceso a beneficios. Si creés que te corresponde, escribile a Administración." };
+    return { title: "Tu plan actual no incluye beneficios", body: "Los beneficios para carreras están disponibles para planes con acceso a beneficios. Si creés que te corresponde, escribile a Administración." };
   }
-  return { title: "No pudimos confirmar tu acceso a beneficios", body: "Por seguridad no mostramos los cupones. Si creés que te corresponde, escribile a Administración." };
+  return { title: "No pudimos confirmar tu acceso a beneficios", body: "Por seguridad no mostramos los beneficios. Si creés que te corresponde, escribile a Administración." };
 }
 
 /** Normaliza la respuesta del servidor; ante cualquier forma inesperada, deniega. */
@@ -130,10 +133,17 @@ export function parseMyEventBenefits(raw: unknown): MyEventBenefits {
     benefits: r.benefits
       .filter((b) => b && typeof b.event_id === "string")
       .map((b) => {
-        const access_mode: EventBenefitAccessMode = b.access_mode === "token_alumno" ? "token_alumno" : "codigo";
+        const access_mode: EventBenefit["access_mode"] = b.access_mode === "grupo" || b.access_mode === "token_alumno" ? b.access_mode : "codigo";
         const codes = access_mode === "codigo" && Array.isArray(b.codes) ? b.codes.filter((c) => c && typeof c.code === "string" && c.code.length > 0) : [];
-        return { ...b, access_mode, codes };
-      }),
+        const g = b.group;
+        const group = g && g.event_id === b.event_id && g.status === "activo"
+          && Number.isInteger(g.paid_per_block) && g.paid_per_block > 0
+          && Number.isInteger(g.spots_per_block) && g.spots_per_block > 0
+          && Number.isInteger(g.validated) && g.validated >= 0 && Number.isInteger(g.reported) && g.reported >= g.validated
+          ? { ...g, can_participate: r.reason === "ok" && g.can_participate === true } : null;
+        return { ...b, access_mode, codes, group };
+      })
+      .filter(b => b.access_mode !== "grupo" || !!b.group),
   };
 }
 

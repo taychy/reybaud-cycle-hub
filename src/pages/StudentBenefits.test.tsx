@@ -54,7 +54,7 @@ describe("Mis beneficios y cupones", () => {
     rpc.mockResolvedValue(ok([]));
     renderAt("/alumno");
     const card = await screen.findByRole("link", { name: /Mis beneficios y cupones/ });
-    expect(card).toHaveTextContent("Descuentos exclusivos para alumnos");
+    expect(card).toHaveTextContent("Descuentos y beneficios para alumnos");
     fireEvent.click(card);
     expect(await screen.findByRole("heading", { name: "Mis beneficios y cupones" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Volver a Inicio" }));
@@ -159,7 +159,7 @@ describe("Mis beneficios y cupones", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar tus beneficios");
     rpc.mockResolvedValueOnce(ok([]));
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByText("Todavía no hay cupones disponibles")).toBeInTheDocument();
+    expect(await screen.findByText("Todavía no hay beneficios disponibles")).toBeInTheDocument();
   });
 });
 
@@ -293,5 +293,32 @@ describe("Beneficio con token de alumno activo", () => {
     const card = await screen.findByRole("article", { name: "Gran Fondo Ficticio" });
     expect(within(card).queryByText(/Usalo hasta/)).not.toBeInTheDocument();
     expect(within(card).queryByText(/9999/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Participación colectiva por carrera", () => {
+  const group = {
+    event_id: BENEFIT.event_id, status: "activo", valid_from: "2027-01-01", valid_until: "2027-04-01",
+    paid_per_block: 9, spots_per_block: 1, reported: 8, validated: 8, staff_reserved: 1, granted: 0,
+    my_status: null, can_participate: true, draw_open: false, conditions: "",
+  };
+  it("Inicio muestra el aviso y desde ahí se llega al beneficio sin requerir un cupón", async () => {
+    rpc.mockResolvedValue(ok([{ ...BENEFIT, access_mode: "grupo", conditions: null, group }]));
+    renderAt("/alumno");
+    fireEvent.click(await screen.findByRole("link", { name: /Falta una inscripción validada en Gran Fondo Ficticio/ }));
+    expect(await screen.findByRole("button", { name: /Sumar al equipo/ })).toBeVisible();
+    expect(screen.queryByText("FICTICIO-100")).toBeNull();
+    expect(screen.queryByText("15% OFF")).toBeNull();
+    expect(screen.getAllByText(/01\/04\/2027/)).toHaveLength(1);
+    expect(screen.queryByText(/31\/03\/2027/)).toBeNull();
+  });
+  it("una sola tarjeta combina el beneficio colectivo y el cupón en la ficha de la carrera", async () => {
+    rpc.mockResolvedValue(ok([{ ...BENEFIT, group }]));
+    renderAt("/eventos/ev-1");
+    expect(await screen.findByRole("button", { name: /Sumar al equipo/ })).toBeVisible();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByText("FICTICIO-100")).toBeVisible();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "8 de 9");
+    expect(screen.queryByRole("link", { name: "Ver carrera" })).toBeNull();
   });
 });
