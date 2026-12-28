@@ -12,7 +12,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildPaymentPlan } from "./payment-plan.ts";
+import { buildPaymentPlan, isJanuaryCamp } from "./payment-plan.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,13 +76,29 @@ serve(async (req) => {
       if (!UUID_RE.test(rid)) return json({ error: "invalid_reservation_id" }, 400);
       const { data, error } = await supabase
         .from("event_reservations")
-        .select("id, access_token, reservation_status")
+        .select("id, access_token, reservation_status, event_id, alumno_id")
         .eq("id", rid)
         .maybeSingle();
       if (error) return json({ error: "lookup_failed" }, 500);
       if (!data) return json({ error: "not_found" }, 404);
       if (String(data.reservation_status || "").startsWith("cancel")) {
         return json({ error: "cancelled" }, 409);
+      }
+      // El ID del retorno de MP no acredita titularidad. En enero, los enlaces
+      // antiguos que solo traen un ID necesitan sesión del titular o del equipo.
+      if (isJanuaryCamp(data.event_id)) {
+        const auth = req.headers.get("Authorization") ?? "";
+        if (!auth.startsWith("Bearer ")) return json({ error: "private_link_required" }, 403);
+        const { data: { user } } = await supabase.auth.getUser(auth.slice(7));
+        if (!user) return json({ error: "private_link_required" }, 403);
+        const [owner, admin, superAdmin] = await Promise.all([
+          data.alumno_id ? supabase.from("alumnos").select("user_id").eq("id", data.alumno_id).maybeSingle() : Promise.resolve({ data: null }),
+          supabase.rpc("has_role", { _user_id: user.id, _role: "admin" }),
+          supabase.rpc("is_super_admin", { _user_id: user.id }),
+        ]);
+        if (owner.data?.user_id !== user.id && admin.data !== true && superAdmin.data !== true) {
+          return json({ error: "private_link_required" }, 403);
+        }
       }
       if (!data.access_token) return json({ error: "no_token" }, 409);
       return json({ ok: true, token: data.access_token });
@@ -119,15 +135,16 @@ serve(async (req) => {
 
       // Plan de pagos del titular del enlace: solo lectura, solo esta reserva. Falla cerrado ante lecturas incompletas.
       if (action === "trip_payment_plan") {
+        if (!isJanuaryCamp(reservation.event_id)) return json({ error: "not_found" }, 404);
         const rid = reservation.id;
         const [full, inst, pays, addons, controlled] = await Promise.all([
           supabase.from("event_reservations").select("id, reservation_status, payment_status, amount_total, amount_paid, balance_due, currency_snapshot, moneda, cancelled_at, terminos_pendientes").eq("id", rid).maybeSingle(),
           supabase.from("reservation_installments").select("id, installment_number, label, installment_type, amount, paid_amount, condoned_amount, balance_due, due_date, due_date_original, original_due_date, rescheduled_from_due_date, status, sort_order").eq("reservation_id", rid),
-          supabase.from("reservation_payments").select("id, amount, currency, event_currency, equivalent_amount_event_currency, payment_method, status, payment_date, created_at, installment_number, anulado_at").eq("reservation_id", rid),
+          supabase.from("reservation_payments").select("id, amount, currency, event_currency, obligation_amount_contract, equivalent_amount_event_currency, payment_method, status, payment_date, created_at, installment_number, anulado_at").eq("reservation_id", rid),
           supabase.from("reservation_addons").select("cantidad, subtotal, event_addons(nombre)").eq("reservation_id", rid),
           supabase.from("trip_capacity_events").select("event_id").eq("event_id", reservation.event_id).maybeSingle(),
         ]);
-        if (full.error || !full.data || inst.error || pays.error || addons.error || controlled.error) return json({ error: "plan_unavailable" }, 503);
+        if (full.error || !full.data || inst.error || !inst.data?.length || pays.error || addons.error || controlled.error || !controlled.data) return json({ error: "plan_unavailable" }, 503);
         const isControlled = !!controlled.data;
         const payIds = (pays.data ?? []).map((p: any) => p.id);
         const [native, mp, blocked, eff, conc, alloc] = await Promise.all([
@@ -149,13 +166,14 @@ serve(async (req) => {
           controlled: isControlled,
           nativeFlow: native.error ? null : native.data === true,
           mpEnabled: mp.error ? null : mp.data === true,
-          transferBlocked: blocked.error ? null : blocked.data === true,
+          transferBlocked: blocked.error || typeof blocked.data !== "boolean" ? null : blocked.data,
           // Sin saldo efectivo verificable no se habilita ningún pago.
           effectiveBalance: effBal,
           today: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()),
         });
-        if (effBal == null && plan.pay.can_pay) { plan.pay = { can_pay: false, blocker: "unverified", mp: false, transfer: false, next: null }; }
-        return json({ ok: true, plan });
+        // La vista solo necesita los totales de créditos y pagos en revisión.
+        const { payments: _payments, ...summary } = plan;
+        return json({ ok: true, plan: summary });
       }
 
 
@@ -708,6 +726,6 @@ serve(async (req) => {
 function json(b: unknown, status = 200) {
   return new Response(JSON.stringify(b), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "private, no-store" },
   });
 }

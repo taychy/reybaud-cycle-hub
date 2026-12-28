@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { buildPaymentPlan, type PlanInput } from "./payment-plan.ts";
+import { buildPaymentPlan, isJanuaryCamp, type PlanInput } from "./payment-plan.ts";
 
 const base = (over: Partial<PlanInput> = {}, res: Record<string, unknown> = {}): PlanInput => ({
   reservation: { id: "r1", reservation_status: "confirmada", payment_status: "parcial", amount_total: 1070000, amount_paid: 454715, balance_due: 615285, currency_snapshot: "ARS", moneda: "ARS", cancelled_at: null, terminos_pendientes: false, ...res } as PlanInput["reservation"],
@@ -65,4 +65,18 @@ Deno.test("sin plan no inventa cuotas: se paga el saldo; cuotas anuladas no apar
 Deno.test("cuota bonificada no deja saldo y el importe a pagar nunca supera el saldo de la reserva", () => {
   const p = buildPaymentPlan(base({ effectiveBalance: 100000, installments: [{ id: "a", installment_number: 0, amount: 50, status: "condonada", condoned_amount: 50, balance_due: 50 }, { id: "b", installment_number: 1, amount: 240785, balance_due: 240785, status: "pendiente", due_date: "2027-01-10" }] }));
   assertEquals([p.installments[0].balance, p.pay.next, p.plan_matches_balance], [0, { installment_number: 1, label: "Cuota 1", amount: 100000 }, false]);
+});
+
+Deno.test("un comprobante informado no descuenta saldo ni habilita otro cobro", () => {
+  const p = buildPaymentPlan(base({ payments: [{ amount: 1200, status: "informado" }] }));
+  assertEquals([p.pending_review_total, p.pay.blocker, p.pay.next, p.pay.mp, p.pay.transfer], [1200, "review", null, false, false]);
+  assertEquals(buildPaymentPlan(base({ effectiveBalance: null })).pay.can_pay, false);
+});
+
+Deno.test("enlace de enero: incluye los dos camps, conserva la seña cero y excluye otros viajes", () => {
+  assertEquals(isJanuaryCamp("408a8eb8-fb62-4a50-ad6d-040bd5716797"), true);
+  assertEquals(isJanuaryCamp("5380df24-6bbf-4d25-81cd-a1ab2b41bd94"), true);
+  assertEquals(isJanuaryCamp("otro"), false);
+  const p = buildPaymentPlan(base({ installments: [{ id: "s", installment_number: 0, label: "Seña", status: "parcial", amount: 200, balance_due: 50 }] }));
+  assertEquals(p.pay.next, { installment_number: 0, label: "Seña", amount: 50 });
 });

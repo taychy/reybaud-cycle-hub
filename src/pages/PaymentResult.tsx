@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { tripCheckoutReturn } from "@/lib/tripCheckoutReturn";
+import { useSearchParams, useNavigate, Navigate } from "react-router-dom";
 import { CheckCircle, XCircle, Clock, ArrowRight, Bike, Download, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,12 @@ const grupoOptions = [
 ];
 
 const PaymentResult = () => {
+  const [params] = useSearchParams();
+  const trip = tripCheckoutReturn(params);
+  return trip ? <Navigate to={trip} replace /> : <StandardPaymentResult />;
+};
+
+const StandardPaymentResult = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const urlStatus = params.get("status") || params.get("pago") || "unknown";

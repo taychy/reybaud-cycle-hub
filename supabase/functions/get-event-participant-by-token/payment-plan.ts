@@ -2,6 +2,10 @@
 // Función pura: recibe filas ya leídas por el servidor y decide qué se muestra y qué se puede pagar.
 // Nunca devuelve comprobantes, referencias bancarias ni datos de otras reservas.
 
+// Mismo alcance que los dos viajes de enero. No importar condiciones en borrador en la vista pública.
+export const isJanuaryCamp = (eventId: string) =>
+  eventId === "408a8eb8-fb62-4a50-ad6d-040bd5716797" || eventId === "5380df24-6bbf-4d25-81cd-a1ab2b41bd94";
+
 export type PlanInput = {
   reservation: {
     id: string;
@@ -31,7 +35,7 @@ export type PlanInput = {
 };
 
 export type PayBlocker =
-  | "cancelled" | "no_balance" | "terms_pending" | "closed" | "agreement_pending" | "unverified" | "foreign_currency";
+  | "review" | "cancelled" | "no_balance" | "terms_pending" | "closed" | "agreement_pending" | "unverified" | "foreign_currency";
 
 const CLOSED_STATUS = ["cancelada", "rechazada", "expirada", "vencida"];
 const DONE_INSTALLMENT = ["pagada", "condonada", "anulada"];
@@ -84,7 +88,7 @@ export function buildPaymentPlan(i: PlanInput) {
   const payments = i.payments
     .filter((p) => !p.anulado_at)
     .map((p) => ({
-      amount: num(p.equivalent_amount_event_currency ?? p.amount),
+      amount: num(p.obligation_amount_contract ?? p.equivalent_amount_event_currency ?? p.amount),
       currency: String(p.event_currency || p.currency || currency).toUpperCase(),
       method: credit.has(String(p.id)) ? "credito" : String(p.payment_method || "otro"),
       status: String(p.status || ""),
@@ -103,6 +107,8 @@ export function buildPaymentPlan(i: PlanInput) {
   if (cancelled) blocker = "cancelled";
   else if (balance <= 0) blocker = "no_balance";
   else if (r.terminos_pendientes) blocker = "terms_pending";
+  else if (pendingReview > 0 || status === "pendiente_verificacion") blocker = "review";
+  else if (i.effectiveBalance == null || !Number.isFinite(i.effectiveBalance)) blocker = "unverified";
   else if (i.controlled && i.nativeFlow !== true) blocker = "closed";
   else if (i.transferBlocked === true) blocker = "agreement_pending";
   else if (i.transferBlocked == null) blocker = "unverified";

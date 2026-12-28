@@ -1,4 +1,6 @@
 // Rooming UI sync v3
+import CampReservationPayments from "@/components/reservation/CampReservationPayments";
+import { isJanuaryCamp } from "../../supabase/functions/get-event-participant-by-token/payment-plan";
 import { deudaExigibleReserva, isReservaSinDeuda } from "@/lib/reservationRefunds";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -301,6 +303,17 @@ const ExternalTripView = () => {
           </div>
         </div>
 
+        {isJanuaryCamp(event.id) && token && (
+          <CampReservationPayments
+            key={reservation.id}
+            token={token}
+            reservationId={reservation.id}
+            snapshot={{ total, paid, balance: reservation.balance_due ?? Math.max(0, total - paid), currency }}
+            title={eventTitle}
+            name={[participant?.nombre, participant?.apellido].filter(Boolean).join(" ")}
+          />
+        )}
+
         {/* Paquete contratado + alojamiento */}
         {(pkg || lodging) && (
           <div className="rounded-xl border border-border p-4 space-y-3">
@@ -357,7 +370,7 @@ const ExternalTripView = () => {
         <TripTokenExtrasCard eventId={event.id} />
 
         {/* Financial summary */}
-        {total > 0 && (
+        {!isJanuaryCamp(event.id) && total > 0 && (
           <div className="rounded-xl border border-border p-4 space-y-3">
             <div className="flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-primary" />
