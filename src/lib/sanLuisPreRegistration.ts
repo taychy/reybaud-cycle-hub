@@ -6,7 +6,7 @@ import { z } from "zod";
 export const SAN_LUIS_INTAKE_ENABLED = true;
 export type CampKey = "full" | "mini";
 export const sanLuisCamps = {
-  full: { id: "408a8eb8-fb62-4a50-ad6d-040bd5716797", label: "Camp completo", dates: "Lunes 18 a domingo 24 de enero", days: 7, nights: 6, capacity: 30 },
+  full: { id: "408a8eb8-fb62-4a50-ad6d-040bd5716797", label: "Camp completo", dates: "Lunes 18 a domingo 24 de enero", days: 7, nights: 6, capacity: 16 },
   mini: { id: "5380df24-6bbf-4d25-81cd-a1ab2b41bd94", label: "Mini Camp", dates: "Jueves 21 a domingo 24 de enero", days: 4, nights: 3, capacity: 15 },
 } as const;
 export const sanLuisPackages = {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isSanLuisEvent } from '@/lib/sanLuisPreRegistration';
 import { assistedRpc } from '@/lib/tripAssistedSale';
 import {
   assignableParticipants, assignableRooms, extraPlaceAction, hasExtraPlace, matchesParticipantSearch, physicalPlaces, roomBasePlaces, roomNightOccupancy, roomPeakOccupancy, sharedCapacitySummary,
@@ -53,8 +54,13 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
     try {
       const result = await assistedRpc('admin_shared_trip_rooming', { p_event_id: eventId }) as SharedRooming;
       if (id !== seq.current) return;
+      // Never display a legacy per-room estimate while the new inventory is unavailable.
+      const capacity = result.commercial || isSanLuisEvent(eventId)
+        ? { total: null, held: 0 }
+        : await loadCapacity(result.pool_id);
+      if (id !== seq.current) return;
+      setCap(capacity);
       setData(result);
-      setCap(await loadCapacity(result.pool_id));
     } catch {
       if (id === seq.current) { setData(null); setError('Alojamiento compartido pendiente de habilitación. No se modificó ninguna habitación.'); }
     }
@@ -127,7 +133,9 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
             {h.real_name?.trim() && !isEditing && <p className="text-[10px] text-muted-foreground truncate">{h.name}</p>}
           </div>
         </div>
-        {hasExtraPlace(h, d) && <p className="text-[11px] text-amber-500">Excepción: {h.capacity} plazas físicas en esta unidad. Para la venta sigue contando {base}.</p>}
+        {hasExtraPlace(h, d) && <p className="text-[11px] text-amber-500">{d.commercial
+          ? `Esta unidad tiene ${h.capacity} camas. La adicional queda fuera de la venta al liberarse.`
+          : `Excepción: ${h.capacity} plazas físicas en esta unidad. Para la venta sigue contando ${base}.`}</p>}
         {uneven && (
           <div className="flex flex-wrap gap-1" aria-label="Ocupación por noche">
             {perNight.map(({ n, o }) => <span key={n} title={`Noche del ${fullDate(n)}: ${o} de ${h.capacity}`} className={`rounded px-1 py-0.5 text-[10px] border ${o >= h.capacity ? 'border-emerald-500/40 text-emerald-500' : o > 0 ? 'border-primary/40 text-primary' : 'border-border text-muted-foreground'}`}>{shortDate(n)} · {o}/{h.capacity}</span>)}
@@ -156,7 +164,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
               </div>
             );
           })}
-          {!full && <p className="text-[10px] text-primary italic">{occupants.length === 0 ? 'Sin ocupantes' : `${h.capacity - peak} plaza(s) libre(s)`}</p>}
+          {!full && <p className="text-[10px] text-primary italic">{occupants.length === 0 ? 'Sin ocupantes' : d.commercial ? `${h.capacity - peak} sin asignar en esta unidad` : `${h.capacity - peak} plaza(s) libre(s)`}</p>}
         </div>
         {!readOnly && candidates.length > 0 && (
           <Select value="" disabled={busy} onValueChange={v => { const p = d.participants.find(x => x.id === v); if (p) place(p, h.id); }}>
@@ -172,6 +180,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
   };
 
   const sum = data?.shared ? sharedCapacitySummary(data, cap.total, cap.held) : null;
+  const typeLabel = (key: string) => data?.commercial && key === 'cabana_3_plazas' ? 'Cabañas' : sharedGroupLabel(key);
   const unassigned = data?.shared ? data.participants.filter(p => !p.room_id) : [];
   const extraUnits = data?.shared ? data.rooms.filter(r => hasExtraPlace(r, data)) : [];
   const groupKeys = data?.shared ? [...new Set([...data.groups.map(g => g.group_key), ...data.rooms.map(r => r.group_key)])] : [];
@@ -186,21 +195,24 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
       {!data && !error && <Loader2 className="h-5 w-5 animate-spin" />}
       {data?.shared && sum && <>
         <div className="space-y-2" aria-label="Plazas del inventario compartido">
-          <div className="grid grid-cols-3 md:grid-cols-5 gap-2">
+          <div className={data.commercial ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2' : 'grid grid-cols-3 md:grid-cols-5 gap-2'}>
             <MetricCard label="Plazas Full + Mini" value={sum.total ?? '—'} icon={<Home className="w-4 h-4" />} />
             <MetricCard label="Reservadas" value={sum.reserved} icon={<Users className="w-4 h-4" />} />
+            {data.commercial && <MetricCard label="Protegidas" value={sum.protected} color="text-amber-500" />}
             <MetricCard label="Disponibles para vender" value={sum.free ?? '—'} color="text-primary" />
             <MetricCard label="Con unidad" value={data.participants.length - unassigned.length} color="text-emerald-500" />
             <MetricCard label="Sin unidad" value={unassigned.length} color={unassigned.length > 0 ? 'text-destructive' : 'text-emerald-500'} />
           </div>
           {sum.total == null && <p role="alert" className="text-sm text-destructive">No se pudo leer el total de plazas; no se muestra disponibilidad.</p>}
           <p className="text-xs text-muted-foreground">{sum.byEvent.map(e => `${e.event}: ${e.reserved}`).join(' · ') || 'Sin reservas vigentes'}{sum.held > 0 ? ` · ${sum.held} plazas retenidas por solicitudes en revisión` : ''}. Una unidad sin asignar no es una plaza libre: las plazas se descuentan al reservar, no al asignar habitación.</p>
-          {extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Capacidad física: {physicalPlaces(data)} camas, por {extraUnits.length} unidad con una plaza adicional por excepción ({extraUnits.map(sharedRoomLabel).join(', ')}). Plazas de venta: {sum.total ?? '—'}, sin cambios; la plaza adicional no se ofrece ni abre cupo.</p>}
+          {data.commercial && sum.protected > 0 && <p className="text-xs text-amber-500">Las plazas protegidas se descuentan del cupo disponible sin contar como reservas.</p>}
+          {data.commercial && extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Las camas adicionales por excepción se cuentan solo mientras el grupo original las ocupa. No se ofrecen para nuevas reservas.</p>}
+          {!data.commercial && extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Capacidad física: {physicalPlaces(data)} camas, por {extraUnits.length} unidad con una plaza adicional por excepción ({extraUnits.map(sharedRoomLabel).join(', ')}). Plazas de venta: {sum.total ?? '—'}, sin cambios; la plaza adicional no se ofrece ni abre cupo.</p>}
           <details className="rounded-lg border border-border">
             <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Detalle por tipo y por noche</summary>
             <div className="px-3 pb-3 space-y-3">
-              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="p-2">Tipo</th><th className="p-2">Unidades</th><th className="p-2">Plazas</th><th className="p-2">Reservadas</th><th className="p-2">Libres</th><th className="p-2">Unidades con asignación</th></tr></thead><tbody>{sum.groups.map(g => <tr className="border-t border-border" key={g.group_key}><td className="p-2">{sharedGroupLabel(g.group_key)}</td><td className="p-2">{g.units}</td><td className="p-2">{g.places}</td><td className="p-2">{g.reserved}</td><td className="p-2">{g.free}</td><td className="p-2">{g.unitsAssigned} de {g.unitsAssigned + g.unitsUnassigned}</td></tr>)}</tbody></table></div>
-              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Noche</th><th className="p-2 text-left">Plazas reservadas</th><th className="p-2 text-left">Plazas libres</th><th className="p-2 text-left">Sin habitación asignada</th></tr></thead><tbody>{sum.perNight.map(n => <tr className="border-t border-border" key={n.night}><td className="p-2">{fullDate(n.night)}</td><td className="p-2">{n.reserved}</td><td className="p-2">{n.free ?? '—'}</td><td className="p-2">{n.unassigned}</td></tr>)}</tbody></table></div>
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="p-2">Tipo</th><th className="p-2">Unidades</th><th className="p-2">Plazas</th><th className="p-2">Reservadas</th>{data.commercial && <><th className="p-2">Protegidas</th><th className="p-2">Retenidas</th></>}<th className="p-2">Libres</th><th className="p-2">Unidades con asignación</th></tr></thead><tbody>{sum.groups.map(g => <tr className="border-t border-border" key={g.group_key}><td className="p-2">{typeLabel(g.group_key)}</td><td className="p-2">{g.units}</td><td className="p-2">{g.places}</td><td className="p-2">{g.reserved}</td>{data.commercial && <><td className="p-2">{g.protected ?? '—'}</td><td className="p-2">{g.held ?? '—'}</td></>}<td className="p-2">{g.free ?? '—'}</td><td className="p-2">{g.unitsAssigned} de {g.unitsAssigned + g.unitsUnassigned}</td></tr>)}</tbody></table></div>
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Noche</th>{data.commercial && <th className="p-2 text-left">Capacidad</th>}<th className="p-2 text-left">Plazas reservadas</th>{data.commercial && <><th className="p-2 text-left">Protegidas</th><th className="p-2 text-left">Retenidas</th></>}<th className="p-2 text-left">Plazas libres</th><th className="p-2 text-left">Sin habitación asignada</th></tr></thead><tbody>{sum.perNight.map(n => <tr className="border-t border-border" key={n.night}><td className="p-2">{fullDate(n.night)}</td>{data.commercial && <td className="p-2">{n.capacity ?? '—'}</td>}<td className="p-2">{n.reserved}</td>{data.commercial && <><td className="p-2">{n.protected ?? '—'}</td><td className="p-2">{n.held ?? '—'}</td></>}<td className="p-2">{n.free ?? '—'}</td><td className="p-2">{n.unassigned}</td></tr>)}</tbody></table></div>
             </div>
           </details>
         </div>
@@ -213,7 +225,7 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
             {groupKeys.map(key => {
               const g = sum.groups.find(x => x.group_key === key);
               const pend = unassigned.filter(p => p.group_key === key).length;
-              return <Button key={key} size="sm" variant="outline" className="h-7 text-xs" onClick={() => document.getElementById(`aloj-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{sharedGroupLabel(key)}{g ? ` · ${g.reserved}/${g.places}` : ''}{pend > 0 ? ` · ${pend} sin unidad` : ''}</Button>;
+              return <Button key={key} size="sm" variant="outline" className="h-7 text-xs" onClick={() => document.getElementById(`aloj-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{typeLabel(key)}{g ? ` · ${g.reserved}/${g.places}` : ''}{pend > 0 ? ` · ${pend} sin unidad` : ''}</Button>;
             })}
             {unassigned.length > 0 && <div className="relative w-full sm:ml-auto sm:w-64"><Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar participante" placeholder="Buscar sin unidad por nombre o camp" value={search} onChange={e => setSearch(e.target.value)} className="h-8 pl-8 text-xs" /></div>}
           </div>
@@ -231,17 +243,17 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
           if (rooms.length === 0 && pending.length === 0) return null;
           const shown = pending.filter(p => matchesParticipantSearch(p, search));
           return (
-            <div key={key} id={`aloj-${key}`} className="rounded-xl border border-border bg-card/50 p-4 space-y-3 scroll-mt-4" aria-label={`Unidades ${sharedGroupLabel(key)}`}>
+            <div key={key} id={`aloj-${key}`} className="rounded-xl border border-border bg-card/50 p-4 space-y-3 scroll-mt-4" aria-label={`Unidades ${typeLabel(key)}`}>
               <div>
-                <h4 className="font-heading font-bold text-sm uppercase tracking-wide flex items-center gap-2">{sharedGroupLabel(key)}<Badge variant="outline" className="text-[10px] text-primary border-primary/40">Full + Mini</Badge></h4>
-                <p className="text-[11px] text-muted-foreground mt-0.5">{rooms.length} unidad(es){g ? ` · ${g.places} plaza(s) · ${g.reserved} reservada(s) · ${g.free} libre(s) · ${g.unitsAssigned} unidad(es) con ocupantes` : ''}</p>
+                <h4 className="font-heading font-bold text-sm uppercase tracking-wide flex items-center gap-2">{typeLabel(key)}<Badge variant="outline" className="text-[10px] text-primary border-primary/40">Full + Mini</Badge></h4>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{rooms.length} unidad(es){g ? ` · ${g.places} plaza(s) · ${g.reserved} reservada(s) · ${g.free ?? '—'} libre(s) · ${g.unitsAssigned} unidad(es) con ocupantes` : ''}</p>
               </div>
               <div className="grid md:grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Unidades ({rooms.length})</div>
                   {rooms.map(h => renderRoom(h, data))}
                 </div>
-                <div className="space-y-2" aria-label={`Sin unidad · ${sharedGroupLabel(key)}`}>
+                <div className="space-y-2" aria-label={`Sin unidad · ${typeLabel(key)}`}>
                   <div className={`text-[10px] uppercase tracking-wider font-semibold ${pending.length > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>Sin unidad ({pending.length})</div>
                   {pending.length === 0 ? <div className="text-xs text-emerald-500 italic p-3 rounded border border-dashed border-emerald-500/30 bg-emerald-500/5">Todas las reservas de este tipo tienen unidad ✓</div>
                     : shown.length === 0 ? <p className="text-xs text-muted-foreground">Ningún participante coincide con la búsqueda.</p>

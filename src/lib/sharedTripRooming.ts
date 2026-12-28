@@ -1,6 +1,17 @@
 export interface SharedRoom { id: string; name: string; real_name?: string | null; capacity: number; group_key: string }
 export interface SharedParticipant { id: string; name: string; event: string; package: string; group_key: string; check_in: string; check_out: string; room_id: string | null; companions: string[] }
-export interface SharedRooming { shared: boolean; pool_id?: string; nights: string[]; rooms: SharedRoom[]; participants: SharedParticipant[]; groups: { group_key: string; room_count: number; places_per_room: number; max_extra_place_units?: number }[] }
+interface CommercialCounts {
+  reserved_count: number;
+  protected_count: number;
+  held_count: number;
+  remaining: number;
+}
+interface CommercialRooming extends CommercialCounts {
+  total_capacity: number;
+  groups: (CommercialCounts & { group_key: string; group_capacity: number })[];
+  nights: (CommercialCounts & { night: string; capacity: number })[];
+}
+export interface SharedRooming { commercial?: CommercialRooming; shared: boolean; pool_id?: string; nights: string[]; rooms: SharedRoom[]; participants: SharedParticipant[]; groups: { group_key: string; room_count: number; places_per_room: number; max_extra_place_units?: number }[] }
 
 // Literal ISO dates; checkout is exclusive. Rooming never derives sellable places.
 export const staysOnNight = (person: SharedParticipant, night: string) => person.check_in <= night && person.check_out > night;
@@ -51,21 +62,35 @@ export const sharedGroupLabel = (key: string) => key === 'hotel_individual' ? 'I
  * whether or not a unit was assigned; an unassigned unit is never a free place. Unknown total fails closed (null).
  */
 export function sharedCapacitySummary(data: SharedRooming, totalCapacity: number | null, heldPlaces = 0) {
+  // The server accounts for mixed room sizes, dates, non-resellable places and pending requests.
+  const commercial = data.commercial;
   const count = (night: string, group?: string) => data.participants.filter(p => staysOnNight(p, night) && (!group || p.group_key === group)).length;
   const perNight = data.nights.map(night => {
-    const reserved = count(night);
-    return { night, reserved, unassigned: data.participants.filter(p => staysOnNight(p, night) && !p.room_id).length, free: totalCapacity == null ? null : Math.max(0, totalCapacity - reserved - heldPlaces) };
+    const day = commercial?.nights.find(x => x.night === night);
+    const reserved = day?.reserved_count ?? count(night);
+    const unassigned = data.participants.filter(p => staysOnNight(p, night) && !p.room_id).length;
+    const free = commercial ? day?.remaining ?? null : totalCapacity == null ? null : Math.max(0, totalCapacity - reserved - heldPlaces);
+    return { night, reserved, unassigned, free, capacity: day?.capacity, protected: day?.protected_count, held: day?.held_count };
   });
   const peak = Math.max(0, ...perNight.map(n => n.reserved));
   const groups = data.groups.map(g => {
-    const places = g.room_count * g.places_per_room;
-    const reserved = Math.max(0, ...data.nights.map(n => count(n, g.group_key)));
+    const group = commercial?.groups.find(x => x.group_key === g.group_key);
+    const places = group?.group_capacity ?? g.room_count * g.places_per_room;
+    const reserved = group?.reserved_count ?? Math.max(0, ...data.nights.map(n => count(n, g.group_key)));
+    const free = commercial ? group?.remaining ?? null : totalCapacity == null ? null : Math.max(0, places - reserved);
     const rooms = data.rooms.filter(r => r.group_key === g.group_key);
     const unitsAssigned = rooms.filter(r => data.participants.some(p => p.room_id === r.id)).length;
-    return { group_key: g.group_key, units: g.room_count, places, reserved, free: Math.max(0, places - reserved), unitsAssigned, unitsUnassigned: rooms.length - unitsAssigned };
+    return { group_key: g.group_key, units: g.room_count, places, reserved, free, protected: group?.protected_count, held: group?.held_count, unitsAssigned, unitsUnassigned: rooms.length - unitsAssigned };
   });
   const byEvent = [...new Set(data.participants.map(p => p.event))].map(event => ({ event, reserved: data.participants.filter(p => p.event === event).length }));
-  return { total: totalCapacity, reserved: data.participants.length, held: heldPlaces, free: totalCapacity == null ? null : Math.max(0, totalCapacity - peak - heldPlaces), perNight, groups, byEvent };
+  return {
+    total: commercial?.total_capacity ?? totalCapacity,
+    reserved: commercial?.reserved_count ?? data.participants.length,
+    held: commercial?.held_count ?? heldPlaces,
+    protected: commercial?.protected_count ?? 0,
+    free: commercial ? commercial.remaining ?? null : totalCapacity == null ? null : Math.max(0, totalCapacity - peak - heldPlaces),
+    perNight, groups, byEvent,
+  };
 }
 export async function hashParticipantSecret(secret: string) {
   if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error('Código inválido');

@@ -29,6 +29,29 @@ describe('sharedCapacitySummary', () => {
     expect(sharedCapacitySummary(data, 39, 3).free).toBe(32);
     expect(sharedCapacitySummary(data, 3, 2).free).toBe(0);
   });
+  it('usa una única fuente comercial para ambos camps, separando protegidas, reservas y camas extra', () => {
+    const commercial: NonNullable<SharedRooming['commercial']> = {
+      total_capacity: 23, reserved_count: 15, protected_count: 1, held_count: 0, remaining: 7,
+      groups: [
+        { group_key: 'hotel_doble', group_capacity: 10, reserved_count: 5, protected_count: 1, held_count: 0, remaining: 4 },
+        { group_key: 'hotel_individual', group_capacity: 3, reserved_count: 3, protected_count: 0, held_count: 0, remaining: 0 },
+        { group_key: 'cabana_3_plazas', group_capacity: 10, reserved_count: 7, protected_count: 0, held_count: 0, remaining: 3 },
+      ],
+      nights: [
+        { night: '2027-01-20', capacity: 17, reserved_count: 9, protected_count: 1, held_count: 0, remaining: 7 },
+        { night: '2027-01-21', capacity: 23, reserved_count: 15, protected_count: 1, held_count: 0, remaining: 7 },
+      ],
+    };
+    const s = sharedCapacitySummary({ ...data, commercial }, null);
+    expect(s).toMatchObject({ total: 23, reserved: 15, protected: 1, held: 0, free: 7 });
+    expect(s.groups.map(g => g.free)).toEqual([0, 4, 3]);
+    expect(s.groups[2].places).toBe(10);
+    expect(s.perNight[2]).toMatchObject({ capacity: 17, reserved: 9, protected: 1, free: 7 });
+    expect(s.perNight[3]).toMatchObject({ capacity: 23, reserved: 15, protected: 1, free: 7 });
+    expect(s.perNight[0].free).toBeNull();
+    const formal = { ...commercial, held_count: 1, protected_count: 0 };
+    expect(sharedCapacitySummary({ ...data, commercial: formal }, 22, 1)).toMatchObject({ free: 7, protected: 0, held: 1 });
+  });
   it('sin total conocido no informa disponibilidad', () => {
     const s = sharedCapacitySummary(data, null);
     expect(s.free).toBeNull();

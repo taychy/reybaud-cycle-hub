@@ -6,8 +6,8 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } })
 const input = (camp: "full" | "mini" = "full", index = 0) => ({ firstName: "Prueba", lastName: "Sintética", email: "qa@example.invalid", phone: "+54 9 11 1234 5678", camp, packageId: sanLuisPackages[camp][index].id, extraNight: false, comment: "Consulta sintética", consent: true });
 
 describe("San Luis enero · reglas comerciales", () => {
-  it("completo: 7 días, 6 noches, máximo 30, checkout 24 enero", () => {
-    expect(sanLuisCamps.full).toMatchObject({ days: 7, nights: 6, capacity: 30, dates: "Lunes 18 a domingo 24 de enero" });
+  it("completo: 7 días, 6 noches, máximo 16, checkout 24 enero", () => {
+    expect(sanLuisCamps.full).toMatchObject({ days: 7, nights: 6, capacity: 16, dates: "Lunes 18 a domingo 24 de enero" });
   });
   it("mini: 4 días, 3 noches, máximo 15, checkout 24 enero", () => {
     expect(sanLuisCamps.mini).toMatchObject({ days: 4, nights: 3, capacity: 15, dates: "Jueves 21 a domingo 24 de enero" });

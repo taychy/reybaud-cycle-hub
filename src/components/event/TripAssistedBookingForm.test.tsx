@@ -12,7 +12,7 @@ vi.mock('@/lib/tripAssistedSale',async importOriginal=>({...await importOriginal
 const offer={ok:true,price:1950000,package:'Doble',currency:'ARS',validity_hours:48,automatic_payment_enabled:false,terms:{version:'test-v1',title:'Condiciones',text:'Condiciones verificadas. '.repeat(20)}};
 beforeAll(()=>vi.stubGlobal('ResizeObserver',class{observe(){} unobserve(){} disconnect(){}}));
 afterAll(()=>vi.unstubAllGlobals());
-function form(){return <MemoryRouter><TripAssistedBookingForm camp="full" packageId={sanLuisPackages.full[0].id} onSelectionChange={vi.fn()}/></MemoryRouter>;}
+function form(){return <MemoryRouter><TripAssistedBookingForm capacity={{get:()=>({status:"ready",remaining:6,commercialCap:16}),refresh:async()=>{}}} camp="full" packageId={sanLuisPackages.full[0].id} onSelectionChange={vi.fn()}/></MemoryRouter>;}
 beforeEach(()=>{mocks.session={identity:null,loading:false,error:'',revision:0,isImpersonating:false};mocks.rpc.mockReset().mockResolvedValue(offer);window.history.replaceState(null,'','/san-luis-2027');});
 describe('Reserva asistida · identidad y datos',()=>{
   it('usa datos canónicos y edita únicamente el payload de reserva',async()=>{
