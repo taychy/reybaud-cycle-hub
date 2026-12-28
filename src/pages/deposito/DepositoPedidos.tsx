@@ -14,6 +14,7 @@ import { type PreorderLabelData } from "@/lib/preorderLabels";
 import OrderLabelPrintDialog from "@/components/deposito/OrderLabelPrintDialog";
 import PruebasSection from "@/components/store/PruebasSection";
 import CambiosPreparacionSection from "@/components/deposito/CambiosPreparacionSection";
+import PruebasPreparacionSection from "@/components/deposito/PruebasPreparacionSection";
 import {
   CASH_BLOCK_MESSAGE,
   buildCashPaymentPatch,
@@ -532,7 +533,10 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
 
       <DeliveryCaseList />
       {!restrictStatuses && (filterStatus === "all" || filterStatus === "preparando") && (
-        <CambiosPreparacionSection />
+        <>
+          <CambiosPreparacionSection />
+          <PruebasPreparacionSection search={search} />
+        </>
       )}
 
       <div className="flex flex-wrap gap-3">
