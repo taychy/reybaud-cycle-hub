@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { isSanLuisEvent } from '@/lib/sanLuisPreRegistration';
+import { isSanLuisEvent, sanLuisCamps, sanLuisPackages } from '@/lib/sanLuisPreRegistration';
 import { assistedRpc } from '@/lib/tripAssistedSale';
 import {
   assignableParticipants, assignableRooms, extraPlaceAction, hasExtraPlace, matchesParticipantSearch, physicalPlaces, roomBasePlaces, roomNightOccupancy, roomPeakOccupancy, sharedCapacitySummary,
   sharedGroupLabel, sharedRoomAuditNote, sharedRoomLabel, type SharedParticipant, type SharedRoom, type SharedRooming,
 } from '@/lib/sharedTripRooming';
 import { supabase } from '@/integrations/supabase/client';
+import { useSharedPoolCapacity } from './SharedPoolCapacity';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -179,7 +180,27 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
     );
   };
 
+  const interim = !!data?.shared && !data.commercial && isSanLuisEvent(eventId);
+  const catalog = sanLuisPackages[eventId === sanLuisCamps.full.id ? 'full' : 'mini'];
+  const live = useSharedPoolCapacity(eventId, catalog.map(p => p.id), interim);
   const sum = data?.shared ? sharedCapacitySummary(data, cap.total, cap.held) : null;
+  if (interim && sum) {
+    const byType = [
+      ['hotel_doble', catalog[0].id], ['hotel_individual', catalog[1].id],
+      ['cabana_3_plazas', catalog[2].id],
+    ] as const;
+    let places = 0;
+    let ready = true;
+    for (const [key, id] of byType) {
+      const item = live.get(id);
+      const group = sum.groups.find(g => g.group_key === key);
+      if (!group || item.status !== 'ok') { ready = false; continue; }
+      group.free = item.remaining;
+      places += item.remaining;
+    }
+    sum.total = physicalPlaces(data!);
+    sum.free = ready ? places : null;
+  }
   const typeLabel = (key: string) => data?.commercial && key === 'cabana_3_plazas' ? 'Cabañas' : sharedGroupLabel(key);
   const unassigned = data?.shared ? data.participants.filter(p => !p.room_id) : [];
   const extraUnits = data?.shared ? data.rooms.filter(r => hasExtraPlace(r, data)) : [];
@@ -199,15 +220,16 @@ export default function SharedTripRooming({ eventId, readOnly = false }: { event
             <MetricCard label="Plazas Full + Mini" value={sum.total ?? '—'} icon={<Home className="w-4 h-4" />} />
             <MetricCard label="Reservadas" value={sum.reserved} icon={<Users className="w-4 h-4" />} />
             {data.commercial && <MetricCard label="Protegidas" value={sum.protected} color="text-amber-500" />}
-            <MetricCard label="Disponibles para vender" value={sum.free ?? '—'} color="text-primary" />
+            <MetricCard label={interim ? "Disponibles en la web" : "Disponibles para vender"} value={sum.free ?? '—'} color="text-primary" />
             <MetricCard label="Con unidad" value={data.participants.length - unassigned.length} color="text-emerald-500" />
             <MetricCard label="Sin unidad" value={unassigned.length} color={unassigned.length > 0 ? 'text-destructive' : 'text-emerald-500'} />
           </div>
+          {!data.commercial && isSanLuisEvent(eventId) && <p role="status" className="text-sm text-amber-500">La web aparta una plaza en doble y deja una plaza de cabaña para consulta. Falta activar el cálculo por noche en el servidor. Verificá la distribución antes de confirmar.</p>}
           {sum.total == null && <p role="alert" className="text-sm text-destructive">No se pudo leer el total de plazas; no se muestra disponibilidad.</p>}
           <p className="text-xs text-muted-foreground">{sum.byEvent.map(e => `${e.event}: ${e.reserved}`).join(' · ') || 'Sin reservas vigentes'}{sum.held > 0 ? ` · ${sum.held} plazas retenidas por solicitudes en revisión` : ''}. Una unidad sin asignar no es una plaza libre: las plazas se descuentan al reservar, no al asignar habitación.</p>
           {data.commercial && sum.protected > 0 && <p className="text-xs text-amber-500">Las plazas protegidas se descuentan del cupo disponible sin contar como reservas.</p>}
           {data.commercial && extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Las camas adicionales por excepción se cuentan solo mientras el grupo original las ocupa. No se ofrecen para nuevas reservas.</p>}
-          {!data.commercial && extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Capacidad física: {physicalPlaces(data)} camas, por {extraUnits.length} unidad con una plaza adicional por excepción ({extraUnits.map(sharedRoomLabel).join(', ')}). Plazas de venta: {sum.total ?? '—'}, sin cambios; la plaza adicional no se ofrece ni abre cupo.</p>}
+          {!data.commercial && !interim && extraUnits.length > 0 && <p role="note" aria-label="Capacidad física con excepción" className="text-xs text-amber-500">Capacidad física: {physicalPlaces(data)} camas, por {extraUnits.length} unidad con una plaza adicional por excepción ({extraUnits.map(sharedRoomLabel).join(', ')}). Plazas de venta: {sum.total ?? '—'}, sin cambios; la plaza adicional no se ofrece ni abre cupo.</p>}
           <details className="rounded-lg border border-border">
             <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Detalle por tipo y por noche</summary>
             <div className="px-3 pb-3 space-y-3">

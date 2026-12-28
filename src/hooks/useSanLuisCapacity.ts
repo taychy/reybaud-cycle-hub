@@ -1,9 +1,10 @@
+import { onlineInventory } from "@/lib/sl27Availability";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 export type Capacity =
   | { status: 'loading' | 'error' }
-  | { status: 'ready'; remaining: number; commercialCap: number };
+  | { status: 'ready'; remaining: number; commercialCap: number; guard?: boolean };
 
 const LOADING: Capacity = { status: 'loading' };
 const ERROR: Capacity = { status: 'error' };
@@ -13,7 +14,8 @@ export function parseCapacity(data: unknown): Capacity {
   const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0;
   if (row?.ok !== true || !count(row.remaining) || !count(row.commercial_cap) ||
       !count(row.group_capacity) || row.remaining > Math.min(row.commercial_cap, row.group_capacity)) return ERROR;
-  return { status: 'ready', remaining: row.remaining, commercialCap: row.commercial_cap };
+  return { status: 'ready', remaining: row.remaining, commercialCap: row.commercial_cap,
+    ...(row.total_capacity === 22 && !('protected_count' in row) ? { guard: true } : {}) };
 }
 
 export const places = (cap: Capacity) => cap.status === 'ready' ? cap.remaining : 0;
@@ -39,14 +41,17 @@ export function useSanLuisCapacity(eventId: string, packageIds: readonly string[
           supabase.rpc('get_trip_request_capacity', { p_event_id: eventId, p_package_id: id }),
           new Promise<never>((_, reject) => { timeout = window.setTimeout(reject, 12000); }),
         ]);
-        return [id, response.error ? ERROR : parseCapacity(response.data)];
+        return [id, response.error ? ERROR : parseCapacity(onlineInventory(eventId, id, response.data))];
       } catch {
         return [id, ERROR];
       } finally {
         window.clearTimeout(timeout);
       }
     }));
-    if (turn === seq.current) setCurrent({ key, entries: Object.fromEntries(entries) });
+    if (turn !== seq.current) return;
+    const next = Object.fromEntries(entries) as Record<string, Capacity>;
+    setCurrent({ key, entries: next });
+    return next;
   }, [key, eventId, ids]);
 
   useEffect(() => {

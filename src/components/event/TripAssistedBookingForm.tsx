@@ -65,6 +65,10 @@ function BookingForm({capacity,camp,packageId,onSelectionChange,prices,identity,
     const attendees=people.slice(0,count).map((p,i)=>{const parsed=assistedPersonSchema.safeParse({...p,email:i===0?contact.email:p.email});if(!parsed.success)throw new Error(`Revisá el nombre, apellido y email ${i===0?'del titular':`de la persona ${i+1}`}.`);return parsed.data;});
     if(new Set(attendees.map(p=>p.email.toLowerCase())).size!==attendees.length)throw new Error('Cada participante necesita un email individual diferente.');
     if(!/^[+\d\s().-]+$/.test(contact.phone)||contact.phone.replace(/\D/g,'').length<8)throw new Error('Revisá el teléfono de contacto.');
+    if (cap.status === 'ready' && cap.guard) {
+      const fresh = await capacity.refresh();
+      if (!mounted.current || !fresh || places(fresh[packageId]) < count) throw new Error('El cupo cambió. Revisá la disponibilidad y elegí nuevamente.');
+    }
     if(!access.current)access.current=newAssistedAccess();
     sent=true; // only a server rejection re-reads the current offer
     const raw=await assistedRpc('submit_trip_assisted_booking',{p_booking_id:access.current.id,p_secret:access.current.secret,p_event_id:sanLuisCamps[camp].id,p_package_id:packageId,p_attendees:attendees,p_email:contact.email,p_phone:contact.phone,p_terms_version:assistedTermsToken(offer),p_accept:true,p_extra_night:camp==='full'&&extra,p_comment:contact.comment});const result=assistedReceiptSchema.parse(raw);

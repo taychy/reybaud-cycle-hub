@@ -98,6 +98,7 @@ export default function SanLuis2027() {
               </div>}
             </div>
             <p className="text-sm font-medium">Full y Mini comparten las plazas. Las dos tarifas de cabaña usan los mismos lugares.</p>
+            {reference?.status === 'ready' && reference.guard && <p className="text-sm text-muted-foreground">Los cupos indicados son para reserva en línea. Por una plaza adicional en cabaña, consultá con la escuela.</p>}
             {anyError && <p role="status" className="text-sm">Falta confirmar disponibilidad. <button type="button" className="underline" onClick={() => void capacity.refresh()}>Reintentar</button></p>}
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{sanLuisPackages[key].map(p => <article key={p.id} className={`rounded-lg border p-5 flex flex-col gap-4 ${available(p.id) && packageId === p.id ? "border-primary bg-primary/5" : "border-border bg-card"}`}>
               <div className="flex items-center justify-between"><BedDouble className="h-6 w-6 text-accent" />{lowest?.id === p.id && <span className="text-xs font-semibold text-accent">Menor tarifa</span>}</div>

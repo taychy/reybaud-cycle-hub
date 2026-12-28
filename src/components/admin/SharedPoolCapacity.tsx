@@ -1,3 +1,4 @@
+import { onlineInventory } from "@/lib/sl27Availability";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,7 +35,7 @@ export function useSharedPoolCapacity(eventId: string, packageIds: string[], ena
       idsKey.split(",").map(async (id) => {
         try {
           const { data, error } = await supabase.rpc("get_trip_request_capacity", { p_event_id: eventId, p_package_id: id });
-          return [id, parseSharedPoolCap(data, error)] as const;
+          return [id, parseSharedPoolCap(onlineInventory(eventId, id, data), error)] as const;
         } catch {
           return [id, { status: "error" } as SharedPoolCap] as const;
         }

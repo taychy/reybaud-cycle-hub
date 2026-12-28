@@ -1,3 +1,4 @@
+import { onlineInventory } from "@/lib/sl27Availability";
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,7 +23,7 @@ export default function SharedTripIntakeGuide({ eventId, packageId, packageLabel
     queryFn: async () => {
       const { data, error } = await (supabase as any).rpc('get_trip_request_capacity', { p_event_id: eventId, p_package_id: packageId });
       if (error) throw error;
-      return data as IntakeCapacity;
+      return onlineInventory(eventId, packageId, data) as IntakeCapacity;
     },
   });
   const link = packageId ? assistedIntakeLink(window.location.origin, eventId, packageId) : null;
