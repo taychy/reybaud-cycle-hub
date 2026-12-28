@@ -12,6 +12,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { buildPaymentPlan } from "./payment-plan.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,6 +32,7 @@ type Body = {
     | "trip_roommates_get"
     | "trip_roommates_invite"
     | "trip_roommates_respond"
+    | "trip_payment_plan"
     | "resolve_reservation_link";
 
   token?: string;
@@ -101,7 +103,7 @@ serve(async (req) => {
     }
 
     // ---------- acciones trip por token (ExternalTripView) ----------
-    if (["trip_get","trip_save_step","trip_roommates_get","trip_roommates_invite","trip_roommates_respond"].includes(action)) {
+    if (["trip_get","trip_save_step","trip_roommates_get","trip_roommates_invite","trip_roommates_respond","trip_payment_plan"].includes(action)) {
       const t = (body.token || "").trim();
       if (!TOKEN_RE.test(t)) return json({ error: "invalid_token" }, 400);
 
@@ -114,6 +116,47 @@ serve(async (req) => {
         .maybeSingle();
       if (rErr) return json({ error: "lookup_failed", detail: rErr.message }, 500);
       if (!reservation) return json({ error: "not_found" }, 404);
+
+      // Plan de pagos del titular del enlace: solo lectura, solo esta reserva. Falla cerrado ante lecturas incompletas.
+      if (action === "trip_payment_plan") {
+        const rid = reservation.id;
+        const [full, inst, pays, addons, controlled] = await Promise.all([
+          supabase.from("event_reservations").select("id, reservation_status, payment_status, amount_total, amount_paid, balance_due, currency_snapshot, moneda, cancelled_at, terminos_pendientes").eq("id", rid).maybeSingle(),
+          supabase.from("reservation_installments").select("id, installment_number, label, installment_type, amount, paid_amount, condoned_amount, balance_due, due_date, due_date_original, original_due_date, rescheduled_from_due_date, status, sort_order").eq("reservation_id", rid),
+          supabase.from("reservation_payments").select("id, amount, currency, event_currency, equivalent_amount_event_currency, payment_method, status, payment_date, created_at, installment_number, anulado_at").eq("reservation_id", rid),
+          supabase.from("reservation_addons").select("cantidad, subtotal, event_addons(nombre)").eq("reservation_id", rid),
+          supabase.from("trip_capacity_events").select("event_id").eq("event_id", reservation.event_id).maybeSingle(),
+        ]);
+        if (full.error || !full.data || inst.error || pays.error || addons.error || controlled.error) return json({ error: "plan_unavailable" }, 503);
+        const isControlled = !!controlled.data;
+        const payIds = (pays.data ?? []).map((p: any) => p.id);
+        const [native, mp, blocked, eff, conc, alloc] = await Promise.all([
+          isControlled ? supabase.rpc("trip_native_flow_enabled", { p_event_id: reservation.event_id }) : Promise.resolve({ data: true, error: null }),
+          isControlled ? supabase.rpc("trip_native_mp_enabled", { p_event_id: reservation.event_id }) : Promise.resolve({ data: true, error: null }),
+          supabase.rpc("reservation_transfer_payment_blocked", { p_reservation_id: rid }),
+          supabase.rpc("reservation_effective_payment_summary", { p_reservation_id: rid }),
+          payIds.length ? supabase.from("training_camp_credit_conciliations").select("payment_id").eq("status", "ejecutada").in("payment_id", payIds) : Promise.resolve({ data: [], error: null }),
+          payIds.length ? supabase.from("training_camp_credit_regularization_allocations").select("payment_id, training_camp_credit_conciliations!inner(status)").eq("training_camp_credit_conciliations.status", "ejecutada").in("payment_id", payIds) : Promise.resolve({ data: [], error: null }),
+        ]);
+        if (conc.error || alloc.error) return json({ error: "plan_unavailable" }, 503);
+        const effBal = !eff.error && (eff.data as any)?.effective_balance != null ? Number((eff.data as any).effective_balance) : null;
+        const plan = buildPaymentPlan({
+          reservation: full.data as any,
+          installments: inst.data ?? [],
+          payments: pays.data ?? [],
+          creditPaymentIds: [...(conc.data ?? []), ...(alloc.data ?? [])].map((x: any) => String(x.payment_id)),
+          addons: (addons.data ?? []).map((a: any) => ({ nombre: a.event_addons?.nombre ?? "Extra", cantidad: a.cantidad, subtotal: a.subtotal })),
+          controlled: isControlled,
+          nativeFlow: native.error ? null : native.data === true,
+          mpEnabled: mp.error ? null : mp.data === true,
+          transferBlocked: blocked.error ? null : blocked.data === true,
+          // Sin saldo efectivo verificable no se habilita ningún pago.
+          effectiveBalance: effBal,
+          today: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()),
+        });
+        if (effBal == null && plan.pay.can_pay) { plan.pay = { can_pay: false, blocker: "unverified", mp: false, transfer: false, next: null }; }
+        return json({ ok: true, plan });
+      }
 
 
 
