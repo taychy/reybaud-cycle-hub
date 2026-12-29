@@ -22,8 +22,7 @@ const VersionBadge = () => {
     if (typeof window === "undefined") return "live" as const;
     const host = window.location.hostname;
     if (host === "localhost" || host === "127.0.0.1") return "dev" as const;
-    if (/^id-preview(-[a-z0-9]+)?--/.test(host) || host.includes("lovableproject.com"))
-      return "preview" as const;
+    if (/^id-preview(-[a-z0-9]+)?--/.test(host) || host.includes("lovableproject.com")) return "preview" as const;
     return "live" as const;
   })();
 
@@ -33,14 +32,13 @@ const VersionBadge = () => {
     return () => clearTimeout(t);
   }, [expanded]);
 
-  const envLabel =
-    env === "preview" ? "PREVIEW" : env === "dev" ? "DEV" : "PUBLICADA";
+  const envLabel = env === "preview" ? "PREVIEW" : env === "dev" ? "DEV" : "PUBLICADA";
   const envColor =
     env === "preview"
       ? "bg-primary text-primary-foreground"
       : env === "dev"
-      ? "bg-accent text-accent-foreground"
-      : "bg-secondary text-secondary-foreground border border-border";
+        ? "bg-accent text-accent-foreground"
+        : "bg-secondary text-secondary-foreground border border-border";
 
   const buildTime = (() => {
     try {
@@ -77,19 +75,15 @@ const VersionBadge = () => {
 
   return (
     <div
-      className="fixed top-2 left-2 md:bottom-2 md:top-auto z-[60] flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold opacity-70 hover:opacity-100 transition-opacity shadow-md backdrop-blur-sm pointer-events-auto"
+      className="[body:has([data-rimini-landing])_&]:hidden fixed top-2 left-2 md:bottom-2 md:top-auto z-[60] flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold opacity-70 hover:opacity-100 transition-opacity shadow-md backdrop-blur-sm pointer-events-auto"
       style={{ lineHeight: 1.2 }}
     >
       {isMobile ? (
         /* ── Mobile: ENV · fecha/hora · Actualizar ── */
         <>
-          <span className={`px-1.5 py-0.5 rounded-full shrink-0 ${envColor}`}>
-            {envLabel}
-          </span>
+          <span className={`px-1.5 py-0.5 rounded-full shrink-0 ${envColor}`}>{envLabel}</span>
           <span className="text-muted-foreground">·</span>
-          <span className="px-1 py-0.5 text-muted-foreground whitespace-nowrap">
-            {buildTimeShort}
-          </span>
+          <span className="px-1 py-0.5 text-muted-foreground whitespace-nowrap">{buildTimeShort}</span>
           <span className="text-muted-foreground">·</span>
           <button
             type="button"
@@ -110,9 +104,7 @@ const VersionBadge = () => {
             aria-label={`Versión ${__APP_VERSION__} - entorno ${envLabel}`}
             className="flex items-center gap-1"
           >
-            <span className={`px-1.5 py-0.5 rounded-full ${envColor}`}>
-              {envLabel}
-            </span>
+            <span className={`px-1.5 py-0.5 rounded-full ${envColor}`}>{envLabel}</span>
             <span className="px-1.5 py-0.5 rounded-full bg-background/80 text-foreground border border-border">
               v{__APP_VERSION__}
             </span>
