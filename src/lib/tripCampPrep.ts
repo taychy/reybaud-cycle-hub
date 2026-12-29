@@ -158,6 +158,41 @@ export const adminExtraMaxQty = (x: Pick<CampExtra, 'per_date' | 'meal_slot' | '
 /** Extras administration may add from the reservation sheet: on sale for this package, priced, not included. */
 export const adminAddableExtras = (extras: CampExtra[], requests: Pick<CampRequest, 'addon_id' | 'status'>[] = []) =>
   extras.filter(x => x.state === 'disponible' && !!x.precio && x.precio > 0 && (x.per_date || !requests.some(r => isActiveRequest(r) && r.addon_id === x.id)));
+/** Dates the sheet may offer for a dated extra: never a date that already holds an active meal of the same slot. */
+export const adminExtraDates = (x: CampExtra, data: Pick<CampPrep, 'event_start' | 'event_end' | 'requests'>) => mealDatesAvailable(x, data);
+/** What the sheet can add right now: addable extras, minus dated ones with no free date left. */
+export const adminAddableNow = (data: Pick<CampPrep, 'extras' | 'requests' | 'event_start' | 'event_end'>) =>
+  adminAddableExtras(data.extras, data.requests).filter(x => !adminExtraNeedsDate(x) || adminExtraDates(x, data).length > 0);
+/** Why «Agregar extra» has nothing to offer and how to move on; shown instead of hiding the section. */
+export function adminNoExtrasReason(data: Pick<CampPrep, 'extras' | 'requests' | 'event_start' | 'event_end'>) {
+  if (!data.extras.length) return 'Este viaje no tiene extras configurados para el paquete de esta reserva. Se cargan en Editar evento → Extras.';
+  const g: Record<string, string[]> = { pendiente: [], cargado: [], incluido: [], agotado: [], precio: [], fechas: [] };
+  for (const x of data.extras) {
+    const mine = data.requests.filter(r => r.addon_id === x.id);
+    if (x.state === 'incluido') g.incluido.push(x.nombre);
+    else if (x.state === 'agotado') g.agotado.push(x.nombre);
+    else if (!x.precio || x.precio <= 0) g.precio.push(x.nombre);
+    else if (!x.per_date && mine.some(r => r.status === 'solicitada' || r.status === 'confirmada')) g.pendiente.push(x.nombre);
+    else if (!x.per_date && mine.some(r => r.status === 'cargada')) g.cargado.push(x.nombre);
+    else g.fechas.push(x.nombre);
+  }
+  const list = (a: string[]) => a.join(', ');
+  return ['No quedan extras para agregar a esta reserva.',
+    g.pendiente.length ? `Con pedido pendiente (${list(g.pendiente)}): resolvelo arriba con «Confirmar y sumar al saldo», sin cargarlo de nuevo.` : '',
+    g.cargado.length ? `Ya cargados (${list(g.cargado)}): para cambiarlos, quitalos con motivo y volvé a agregarlos.` : '',
+    g.incluido.length ? `Incluidos en el paquete (${list(g.incluido)}).` : '',
+    g.agotado.length ? `Sin cupo (${list(g.agotado)}).` : '',
+    g.precio.length ? `Sin precio definido (${list(g.precio)}): cargalo en Editar evento → Extras.` : '',
+    g.fechas.length ? `Sin fechas libres (${list(g.fechas)}): ya hay una comida de ese tipo en cada fecha del camp.` : '',
+  ].filter(Boolean).join(' ');
+}
+/** Reservation extras not already represented by a charged request, so no item shows twice (one row per charged request and extra). */
+export type ContractedLine = { id: string; addon_id: string; nombre: string; cantidad: number; subtotal: number; currency: string; notas: string | null };
+export function unmatchedContracted(contracted: ContractedLine[], requests: Pick<CampRequest, 'addon_id' | 'status'>[]) {
+  const left = new Map<string, number>();
+  for (const r of requests) if (r.status === 'cargada') left.set(r.addon_id, (left.get(r.addon_id) ?? 0) + 1);
+  return contracted.filter(c => { const n = left.get(c.addon_id) ?? 0; if (n > 0) { left.set(c.addon_id, n - 1); return false; } return true; });
+}
 /** The shown price and the operator's explicit consent statement travel to the server, which rechecks everything. */
 export const addCampExtraAdmin = (reservationId: string, extra: Pick<CampExtra, 'id' | 'precio'>, cantidad: number, serviceDate: string | null, consent: boolean, note: string | null) =>
   assistedRpc('admin_add_trip_camp_extra', { p_reservation_id: reservationId, p_addon_id: extra.id, p_cantidad: cantidad, p_expected_price: extra.precio, p_service_date: serviceDate, p_consent: consent, p_note: note });

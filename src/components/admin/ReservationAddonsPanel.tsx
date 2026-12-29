@@ -14,6 +14,7 @@ import ExtraNightEditDialog from "@/components/admin/ExtraNightEditDialog";
 import TripCampPrepAdminSummary from "@/components/admin/TripCampPrepAdminSummary";
 import { useQuery } from "@tanstack/react-query";
 import { getCampPrep } from "@/lib/tripCampPrep";
+import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
 
 
 // Jornada 5-9/11: los tres extras permanecen inactivos para venta pública.
@@ -69,17 +70,23 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
   const [additionalDayEligible, setAdditionalDayEligible] = useState(false);
 
   // Camp reservations (Preparar mi camp): extras are added, confirmed and removed only through the audited server actions.
-  const campMode = !!useQuery({ queryKey: ['trip-camp-prep', reservationId], queryFn: () => getCampPrep(reservationId), retry: false }).data;
+  const camp = useQuery({ queryKey: ['trip-camp-prep', reservationId], queryFn: () => getCampPrep(reservationId), retry: false });
+  const campMode = !!camp.data;
+  // San Luis enero: an assisted reservation never falls back to the classic form (direct writes) while its camp data loads or fails.
+  // Unknown origin fails closed.
+  const [assisted, setAssisted] = useState(true);
+  const guarded = isSanLuisEvent(eventId) && assisted;
   const load = useCallback(async () => {
     setLoading(true);
     const [{ data: addons }, { data: contractedRows }, { data: reservation }, { data: dayConfigs }, { data: rescheduling }] = await Promise.all([
       supabase.from("event_addons" as any).select("*").eq("event_id", eventId).order("sort_order"),
       supabase.from("reservation_addons" as any).select("*, addon:event_addons(*)").eq("reservation_id", reservationId).order("created_at"),
-      supabase.from("event_reservations").select("package_id, reservation_status").eq("id", reservationId).maybeSingle(),
+      supabase.from("event_reservations").select("package_id, reservation_status, created_by").eq("id", reservationId).maybeSingle(),
       supabase.from("trip_additional_day_config" as any).select("package_id,addon_id,required_choice").eq("event_id", eventId),
       supabase.from("reservation_rescheduling_requests" as any).select("choice,review_status,snapshot").eq("reservation_id", reservationId).maybeSingle(),
     ]);
     const packageId = (reservation as any)?.package_id as string | null | undefined;
+    setAssisted(!reservation || (reservation as any).created_by === "public_assisted");
     const dayConfig = eventId === SAN_LUIS_EVENT_ID
       ? ((dayConfigs as any[]) || []).find((c) => c.package_id === packageId)
       : null;
@@ -217,17 +224,49 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
     return <div className="flex justify-center py-3"><Loader2 className="w-4 h-4 animate-spin" /></div>;
   }
 
-  if (available.length === 0 && contracted.length === 0 && !campMode) {
+  if (campMode) {
+    // One block: the camp sheet lists charged extras, pending requests and «Agregar extra»; nothing is repeated below.
+    return (
+      <TripCampPrepAdminSummary
+        reservationId={reservationId}
+        contracted={contracted.map((c) => ({ id: c.id, addon_id: c.addon_id, nombre: c.addon?.nombre || "Extra", cantidad: c.cantidad, subtotal: c.subtotal, currency: c.currency, notas: c.notas }))}
+        onChanged={() => { load(); onChanged?.(); }}
+      />
+    );
+  }
+
+  if (guarded) {
+    return (
+      <div className="space-y-2 text-xs" aria-label="Extras contratados">
+        <div className="flex items-center gap-2">
+          <ShoppingBag className="w-4 h-4 text-violet-400" />
+          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex-1">Extras contratados</h4>
+        </div>
+        {contracted.map((c) => (
+          <p key={c.id}>{c.addon?.nombre || "Extra"} ×{c.cantidad} · {formatPrice(c.subtotal, c.currency as any)}</p>
+        ))}
+        {camp.isFetching ? (
+          <p role="status" className="text-muted-foreground flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Consultando los extras de esta reserva…</p>
+        ) : (
+          <div role="alert" className="space-y-2">
+            <p className="text-destructive">No se pudieron consultar los extras de esta reserva. Hasta leerlos no se puede agregar, confirmar ni quitar nada.</p>
+            <Button size="sm" variant="outline" className="h-8" onClick={() => { void camp.refetch(); load(); }}>Reintentar</Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (available.length === 0 && contracted.length === 0) {
     return null; // sin extras configurados para este evento
   }
 
   return (
     <div className="space-y-3">
-      <TripCampPrepAdminSummary reservationId={reservationId} onChanged={() => { load(); onChanged?.(); }} />
       <div className="flex items-center gap-2">
         <ShoppingBag className="w-4 h-4 text-violet-400" />
         <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex-1">Extras contratados</h4>
-        {!campMode && available.some((a) => isNocheExtra(a.nombre)) && (
+        {available.some((a) => isNocheExtra(a.nombre)) && (
           <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setNightOpen(true)}>
             <BedDouble className="w-3.5 h-3.5 mr-1" /> Modificar noche extra
           </Button>
@@ -258,7 +297,7 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
                     </span>
                   )}
                 </div>
-                {!campMode && isNocheExtra(c.addon?.nombre) && (
+                {isNocheExtra(c.addon?.nombre) && (
                   <Select value={c.noche_timing || ""} onValueChange={(v) => updateTiming(c, v as NocheTiming)}>
                     <SelectTrigger className="h-7 mt-1 text-xs"><SelectValue placeholder="Antes / Después / Ambas" /></SelectTrigger>
                     <SelectContent>
@@ -271,7 +310,7 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
                 {c.notas && <p className="text-[11px] text-muted-foreground">{c.notas}</p>}
               </div>
 
-              {!campMode && <Button size="icon" variant="ghost" onClick={() => remove(c)} className="h-7 w-7">
+              {<Button size="icon" variant="ghost" onClick={() => remove(c)} className="h-7 w-7">
                 <Trash2 className="w-3.5 h-3.5 text-destructive" />
               </Button>}
             </div>
@@ -279,7 +318,7 @@ export const ReservationAddonsPanel = ({ reservationId, eventId, onChanged }: Pr
         </div>
       )}
 
-      {!campMode && available.length > 0 && (
+      {available.length > 0 && (
         <div className="rounded-lg border border-border/50 p-2 space-y-2 bg-muted/20">
           <p className="text-xs font-medium">Agregar extra</p>
           <div className="grid grid-cols-[1fr_80px] gap-2">
