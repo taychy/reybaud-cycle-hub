@@ -15,6 +15,16 @@ import TripConsumerRequestControls from "@/components/reservation/TripConsumerRe
 import { isSanLuisEvent } from "@/lib/sanLuisPreRegistration";
 import { useTripNativeFlow, useTripMpEnabled } from "@/hooks/useTripNativeFlow";
 import { EVENTOS_TRANSFER_INFO } from "@/lib/contactInfo";
+import {
+  RIMINI_ID,
+  hasRiminiBalance,
+  RiminiPaymentDetails,
+  RiminiWithdrawal,
+} from "@/components/event/EventPaymentPolicyNotice";
+
+function TransferInstructions({ eventId, children }: { eventId: string; children: React.ReactNode }) {
+  return eventId === RIMINI_ID ? <RiminiPaymentDetails>{children}</RiminiPaymentDetails> : <>{children}</>;
+}
 
 const copyText = async (val: string, label: string) => {
   try {
@@ -81,10 +91,18 @@ const fmtDate = (iso: string | null) => {
 
 const statusBadge = (r: GuestData["reservations"][0]) => {
   if (r.reservation_status === "confirmada" || r.payment_status === "pagado") {
-    return <Badge className="bg-emerald-600/20 text-emerald-400 border-emerald-600/30"><CheckCircle className="w-3 h-3 mr-1" /> Confirmada</Badge>;
+    return (
+      <Badge className="bg-emerald-600/20 text-emerald-400 border-emerald-600/30">
+        <CheckCircle className="w-3 h-3 mr-1" /> Confirmada
+      </Badge>
+    );
   }
   if (r.reservation_status === "pendiente_verificacion") {
-    return <Badge className="bg-amber-600/20 text-amber-400 border-amber-600/30"><AlertCircle className="w-3 h-3 mr-1" /> Verificando transferencia</Badge>;
+    return (
+      <Badge className="bg-amber-600/20 text-amber-400 border-amber-600/30">
+        <AlertCircle className="w-3 h-3 mr-1" /> Verificando transferencia
+      </Badge>
+    );
   }
   if (r.reservation_status === "pendiente_pago") {
     return <Badge className="bg-blue-600/20 text-blue-400 border-blue-600/30">Pendiente de pago</Badge>;
@@ -104,12 +122,21 @@ const ReservationRoadbook = ({ eventId }: { eventId: string }) => {
     let active = true;
     setAvailable(false);
     setOpen(false);
-    supabase.from("events").select("roadbook").eq("id", eventId).maybeSingle().then(({ data }) => {
-      const raw = (data as any)?.roadbook;
-      const hasContent = Boolean(raw?.intro || (Array.isArray(raw?.dias) && raw.dias.some((d: any) => d.titulo || d.fecha)));
-      if (active) setAvailable(hasContent);
-    });
-    return () => { active = false; };
+    supabase
+      .from("events")
+      .select("roadbook")
+      .eq("id", eventId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const raw = (data as any)?.roadbook;
+        const hasContent = Boolean(
+          raw?.intro || (Array.isArray(raw?.dias) && raw.dias.some((d: any) => d.titulo || d.fecha)),
+        );
+        if (active) setAvailable(hasContent);
+      });
+    return () => {
+      active = false;
+    };
   }, [eventId]);
 
   if (!available) return null;
@@ -118,13 +145,13 @@ const ReservationRoadbook = ({ eventId }: { eventId: string }) => {
     <Collapsible open={open} onOpenChange={setOpen} className="pt-2">
       <CollapsibleTrigger asChild>
         <Button type="button" variant="outline" className="w-full justify-between" aria-expanded={open}>
-          <span className="flex items-center gap-2"><Map className="w-4 h-4" /> Ver programa y recorridos</span>
+          <span className="flex items-center gap-2">
+            <Map className="w-4 h-4" /> Ver programa y recorridos
+          </span>
           <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className="pt-3">
-        {open && <EventRoadbook eventId={eventId} />}
-      </CollapsibleContent>
+      <CollapsibleContent className="pt-3">{open && <EventRoadbook eventId={eventId} />}</CollapsibleContent>
     </Collapsible>
   );
 };
@@ -143,7 +170,8 @@ export default function GuestReservationView() {
   // Mercado Pago on the private link: the server re-checks this link's token against the reservation.
   const payWithMp = async (reservationId: string, installment: number) => {
     if (mpPaying || !token) return;
-    setMpPaying(reservationId); setMpError("");
+    setMpPaying(reservationId);
+    setMpError("");
     try {
       const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-event-mp-preference`, {
         method: "POST",
@@ -151,7 +179,8 @@ export default function GuestReservationView() {
         body: JSON.stringify({ reservation_id: reservationId, installment_number: installment, access_token: token }),
       });
       const body = await res.json();
-      if (!res.ok || !body?.init_point) throw new Error(body?.error || "No pudimos abrir Mercado Pago. Intentá nuevamente o pagá por transferencia.");
+      if (!res.ok || !body?.init_point)
+        throw new Error(body?.error || "No pudimos abrir Mercado Pago. Intentá nuevamente o pagá por transferencia.");
       window.location.href = body.init_point;
     } catch (e) {
       setMpError(e instanceof Error ? e.message : "No pudimos abrir Mercado Pago.");
@@ -172,13 +201,23 @@ export default function GuestReservationView() {
     if (!token) return;
     setLoading(true);
     const { data: res, error: err } = await supabase.rpc("get_guest_reservation_by_token", { _token: token });
-    if (err) { setError("No pudimos cargar tu reserva."); setLoading(false); return; }
-    if (!res) { setError("El enlace no es válido o expiró."); setLoading(false); return; }
+    if (err) {
+      setError("No pudimos cargar tu reserva.");
+      setLoading(false);
+      return;
+    }
+    if (!res) {
+      setError("El enlace no es válido o expiró.");
+      setLoading(false);
+      return;
+    }
     setData(res as unknown as GuestData);
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [token]);
+  useEffect(() => {
+    load();
+  }, [token]);
 
   const onUpload = async (reservationId: string, balanceDue: number) => {
     const input = fileRefs.current[reservationId];
@@ -239,7 +278,9 @@ export default function GuestReservationView() {
           <CardContent className="p-6 text-center space-y-3">
             <AlertCircle className="w-10 h-10 text-destructive mx-auto" />
             <p className="text-sm text-muted-foreground">{error || "No encontramos tu reserva."}</p>
-            <a href="/eventos"><Button variant="outline">Ver eventos</Button></a>
+            <a href="/eventos">
+              <Button variant="outline">Ver eventos</Button>
+            </a>
           </CardContent>
         </Card>
       </div>
@@ -275,7 +316,11 @@ export default function GuestReservationView() {
         )}
 
         {reservations.length === 0 && (
-          <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">Todavía no tenés reservas asociadas a este perfil.</CardContent></Card>
+          <Card>
+            <CardContent className="p-6 text-center text-sm text-muted-foreground">
+              Todavía no tenés reservas asociadas a este perfil.
+            </CardContent>
+          </Card>
         )}
 
         {reservations.map((r) => (
@@ -293,16 +338,27 @@ export default function GuestReservationView() {
               {r.event?.date && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Calendar className="w-4 h-4" />
-                  <span>{fmtDate(r.event.date)}{r.event.end_date ? ` → ${fmtDate(r.event.end_date)}` : ""}</span>
+                  <span>
+                    {fmtDate(r.event.date)}
+                    {r.event.end_date ? ` → ${fmtDate(r.event.end_date)}` : ""}
+                  </span>
                 </div>
               )}
               {r.event?.location && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <MapPin className="w-4 h-4" /><span>{r.event.location}</span>
+                  <MapPin className="w-4 h-4" />
+                  <span>{r.event.location}</span>
                 </div>
               )}
               <ReservationRoadbook eventId={r.event_id} />
-              {isSanLuisEvent(r.event_id) && <TripConsumerRequestControls eventId={r.event_id} accessToken={token} email={participant.email} reference={r.id} />}
+              {isSanLuisEvent(r.event_id) && (
+                <TripConsumerRequestControls
+                  eventId={r.event_id}
+                  accessToken={token}
+                  email={participant.email}
+                  reference={r.id}
+                />
+              )}
               <div className="pt-3 border-t space-y-1">
                 <div className="text-xs text-muted-foreground uppercase tracking-wider">Paquete</div>
                 <div className="font-medium">{r.package_nombre_snapshot}</div>
@@ -318,7 +374,9 @@ export default function GuestReservationView() {
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Saldo</div>
-                  <div className="font-semibold text-primary">{fmtMoney(deudaExigibleReserva(r), r.currency_snapshot)}</div>
+                  <div className="font-semibold text-primary">
+                    {fmtMoney(deudaExigibleReserva(r), r.currency_snapshot)}
+                  </div>
                 </div>
               </div>
 
@@ -330,11 +388,15 @@ export default function GuestReservationView() {
                     <div key={i.id} className="flex items-center justify-between text-sm p-2 rounded bg-muted/30">
                       <div>
                         <div className="font-medium">Cuota {i.numero}</div>
-                        {i.fecha_vencimiento && <div className="text-xs text-muted-foreground">Vence {fmtDate(i.fecha_vencimiento)}</div>}
+                        {i.fecha_vencimiento && (
+                          <div className="text-xs text-muted-foreground">Vence {fmtDate(i.fecha_vencimiento)}</div>
+                        )}
                       </div>
                       <div className="text-right">
                         <div className="font-semibold">{fmtMoney(i.monto, r.currency_snapshot)}</div>
-                        <Badge variant="outline" className="text-[10px]">{i.estado}</Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          {i.estado}
+                        </Badge>
                       </div>
                     </div>
                   ))}
@@ -342,110 +404,136 @@ export default function GuestReservationView() {
               )}
 
               {(() => {
-                const next = r.installments.find((i) => !["pagada", "condonada"].includes(i.estado) && Number(i.monto) - Number(i.monto_pagado || 0) > 0);
+                const next = r.installments.find(
+                  (i) =>
+                    !["pagada", "condonada"].includes(i.estado) && Number(i.monto) - Number(i.monto_pagado || 0) > 0,
+                );
                 if (!isSanLuisEvent(r.event_id) || sanLuisNative !== true || sanLuisMp !== true || !next) return null;
-                if (r.payment_status === "pagado" || ["cancelada", "rechazada", "expirada"].includes(r.reservation_status)) return null;
+                if (
+                  r.payment_status === "pagado" ||
+                  ["cancelada", "rechazada", "expirada"].includes(r.reservation_status)
+                )
+                  return null;
                 return (
                   <div className="pt-3 border-t space-y-2">
                     <Button className="w-full" disabled={!!mpPaying} onClick={() => void payWithMp(r.id, next.numero)}>
-                      {mpPaying === r.id ? "Abriendo Mercado Pago…" : `Pagar con Mercado Pago · ${fmtMoney(Number(next.monto) - Number(next.monto_pagado || 0), r.currency_snapshot)}`}
+                      {mpPaying === r.id
+                        ? "Abriendo Mercado Pago…"
+                        : `Pagar con Mercado Pago · ${fmtMoney(Number(next.monto) - Number(next.monto_pagado || 0), r.currency_snapshot)}`}
                     </Button>
-                    {mpError && <p role="alert" className="text-sm text-destructive">{mpError}</p>}
+                    {mpError && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {mpError}
+                      </p>
+                    )}
                   </div>
                 );
               })()}
 
-              {!paymentsClosed(r.event_id) && r.payment_status !== "pagado" && !isReservaSinDeuda(r.reservation_status) && (
-                <div className="pt-3 border-t space-y-2">
-                  <div className="text-xs text-muted-foreground uppercase tracking-wider">
-                    Datos para transferir
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Titular</p>
-                      <p className="text-sm font-medium">{EVENTOS_TRANSFER_INFO.titular}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyText(EVENTOS_TRANSFER_INFO.cbu, "CBU")}
-                      className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 hover:bg-muted/40 transition text-left"
-                    >
-                      <span>
-                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">CBU / CVU</span>
-                        <span className="text-sm font-mono break-all">{EVENTOS_TRANSFER_INFO.cbu}</span>
-                      </span>
-                      <Copy className="w-4 h-4 text-muted-foreground shrink-0" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => copyText(EVENTOS_TRANSFER_INFO.alias, "Alias")}
-                      className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 hover:bg-muted/40 transition text-left"
-                    >
-                      <span>
-                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Alias</span>
-                        <span className="text-sm font-mono">{EVENTOS_TRANSFER_INFO.alias}</span>
-                      </span>
-                      <Copy className="w-4 h-4 text-muted-foreground shrink-0" />
-                    </button>
-                    <p className="text-[11px] text-muted-foreground">
-                      Transferí {fmtMoney(r.balance_due, r.currency_snapshot)} y subí el comprobante acá abajo.
-                    </p>
-                  </div>
-
-                  <div className="text-xs text-muted-foreground uppercase tracking-wider pt-2">
-                    Comprobante de transferencia
-                  </div>
-                  {r.last_proof_uploaded_at ? (
-                    <div className="flex items-start gap-2 p-3 rounded-md bg-primary/5 border border-primary/20">
-                      <CheckCircle className="w-4 h-4 text-primary mt-0.5 flex-shrink-0" />
-                      <div className="text-xs">
-                        <p className="font-medium text-foreground">Comprobante recibido</p>
-                        <p className="text-muted-foreground mt-0.5">
-                          Enviado el {fmtDate(r.last_proof_uploaded_at)}. Lo estamos revisando; te avisamos por email cuando lo validemos.
-                        </p>
-                        <p className="text-muted-foreground mt-1">¿Necesitás reenviarlo? Adjuntá uno nuevo abajo.</p>
+              {!paymentsClosed(r.event_id) &&
+                r.payment_status !== "pagado" &&
+                !isReservaSinDeuda(r.reservation_status) &&
+                (r.event_id !== RIMINI_ID || hasRiminiBalance(r)) && (
+                  <div className="pt-3 border-t space-y-2">
+                    <TransferInstructions eventId={r.event_id}>
+                      <div className="text-xs text-muted-foreground uppercase tracking-wider">
+                        Datos para transferir
                       </div>
+                      <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Titular</p>
+                          <p className="text-sm font-medium">{EVENTOS_TRANSFER_INFO.titular}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyText(EVENTOS_TRANSFER_INFO.cbu, "CBU")}
+                          className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 hover:bg-muted/40 transition text-left"
+                        >
+                          <span>
+                            <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">
+                              CBU / CVU
+                            </span>
+                            <span className="text-sm font-mono break-all">{EVENTOS_TRANSFER_INFO.cbu}</span>
+                          </span>
+                          <Copy className="w-4 h-4 text-muted-foreground shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyText(EVENTOS_TRANSFER_INFO.alias, "Alias")}
+                          className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 hover:bg-muted/40 transition text-left"
+                        >
+                          <span>
+                            <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">
+                              Alias
+                            </span>
+                            <span className="text-sm font-mono">{EVENTOS_TRANSFER_INFO.alias}</span>
+                          </span>
+                          <Copy className="w-4 h-4 text-muted-foreground shrink-0" />
+                        </button>
+                        <p className="text-[11px] text-muted-foreground">
+                          Transferí {fmtMoney(r.balance_due, r.currency_snapshot)} y subí el comprobante acá abajo.
+                        </p>
+                      </div>
+                    </TransferInstructions>
+                    <div className="text-xs text-muted-foreground uppercase tracking-wider pt-2">
+                      Comprobante de transferencia
                     </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Subí tu comprobante para que verifiquemos el pago (JPG, PNG, WEBP o PDF, máx. 8MB).
-                    </p>
-                  )}
-                  <input
-                    ref={(el) => { fileRefs.current[r.id] = el; }}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
-                    className="block w-full text-sm text-foreground file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-muted file:text-foreground hover:file:bg-muted/80"
-                  />
-                  <div className="space-y-1">
-                    <label className="text-xs text-muted-foreground">
-                      Monto transferido ({r.currency_snapshot}) · saldo pendiente {fmtMoney(r.balance_due, r.currency_snapshot)}
-                    </label>
+                    {r.last_proof_uploaded_at ? (
+                      <div className="flex items-start gap-2 p-3 rounded-md bg-primary/5 border border-primary/20">
+                        <CheckCircle className="w-4 h-4 text-primary mt-0.5 flex-shrink-0" />
+                        <div className="text-xs">
+                          <p className="font-medium text-foreground">Comprobante recibido</p>
+                          <p className="text-muted-foreground mt-0.5">
+                            Enviado el {fmtDate(r.last_proof_uploaded_at)}. Lo estamos revisando; te avisamos por email
+                            cuando lo validemos.
+                          </p>
+                          <p className="text-muted-foreground mt-1">¿Necesitás reenviarlo? Adjuntá uno nuevo abajo.</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Subí tu comprobante para que verifiquemos el pago (JPG, PNG, WEBP o PDF, máx. 8MB).
+                      </p>
+                    )}
                     <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      placeholder={String(r.balance_due)}
-                      value={amounts[r.id] ?? ""}
-                      onChange={(e) => setAmounts((prev) => ({ ...prev, [r.id]: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-md bg-muted/30 border border-border text-sm text-foreground"
+                      ref={(el) => {
+                        fileRefs.current[r.id] = el;
+                      }}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      className="block w-full text-sm text-foreground file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-muted file:text-foreground hover:file:bg-muted/80"
                     />
-                    <p className="text-[11px] text-muted-foreground">
-                      Si estás pagando una cuota o un pago parcial, ingresá solo ese monto.
-                    </p>
+                    <div className="space-y-1">
+                      <label className="text-xs text-muted-foreground">
+                        Monto transferido ({r.currency_snapshot}) · saldo pendiente{" "}
+                        {fmtMoney(r.balance_due, r.currency_snapshot)}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder={String(r.balance_due)}
+                        value={amounts[r.id] ?? ""}
+                        onChange={(e) => setAmounts((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-md bg-muted/30 border border-border text-sm text-foreground"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Si estás pagando una cuota o un pago parcial, ingresá solo ese monto.
+                      </p>
+                    </div>
+                    <Button
+                      className="w-full"
+                      onClick={() => onUpload(r.id, r.balance_due)}
+                      disabled={uploadingId === r.id}
+                    >
+                      <Upload className="w-4 h-4 mr-2" />
+                      {uploadingId === r.id ? "Subiendo..." : "Enviar comprobante"}
+                    </Button>
                   </div>
-                  <Button
-                    className="w-full"
-                    onClick={() => onUpload(r.id, r.balance_due)}
-                    disabled={uploadingId === r.id}
-                  >
-                    <Upload className="w-4 h-4 mr-2" />
-                    {uploadingId === r.id ? "Subiendo..." : "Enviar comprobante"}
-                  </Button>
-                </div>
-              )}
+                )}
 
+              {r.event_id === RIMINI_ID && <RiminiWithdrawal reservation={r} />}
               {isSanLuisEvent(r.event_id) && token && (
                 <div className="pt-3 border-t">
                   <TripCampPrep reservationId={r.id} accessToken={token} />
@@ -457,7 +545,13 @@ export default function GuestReservationView() {
 
         <Card>
           <CardContent className="p-4 text-xs text-muted-foreground space-y-1">
-            <p>¿Necesitás ayuda con tu reserva? Escribinos a <a className="text-primary" href="mailto:natalia@ciclismoreybaud.com">natalia@ciclismoreybaud.com</a>.</p>
+            <p>
+              ¿Necesitás ayuda con tu reserva? Escribinos a{" "}
+              <a className="text-primary" href="mailto:natalia@ciclismoreybaud.com">
+                natalia@ciclismoreybaud.com
+              </a>
+              .
+            </p>
             <p>Guardá este enlace: te da acceso a tu reserva sin usuario ni contraseña.</p>
           </CardContent>
         </Card>

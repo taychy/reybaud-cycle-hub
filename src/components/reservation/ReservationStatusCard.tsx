@@ -8,11 +8,36 @@ import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatPrice } from "@/lib/currency";
 import {
-  Shield, CheckCircle, AlertCircle, Clock, XCircle, Ban,
-  Banknote, FileText, MessageCircle, CreditCard, Eye, Upload, X,
-  ChevronDown, ChevronUp, ChevronRight, Bell, CalendarDays, ArrowRight,
-  HelpCircle, Bike, Footprints, Plane, ShieldCheck, Package,
-  CircleDot, Loader2, Landmark, BedDouble, Users,
+  Shield,
+  CheckCircle,
+  AlertCircle,
+  Clock,
+  XCircle,
+  Ban,
+  Banknote,
+  FileText,
+  MessageCircle,
+  CreditCard,
+  Eye,
+  Upload,
+  X,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  Bell,
+  CalendarDays,
+  ArrowRight,
+  HelpCircle,
+  Bike,
+  Footprints,
+  Plane,
+  ShieldCheck,
+  Package,
+  CircleDot,
+  Loader2,
+  Landmark,
+  BedDouble,
+  Users,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -24,7 +49,12 @@ const mpAuthHeader = async (): Promise<Record<string, string>> => {
 import ReportPaymentDrawer from "./ReportPaymentDrawer";
 import PayByTransferDrawer from "./PayByTransferDrawer";
 import { parsePaymentPolicy } from "@/lib/eventPaymentPolicy";
-import EventPaymentPolicyNotice from "@/components/event/EventPaymentPolicyNotice";
+import EventPaymentPolicyNotice, {
+  RIMINI_ID,
+  hasRiminiBalance,
+  RiminiPaymentDetails,
+  RiminiWithdrawal,
+} from "@/components/event/EventPaymentPolicyNotice";
 import CancelReservationDrawer from "./CancelReservationDrawer";
 import TripBikeDrawer from "./TripBikeDrawer";
 import TripPedalsDrawer from "./TripPedalsDrawer";
@@ -124,7 +154,10 @@ const installmentFromMetadata = (meta: any) => {
 };
 
 /* ─── Human-friendly status messages ─── */
-const getHumanStatus = (reservation: Reservation, isTripLike: boolean = true): { title: string; subtitle: string; tone: "success" | "info" | "warning" | "error" | "neutral" } => {
+const getHumanStatus = (
+  reservation: Reservation,
+  isTripLike: boolean = true,
+): { title: string; subtitle: string; tone: "success" | "info" | "warning" | "error" | "neutral" } => {
   const rs = reservation.reservation_status;
   const ps = reservation.payment_status;
 
@@ -133,48 +166,109 @@ const getHumanStatus = (reservation: Reservation, isTripLike: boolean = true): {
     if (["cancelada", "rechazada"].includes(rs))
       return { title: "Inscripción cancelada", subtitle: "", tone: "neutral" };
     if (rs === "reserva_confirmada" && ps === "pago_validado")
-      return { title: "Inscripción y pago confirmados 🎉", subtitle: "Te esperamos el día del evento.", tone: "success" };
+      return {
+        title: "Inscripción y pago confirmados 🎉",
+        subtitle: "Te esperamos el día del evento.",
+        tone: "success",
+      };
     if (rs === "reserva_confirmada" && ps === "pago_informado")
-      return { title: "Pago informado, en revisión", subtitle: "Estamos verificando tu pago. Te avisamos cuando esté confirmado.", tone: "info" };
+      return {
+        title: "Pago informado, en revisión",
+        subtitle: "Estamos verificando tu pago. Te avisamos cuando esté confirmado.",
+        tone: "info",
+      };
     if (rs === "reserva_confirmada" && ps === "no_aplica")
       return { title: "Inscripción confirmada 🎉", subtitle: "Te esperamos el día del evento.", tone: "success" };
     if (rs === "reserva_confirmada")
-      return { title: "Inscripción confirmada", subtitle: "Realizá tu pago e informalo para asegurar tu lugar.", tone: "warning" };
+      return {
+        title: "Inscripción confirmada",
+        subtitle: "Realizá tu pago e informalo para asegurar tu lugar.",
+        tone: "warning",
+      };
     if (ps === "pago_informado")
-      return { title: "Pago informado, en revisión", subtitle: "Estamos verificando tu pago. Te avisamos cuando esté confirmado.", tone: "info" };
-    return { title: "Inscripción recibida", subtitle: "El equipo está revisando tu inscripción. Te avisamos pronto.", tone: "info" };
+      return {
+        title: "Pago informado, en revisión",
+        subtitle: "Estamos verificando tu pago. Te avisamos cuando esté confirmado.",
+        tone: "info",
+      };
+    return {
+      title: "Inscripción recibida",
+      subtitle: "El equipo está revisando tu inscripción. Te avisamos pronto.",
+      tone: "info",
+    };
   }
 
   if (rs === "reserva_confirmada" && ps === "pago_validado")
-    return { title: "¡Tu lugar está confirmado! 🎉", subtitle: "Todo en orden. Ahora a preparar el viaje.", tone: "success" };
+    return {
+      title: "¡Tu lugar está confirmado! 🎉",
+      subtitle: "Todo en orden. Ahora a preparar el viaje.",
+      tone: "success",
+    };
   if (rs === "reserva_confirmada" && ps === "parcial")
-    return { title: "Tu lugar ya está reservado", subtitle: "Registramos correctamente tu pago inicial. Seguí completando tu plan de pago.", tone: "info" };
+    return {
+      title: "Tu lugar ya está reservado",
+      subtitle: "Registramos correctamente tu pago inicial. Seguí completando tu plan de pago.",
+      tone: "info",
+    };
   if (rs === "reserva_confirmada" && ps === "pago_informado")
-    return { title: "Tu lugar ya está reservado", subtitle: "Estamos verificando tu último pago. No necesitás hacer nada más por ahora.", tone: "info" };
+    return {
+      title: "Tu lugar ya está reservado",
+      subtitle: "Estamos verificando tu último pago. No necesitás hacer nada más por ahora.",
+      tone: "info",
+    };
   if (rs === "reserva_confirmada" && ps === "no_informado")
-    return { title: "Tu lugar ya está reservado", subtitle: "Realizá tu pago para asegurar tu lugar.", tone: "warning" };
+    return {
+      title: "Tu lugar ya está reservado",
+      subtitle: "Realizá tu pago para asegurar tu lugar.",
+      tone: "warning",
+    };
   if (rs === "solicitud_enviada")
-    return { title: "Solicitud recibida", subtitle: "El equipo está revisando tu solicitud. Te avisamos pronto.", tone: "info" };
+    return {
+      title: "Solicitud recibida",
+      subtitle: "El equipo está revisando tu solicitud. Te avisamos pronto.",
+      tone: "info",
+    };
   if (rs === "reserva_pendiente")
     return { title: "Reserva pendiente", subtitle: "Estamos procesando tu reserva.", tone: "info" };
   if (ps === "pago_rechazado")
-    return { title: "Revisá tu pago", subtitle: "Hubo un problema con tu comprobante. Actualizalo para continuar.", tone: "error" };
+    return {
+      title: "Revisá tu pago",
+      subtitle: "Hubo un problema con tu comprobante. Actualizalo para continuar.",
+      tone: "error",
+    };
   if (rs === "cancelacion_solicitada")
-    return { title: "Cancelación en proceso", subtitle: "Tu solicitud de cancelación está siendo revisada.", tone: "neutral" };
-  if (rs === "cancelada")
-    return { title: "Reserva cancelada", subtitle: "Tu reserva fue cancelada.", tone: "neutral" };
+    return {
+      title: "Cancelación en proceso",
+      subtitle: "Tu solicitud de cancelación está siendo revisada.",
+      tone: "neutral",
+    };
+  if (rs === "cancelada") return { title: "Reserva cancelada", subtitle: "Tu reserva fue cancelada.", tone: "neutral" };
   if (rs === "rechazada")
     return { title: "Reserva rechazada", subtitle: "Contactá al equipo para más información.", tone: "error" };
   if (ps === "pago_informado")
-    return { title: "Pago en revisión", subtitle: "Estamos verificando tu pago. Te avisamos cuando esté confirmado.", tone: "info" };
+    return {
+      title: "Pago en revisión",
+      subtitle: "Estamos verificando tu pago. Te avisamos cuando esté confirmado.",
+      tone: "info",
+    };
   return { title: "Tu reserva está activa", subtitle: "", tone: "info" };
 };
 
 const toneStyles: Record<string, { border: string; bg: string; icon: string; iconBg: string }> = {
-  success: { border: "border-emerald-500/40", bg: "bg-emerald-500/5", icon: "text-emerald-400", iconBg: "bg-emerald-500/20" },
+  success: {
+    border: "border-emerald-500/40",
+    bg: "bg-emerald-500/5",
+    icon: "text-emerald-400",
+    iconBg: "bg-emerald-500/20",
+  },
   info: { border: "border-primary/30", bg: "bg-primary/5", icon: "text-primary", iconBg: "bg-primary/20" },
   warning: { border: "border-amber-500/40", bg: "bg-amber-500/5", icon: "text-amber-400", iconBg: "bg-amber-500/20" },
-  error: { border: "border-destructive/40", bg: "bg-destructive/5", icon: "text-destructive", iconBg: "bg-destructive/20" },
+  error: {
+    border: "border-destructive/40",
+    bg: "bg-destructive/5",
+    icon: "text-destructive",
+    iconBg: "bg-destructive/20",
+  },
   neutral: { border: "border-border", bg: "bg-muted/30", icon: "text-muted-foreground", iconBg: "bg-muted" },
 };
 
@@ -194,7 +288,8 @@ const stepperSteps = [
 ];
 
 const getStepperIndex = (reservation: Reservation): number => {
-  if (reservation.reservation_status === "reserva_confirmada" && reservation.payment_status === "pago_validado") return 3;
+  if (reservation.reservation_status === "reserva_confirmada" && reservation.payment_status === "pago_validado")
+    return 3;
   if (["pago_informado", "pago_validado"].includes(reservation.payment_status)) return 2;
   if (reservation.payment_status === "parcial") return 2;
   return 1;
@@ -239,7 +334,8 @@ const buildChecklist = (reservation: Reservation, meta: any, checklistData: Reco
       label: "Informar próximo pago",
       description: "Cargá tu comprobante de pago",
       icon: Banknote,
-      completed: reservation.payment_status === "pago_validado" ||
+      completed:
+        reservation.payment_status === "pago_validado" ||
         (reservation.amount_total != null && reservation.amount_paid >= reservation.amount_total),
       actionType: "payment",
     },
@@ -278,9 +374,8 @@ const buildChecklist = (reservation: Reservation, meta: any, checklistData: Reco
   ];
 
   const enabledSteps = meta?.checklist_steps;
-  const base = enabledSteps && Array.isArray(enabledSteps)
-    ? items.filter(item => enabledSteps.includes(item.id))
-    : items;
+  const base =
+    enabledSteps && Array.isArray(enabledSteps) ? items.filter((item) => enabledSteps.includes(item.id)) : items;
 
   // Encuesta gastronómica: solo en viajes que la habilitan por metadata.
   if (isFoodSurveyEnabled(meta)) {
@@ -297,31 +392,64 @@ const buildChecklist = (reservation: Reservation, meta: any, checklistData: Reco
     const sk = choiceSurveyStepKey(sv.key);
     const ans = checklistData[sk]?.data?.respuesta;
     const opt = sv.options.find((o) => o.value === ans);
-    base.push({ id: sk, label: sv.title, description: opt ? `Tu respuesta: ${opt.label} · tocá para cambiarla` : sv.question, icon: Shirt, completed: !!checklistData[sk]?.completed, actionType: "choice" });
+    base.push({
+      id: sk,
+      label: sv.title,
+      description: opt ? `Tu respuesta: ${opt.label} · tocá para cambiarla` : sv.question,
+      icon: Shirt,
+      completed: !!checklistData[sk]?.completed,
+      actionType: "choice",
+    });
   }
   return base;
 };
 
 const StandardReservationStatusCard = ({
-  reservation: rawReservation, alumnoId, eventCurrency, eventId, eventDate, eventTitle, eventType, eventMetadata,
-  reglamentoUrl, whatsappUrl, alumnoNombre, hideHelpAndCancel, onPaymentReported, afterPackageSlot,
+  reservation: rawReservation,
+  alumnoId,
+  eventCurrency,
+  eventId,
+  eventDate,
+  eventTitle,
+  eventType,
+  eventMetadata,
+  reglamentoUrl,
+  whatsappUrl,
+  alumnoNombre,
+  hideHelpAndCancel,
+  onPaymentReported,
+  afterPackageSlot,
 }: ReservationStatusCardProps) => {
   // Saldo efectivo (pagos reales a Reybaud + pagos directos confirmados en transferencias de cupo).
+  // El aviso de Rímini espera las lecturas ya existentes, sin cambiar las acciones de pago.
+  const balanceKey = [rawReservation.id, rawReservation.amount_paid, rawReservation.balance_due].join("/");
+  const [checkedBalance, setCheckedBalance] = useState("");
+  const [checkedTransfer, setCheckedTransfer] = useState("");
+  const [checkedTerms, setCheckedTerms] = useState("");
   const [effBalance, setEffBalance] = useState<number | null>(null);
   useEffect(() => {
-    supabase.rpc("reservation_effective_payment_summary" as any, { p_reservation_id: rawReservation.id })
-      .then(({ data }) => {
+    let current = true;
+    supabase
+      .rpc("reservation_effective_payment_summary" as any, { p_reservation_id: rawReservation.id })
+      .then(({ data, error }) => {
+        if (!current) return;
+        if (eventId === RIMINI_ID) setCheckedBalance(error ? "" : balanceKey);
         const d = data as any;
         setEffBalance(d && Number(d.direct_external_confirmed) > 0 ? Number(d.effective_balance) : null);
       });
-  }, [rawReservation.id, rawReservation.amount_paid, rawReservation.balance_due]);
+    return () => {
+      current = false;
+    };
+  }, [rawReservation.id, rawReservation.amount_paid, rawReservation.balance_due, eventId, balanceKey]);
   const reservation = useMemo(() => {
     // Canceladas/rechazadas: deuda exigible 0 (el importe original no cobrado no se exige).
     if (isReservaSinDeuda(rawReservation.reservation_status)) return { ...rawReservation, balance_due: 0 };
-    return effBalance == null ? rawReservation : {
-      ...rawReservation,
-      balance_due: Math.min(Number(rawReservation.balance_due ?? rawReservation.amount_total ?? 0), effBalance),
-    };
+    return effBalance == null
+      ? rawReservation
+      : {
+          ...rawReservation,
+          balance_due: Math.min(Number(rawReservation.balance_due ?? rawReservation.amount_total ?? 0), effBalance),
+        };
   }, [rawReservation, effBalance]);
   // Trip-like events show full onboarding (checklist + stepper + payment plan).
   // School events (record_hora, carrera, otro) show only the confirmation banner.
@@ -340,14 +468,45 @@ const StandardReservationStatusCard = ({
   const [transferBlocked, setTransferBlocked] = useState(false);
   const [termsPending, setTermsPending] = useState(false);
   const [termsTick, setTermsTick] = useState(0);
+  const transferKey = [reservation.id, reservation.amount_paid, termsPending].join("/");
+  const termsKey = [reservation.id, termsTick].join("/");
   useEffect(() => {
-    supabase.rpc("reservation_transfer_payment_blocked" as any, { p_reservation_id: reservation.id })
-      .then(({ data }) => setTransferBlocked(data === true || termsPending));
-  }, [reservation.id, reservation.amount_paid, termsPending]);
+    let current = true;
+    supabase
+      .rpc("reservation_transfer_payment_blocked" as any, { p_reservation_id: reservation.id })
+      .then(({ data, error }) => {
+        if (!current) return;
+        if (eventId === RIMINI_ID) setCheckedTransfer(error ? "" : transferKey);
+        setTransferBlocked(data === true || termsPending);
+      });
+    return () => {
+      current = false;
+    };
+  }, [reservation.id, reservation.amount_paid, termsPending, eventId, transferKey]);
   useEffect(() => {
-    supabase.from("event_reservations" as any).select("terminos_pendientes").eq("id", reservation.id).maybeSingle()
-      .then(({ data }) => setTermsPending((data as any)?.terminos_pendientes === true));
-  }, [reservation.id, termsTick]);
+    let current = true;
+    supabase
+      .from("event_reservations" as any)
+      .select("terminos_pendientes")
+      .eq("id", reservation.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!current) return;
+        if (eventId === RIMINI_ID) setCheckedTerms(error || !data ? "" : termsKey);
+        setTermsPending((data as any)?.terminos_pendientes === true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [reservation.id, termsTick, eventId, termsKey]);
+  const showRiminiPayment =
+    eventId === RIMINI_ID &&
+    checkedBalance === balanceKey &&
+    checkedTransfer === transferKey &&
+    checkedTerms === termsKey &&
+    !termsPending &&
+    !transferBlocked &&
+    hasRiminiBalance(reservation);
   const [showCancelDrawer, setShowCancelDrawer] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
@@ -357,19 +516,50 @@ const StandardReservationStatusCard = ({
   const [showPedalsDrawer, setShowPedalsDrawer] = useState(false);
   const [showTransportDrawer, setShowTransportDrawer] = useState(false);
   const [showExtrasDrawer, setShowExtrasDrawer] = useState(false);
-  const [docDrawer, setDocDrawer] = useState<{ open: boolean; stepKey: string; title: string; description: string; helpText: string; icon: React.ReactNode }>({
-    open: false, stepKey: "", title: "", description: "", helpText: "", icon: null,
+  const [docDrawer, setDocDrawer] = useState<{
+    open: boolean;
+    stepKey: string;
+    title: string;
+    description: string;
+    helpText: string;
+    icon: React.ReactNode;
+  }>({
+    open: false,
+    stepKey: "",
+    title: "",
+    description: "",
+    helpText: "",
+    icon: null,
   });
   const [checklistData, setChecklistData] = useState<Record<string, any>>({});
   const [showFoodDrawer, setShowFoodDrawer] = useState(false);
   const [choiceSurvey, setChoiceSurvey] = useState<ChoiceSurveyConfig | null>(null);
-  const openChoice = (id: string) => setChoiceSurvey(getChoiceSurveys(eventMetadata).find((x) => choiceSurveyStepKey(x.key) === id) ?? null);
+  const openChoice = (id: string) =>
+    setChoiceSurvey(getChoiceSurveys(eventMetadata).find((x) => choiceSurveyStepKey(x.key) === id) ?? null);
   const [lodging, setLodging] = useState<{
-    package_nombre: string | null; room_nombre: string | null; room_tipo: string | null;
-    room_genero: string | null; room_capacidad: number | null; roommates: string[] | null;
+    package_nombre: string | null;
+    room_nombre: string | null;
+    room_tipo: string | null;
+    room_genero: string | null;
+    room_capacidad: number | null;
+    roommates: string[] | null;
   } | null>(null);
-  const [pendingPayments, setPendingPayments] = useState<Array<{ id: string; original_amount: number; original_currency: string; review_notes: string | null; status: string }>>([]);
-  const [nextInst, setNextInst] = useState<{ installment_number: number; amount: number; balance_due: number; due_date: string | null; label: string | null } | null>(null);
+  const [pendingPayments, setPendingPayments] = useState<
+    Array<{
+      id: string;
+      original_amount: number;
+      original_currency: string;
+      review_notes: string | null;
+      status: string;
+    }>
+  >([]);
+  const [nextInst, setNextInst] = useState<{
+    installment_number: number;
+    amount: number;
+    balance_due: number;
+    due_date: string | null;
+    label: string | null;
+  } | null>(null);
   const [mpChoice, setMpChoice] = useState<"cuota" | "total">("cuota");
   const planRef = useRef<StudentInstallmentsPlanHandle | null>(null);
 
@@ -396,7 +586,6 @@ const StandardReservationStatusCard = ({
     setSearchParams(next, { replace: true });
   }, [searchParams, reservation.id, setSearchParams]);
 
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -405,17 +594,18 @@ const StandardReservationStatusCard = ({
       const row: any = Array.isArray(data) ? data[0] : data;
       setLodging(row ?? null);
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [reservation.id]);
 
   const loadChecklistData = useCallback(async () => {
-    const { data } = await supabase
-      .from("reservation_checklist_data")
-      .select("*")
-      .eq("reservation_id", reservation.id);
+    const { data } = await supabase.from("reservation_checklist_data").select("*").eq("reservation_id", reservation.id);
     if (data) {
       const map: Record<string, any> = {};
-      data.forEach((row) => { map[row.step_key] = row; });
+      data.forEach((row) => {
+        map[row.step_key] = row;
+      });
       setChecklistData(map);
     }
   }, [reservation.id]);
@@ -481,8 +671,10 @@ const StandardReservationStatusCard = ({
   const isPaymentValidated = reservation.payment_status === "pago_validado";
   const isConfirmed = reservation.reservation_status === "reserva_confirmada";
   const hasInformedPayment = ["pago_informado", "parcial"].includes(reservation.payment_status);
-  const isPayable = !isPaymentValidated && reservation.payment_status !== "no_aplica"
-    && !["cancelada", "rechazada", "cancelacion_solicitada"].includes(reservation.reservation_status);
+  const isPayable =
+    !isPaymentValidated &&
+    reservation.payment_status !== "no_aplica" &&
+    !["cancelada", "rechazada", "cancelacion_solicitada"].includes(reservation.reservation_status);
   const isFullyDone = isConfirmed && isPaymentValidated;
 
   // Cancellation policy
@@ -499,9 +691,10 @@ const StandardReservationStatusCard = ({
     ? Math.ceil((new Date(eventDate + "T00:00:00").getTime() - Date.now()) / (1000 * 60 * 60 * 24))
     : 999;
   const withinCancellationWindow = daysUntilEvent >= cancellationPolicy.cancellation_days_before;
-  const canCancel = cancellationPolicy.allow_cancellation
-    && withinCancellationWindow
-    && !["cancelada", "rechazada", "cancelacion_solicitada"].includes(reservation.reservation_status);
+  const canCancel =
+    cancellationPolicy.allow_cancellation &&
+    withinCancellationWindow &&
+    !["cancelada", "rechazada", "cancelacion_solicitada"].includes(reservation.reservation_status);
 
   const stepperIndex = getStepperIndex(reservation);
 
@@ -538,9 +731,18 @@ const StandardReservationStatusCard = ({
     for (const id of order) {
       const item = list.find((c) => c.id === id);
       if (item && !item.completed) {
-        if (item.actionType === "bike") { setShowBikeDrawer(true); return; }
-        if (item.actionType === "pedals") { setShowPedalsDrawer(true); return; }
-        if (id === "pasaje") { setShowTransportDrawer(true); return; }
+        if (item.actionType === "bike") {
+          setShowBikeDrawer(true);
+          return;
+        }
+        if (item.actionType === "pedals") {
+          setShowPedalsDrawer(true);
+          return;
+        }
+        if (id === "pasaje") {
+          setShowTransportDrawer(true);
+          return;
+        }
         if (item.actionType === "document") {
           setDocDrawer({
             open: true,
@@ -558,22 +760,32 @@ const StandardReservationStatusCard = ({
 
   const buildNextPrepStep = (): { text: string; urgent: boolean; action?: () => void } | null => {
     const checklistForPrep = buildChecklist(reservation, eventMetadata, checklistData);
-    const nextPrep = checklistForPrep.find(
-      (c) => !c.completed && c.id !== "reserva" && c.id !== "pago",
-    );
+    const nextPrep = checklistForPrep.find((c) => !c.completed && c.id !== "reserva" && c.id !== "pago");
     if (!nextPrep) return null;
     const action =
-      nextPrep.id === "extras" ? openFirstPrepDrawer :
-      nextPrep.actionType === "choice" ? () => openChoice(nextPrep.id) :
-      nextPrep.actionType === "food" ? () => setShowFoodDrawer(true) :
-      nextPrep.actionType === "bike" ? () => setShowBikeDrawer(true) :
-      nextPrep.actionType === "pedals" ? () => setShowPedalsDrawer(true) :
-      nextPrep.id === "pasaje" ? () => setShowTransportDrawer(true) :
-      nextPrep.actionType === "document" ? () => setDocDrawer({
-        open: true, stepKey: nextPrep.id, title: nextPrep.label,
-        description: nextPrep.description, helpText: "",
-        icon: <ShieldCheck className="w-5 h-5 text-primary" />,
-      }) : undefined;
+      nextPrep.id === "extras"
+        ? openFirstPrepDrawer
+        : nextPrep.actionType === "choice"
+          ? () => openChoice(nextPrep.id)
+          : nextPrep.actionType === "food"
+            ? () => setShowFoodDrawer(true)
+            : nextPrep.actionType === "bike"
+              ? () => setShowBikeDrawer(true)
+              : nextPrep.actionType === "pedals"
+                ? () => setShowPedalsDrawer(true)
+                : nextPrep.id === "pasaje"
+                  ? () => setShowTransportDrawer(true)
+                  : nextPrep.actionType === "document"
+                    ? () =>
+                        setDocDrawer({
+                          open: true,
+                          stepKey: nextPrep.id,
+                          title: nextPrep.label,
+                          description: nextPrep.description,
+                          helpText: "",
+                          icon: <ShieldCheck className="w-5 h-5 text-primary" />,
+                        })
+                    : undefined;
     return {
       text: `Próximo paso: ${nextPrep.label.toLowerCase()}. ${nextPrep.description}.`,
       urgent: false,
@@ -585,14 +797,11 @@ const StandardReservationStatusCard = ({
   const daysUntilNextDue: number | null = (() => {
     const due = nextInst?.due_date ?? reservation.next_due_date ?? null;
     if (!due) return null;
-    const diff = Math.ceil(
-      (new Date(due + "T23:59:59").getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-    );
+    const diff = Math.ceil((new Date(due + "T23:59:59").getTime() - Date.now()) / (1000 * 60 * 60 * 24));
     return diff;
   })();
   const PAYMENT_REMINDER_DAYS = 7;
-  const paymentDueSoon =
-    daysUntilNextDue !== null && daysUntilNextDue <= PAYMENT_REMINDER_DAYS;
+  const paymentDueSoon = daysUntilNextDue !== null && daysUntilNextDue <= PAYMENT_REMINDER_DAYS;
 
   const scrollToPlan = () => planRef.current?.scrollAndExpand();
 
@@ -610,12 +819,19 @@ const StandardReservationStatusCard = ({
         action: scrollToPlan,
       };
     if (reservation.payment_status === "pago_rechazado")
-      return { text: "Tu pago fue rechazado. Revisá los datos e intentá nuevamente.", urgent: true, action: scrollToPlan };
+      return {
+        text: "Tu pago fue rechazado. Revisá los datos e intentá nuevamente.",
+        urgent: true,
+        action: scrollToPlan,
+      };
     // Seña pagada / parcial → preparación primero; cuota solo si está cerca del vencimiento
     if (reservation.payment_status === "parcial") {
       if (paymentDueSoon && nextInstallment) {
         const dueDate = nextInstallment.due_date
-          ? new Date(nextInstallment.due_date + "T12:00:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" })
+          ? new Date(nextInstallment.due_date + "T12:00:00").toLocaleDateString("es-AR", {
+              day: "numeric",
+              month: "short",
+            })
           : null;
         return {
           text: `Próximo paso: pagar tu siguiente cuota de ${formatPrice(parseFloat(nextInstallment.amount), currency)}${dueDate ? ` antes del ${dueDate}` : ""}.`,
@@ -627,7 +843,10 @@ const StandardReservationStatusCard = ({
       if (prep) return prep;
       if (nextInstallment) {
         const dueDate = nextInstallment.due_date
-          ? new Date(nextInstallment.due_date + "T12:00:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" })
+          ? new Date(nextInstallment.due_date + "T12:00:00").toLocaleDateString("es-AR", {
+              day: "numeric",
+              month: "short",
+            })
           : null;
         return {
           text: `Tu próxima cuota vence${dueDate ? ` el ${dueDate}` : " próximamente"}. Te avisaremos cuando se acerque la fecha.`,
@@ -645,14 +864,19 @@ const StandardReservationStatusCard = ({
 
   /* ─── Checklist ─── */
   const checklist = buildChecklist(reservation, eventMetadata, checklistData);
-  const completedCount = checklist.filter(c => c.completed).length;
+  const completedCount = checklist.filter((c) => c.completed).length;
   const checklistPercent = checklist.length > 0 ? Math.round((completedCount / checklist.length) * 100) : 0;
 
   /* ─── Primary & secondary CTAs ─── */
   const getPrimaryCTA = () => {
     if (reservation.payment_status === "pago_rechazado")
       return { label: "Actualizar comprobante", icon: Upload, action: () => setShowPaymentDrawer(true) };
-    if (isPayable && (reservation.payment_status === "no_informado" || reservation.payment_status === "parcial" || reservation.payment_status === "pago_pendiente"))
+    if (
+      isPayable &&
+      (reservation.payment_status === "no_informado" ||
+        reservation.payment_status === "parcial" ||
+        reservation.payment_status === "pago_pendiente")
+    )
       return { label: "Informar pago", icon: Banknote, action: () => setShowPaymentDrawer(true) };
     return null;
   };
@@ -669,27 +893,23 @@ const StandardReservationStatusCard = ({
   /* ─── Pay with Mercado Pago ─── */
   // Mostramos el botón siempre que la reserva permita pagar y haya saldo > 0,
   // tanto en "solicitud_enviada" (Inscripción recibida) como en confirmada con saldo.
-  const pendingForMP = Number(
-    reservation.balance_due ?? reservation.amount_total ?? 0
-  );
+  const pendingForMP = Number(reservation.balance_due ?? reservation.amount_total ?? 0);
   // Assisted-trip reservations: the server says whether Mercado Pago may be offered (closed by default).
-  const tripMpEnabled = useTripMpEnabled(rawReservation.created_by === "public_assisted" ? ((rawReservation as { event_id?: string }).event_id ?? eventId) : null);
+  const tripMpEnabled = useTripMpEnabled(
+    rawReservation.created_by === "public_assisted"
+      ? ((rawReservation as { event_id?: string }).event_id ?? eventId)
+      : null,
+  );
   const canPayWithMP =
     tripMpEnabled === true &&
     isPayable &&
     pendingForMP > 0 &&
-    ["no_informado", "parcial", "pago_pendiente", "pago_rechazado"].includes(
-      reservation.payment_status
-    );
+    ["no_informado", "parcial", "pago_pendiente", "pago_rechazado"].includes(reservation.payment_status);
 
   // Seña pendiente: 1) cuota 1 materializada, 2) fallback a eventMetadata.deposit_amount
   const eventDeposit = Number(eventMetadata?.deposit_amount ?? 0);
-  const depositRemaining = eventDeposit > 0
-    ? Math.max(eventDeposit - (reservation.amount_paid || 0), 0)
-    : 0;
-  const senaPending = nextInst?.balance_due && nextInst.balance_due > 0
-    ? nextInst.balance_due
-    : depositRemaining;
+  const depositRemaining = eventDeposit > 0 ? Math.max(eventDeposit - (reservation.amount_paid || 0), 0) : 0;
+  const senaPending = nextInst?.balance_due && nextInst.balance_due > 0 ? nextInst.balance_due : depositRemaining;
   const senaInstallmentNumber = nextInst?.installment_number;
 
   // Mostrar selector si hay seña pendiente menor al saldo total
@@ -700,10 +920,8 @@ const StandardReservationStatusCard = ({
     if (!showMpChoice && mpChoice === "cuota") setMpChoice("total");
   }, [showMpChoice, mpChoice]);
 
-  const mpAmountToCharge =
-    showMpChoice && mpChoice === "cuota" ? senaPending : pendingForMP;
-  const mpInstallmentNumber =
-    showMpChoice && mpChoice === "cuota" ? senaInstallmentNumber : undefined;
+  const mpAmountToCharge = showMpChoice && mpChoice === "cuota" ? senaPending : pendingForMP;
+  const mpInstallmentNumber = showMpChoice && mpChoice === "cuota" ? senaInstallmentNumber : undefined;
 
   const handlePayWithMP = async () => {
     if (mpLoading) return;
@@ -754,17 +972,26 @@ const StandardReservationStatusCard = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingMpFromEmail, canPayWithMP, pendingForMP, mpLoading]);
 
-
-
   /* ─── Load timeline ─── */
   const loadTimeline = async () => {
-    if (timeline.length > 0) { setShowTimeline(!showTimeline); return; }
+    if (timeline.length > 0) {
+      setShowTimeline(!showTimeline);
+      return;
+    }
     setLoadingTimeline(true);
     const entries: TimelineEntry[] = [];
 
-    entries.push({ date: reservation.created_at, label: eventType === "record_hora" ? "Inscripción creada" : "Reserva creada", type: "reservation" });
+    entries.push({
+      date: reservation.created_at,
+      label: eventType === "record_hora" ? "Inscripción creada" : "Reserva creada",
+      type: "reservation",
+    });
     if (reservation.confirmed_at)
-      entries.push({ date: reservation.confirmed_at, label: eventType === "record_hora" ? "Inscripción confirmada" : "Reserva confirmada", type: "status" });
+      entries.push({
+        date: reservation.confirmed_at,
+        label: eventType === "record_hora" ? "Inscripción confirmada" : "Reserva confirmada",
+        type: "status",
+      });
 
     const { data: payments } = await supabase
       .from("reservation_payments" as any)
@@ -772,9 +999,15 @@ const StandardReservationStatusCard = ({
       .eq("reservation_id", reservation.id)
       .order("created_at", { ascending: true });
     if (payments) {
-      (payments as unknown as PaymentRecord[]).forEach(p => {
-        const statusLabel = p.status === "validado" ? "Pago validado" : p.status === "rechazado" ? "Pago rechazado" : "Pago informado";
-        entries.push({ date: p.created_at, label: statusLabel, type: "payment", detail: formatPrice(p.amount, p.currency || currency) });
+      (payments as unknown as PaymentRecord[]).forEach((p) => {
+        const statusLabel =
+          p.status === "validado" ? "Pago validado" : p.status === "rechazado" ? "Pago rechazado" : "Pago informado";
+        entries.push({
+          date: p.created_at,
+          label: statusLabel,
+          type: "payment",
+          detail: formatPrice(p.amount, p.currency || currency),
+        });
       });
     }
 
@@ -785,14 +1018,19 @@ const StandardReservationStatusCard = ({
       .eq("alumno_id", alumnoId)
       .order("created_at", { ascending: true });
     if (notifs) {
-      (notifs as unknown as NotificationRecord[]).forEach(n => {
+      (notifs as unknown as NotificationRecord[]).forEach((n) => {
         const tipoLabel: Record<string, string> = {
           pago_registrado: "Confirmación de pago recibida",
           cuota_pendiente: "Recordatorio de cuota",
           cuota_proxima: "Aviso de próximo vencimiento",
           novedad: "Novedad del equipo",
         };
-        entries.push({ date: n.created_at, label: tipoLabel[n.tipo] || n.asunto, type: "notification", detail: n.canal === "email" ? "por email" : n.canal === "whatsapp" ? "por WhatsApp" : undefined });
+        entries.push({
+          date: n.created_at,
+          label: tipoLabel[n.tipo] || n.asunto,
+          type: "notification",
+          detail: n.canal === "email" ? "por email" : n.canal === "whatsapp" ? "por WhatsApp" : undefined,
+        });
       });
     }
 
@@ -814,13 +1052,9 @@ const StandardReservationStatusCard = ({
               <StatusIcon className={`w-5 h-5 ${tone.icon}`} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className={`text-lg font-heading font-bold leading-snug ${tone.icon}`}>
-                {humanStatus.title}
-              </p>
+              <p className={`text-lg font-heading font-bold leading-snug ${tone.icon}`}>{humanStatus.title}</p>
               {humanStatus.subtitle && (
-                <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-                  {humanStatus.subtitle}
-                </p>
+                <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{humanStatus.subtitle}</p>
               )}
             </div>
           </div>
@@ -838,19 +1072,26 @@ const StandardReservationStatusCard = ({
                 : "bg-muted/50 border border-border/50 hover:bg-muted/70"
             } ${nextStep.action ? "active:scale-[0.99] cursor-pointer" : "cursor-default"}`}
           >
-            <ArrowRight className={`w-5 h-5 mt-0.5 shrink-0 ${nextStep.urgent ? "text-amber-400" : "text-muted-foreground"}`} />
+            <ArrowRight
+              className={`w-5 h-5 mt-0.5 shrink-0 ${nextStep.urgent ? "text-amber-400" : "text-muted-foreground"}`}
+            />
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-heading font-semibold text-foreground uppercase tracking-wide mb-1">Próximo paso</p>
+              <p className="text-xs font-heading font-semibold text-foreground uppercase tracking-wide mb-1">
+                Próximo paso
+              </p>
               <p className={`text-sm leading-relaxed ${nextStep.urgent ? "text-amber-200" : "text-muted-foreground"}`}>
                 {nextStep.text}
               </p>
             </div>
             {nextStep.action && (
-              <ChevronRight className={`w-5 h-5 mt-0.5 shrink-0 ${nextStep.urgent ? "text-amber-400" : "text-muted-foreground"}`} />
+              <ChevronRight
+                className={`w-5 h-5 mt-0.5 shrink-0 ${nextStep.urgent ? "text-amber-400" : "text-muted-foreground"}`}
+              />
             )}
           </button>
         )}
 
+        {showRiminiPayment && paymentPolicy && <RiminiPaymentDetails policy={paymentPolicy} />}
 
         {/* ═══ 3. PRIMARY CTA ═══ */}
         {canPayWithMP && showMpChoice && (
@@ -865,14 +1106,20 @@ const StandardReservationStatusCard = ({
               }`}
             >
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-heading">
-                {nextInst ? (nextInst.installment_number === 1 ? "Seña / 1ª cuota" : `Cuota ${nextInst.installment_number}`) : "Seña"}
+                {nextInst
+                  ? nextInst.installment_number === 1
+                    ? "Seña / 1ª cuota"
+                    : `Cuota ${nextInst.installment_number}`
+                  : "Seña"}
               </div>
-              <div className="text-sm font-semibold text-foreground mt-1">
-                {formatPrice(senaPending, currency)}
-              </div>
+              <div className="text-sm font-semibold text-foreground mt-1">{formatPrice(senaPending, currency)}</div>
               {nextInst?.due_date && (
                 <div className="text-[10px] text-muted-foreground mt-0.5">
-                  Vence {new Date(nextInst.due_date + "T12:00:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" })}
+                  Vence{" "}
+                  {new Date(nextInst.due_date + "T12:00:00").toLocaleDateString("es-AR", {
+                    day: "numeric",
+                    month: "short",
+                  })}
                 </div>
               )}
             </button>
@@ -885,19 +1132,22 @@ const StandardReservationStatusCard = ({
                   : "border-border/60 bg-muted/20 hover:border-primary/40"
               }`}
             >
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-heading">
-                Pagar total
-              </div>
-              <div className="text-sm font-semibold text-foreground mt-1">
-                {formatPrice(pendingForMP, currency)}
-              </div>
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-heading">Pagar total</div>
+              <div className="text-sm font-semibold text-foreground mt-1">{formatPrice(pendingForMP, currency)}</div>
               <div className="text-[10px] text-muted-foreground mt-0.5">Saldo completo</div>
             </button>
           </div>
         )}
         {termsPending && (
-          <StudentTermsPendingBanner reservationId={reservation.id} eventId={eventId}
-            onAccepted={() => { setTermsPending(false); setTermsTick((t) => t + 1); onPaymentReported(); }} />
+          <StudentTermsPendingBanner
+            reservationId={reservation.id}
+            eventId={eventId}
+            onAccepted={() => {
+              setTermsPending(false);
+              setTermsTick((t) => t + 1);
+              onPaymentReported();
+            }}
+          />
         )}
         {transferBlocked && !termsPending && (reservation.balance_due ?? 0) > 0 && (
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
@@ -905,14 +1155,11 @@ const StandardReservationStatusCard = ({
           </div>
         )}
         {canPayWithMP && !transferBlocked && (
-          <Button
-            variant="gold"
-            className="w-full h-12 text-sm"
-            onClick={handlePayWithMP}
-            disabled={mpLoading}
-          >
+          <Button variant="gold" className="w-full h-12 text-sm" onClick={handlePayWithMP} disabled={mpLoading}>
             {mpLoading ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Abriendo Mercado Pago...</>
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Abriendo Mercado Pago...
+              </>
             ) : (
               <>
                 <CreditCard className="w-4 h-4 mr-2" />
@@ -925,11 +1172,7 @@ const StandardReservationStatusCard = ({
         )}
         {/* Pagar por transferencia — visible siempre que haya saldo */}
         {(reservation.balance_due ?? 0) > 0 && !transferBlocked && (
-          <Button
-            variant="outline"
-            className="w-full h-12 text-sm"
-            onClick={() => setShowTransferDrawer(true)}
-          >
+          <Button variant="outline" className="w-full h-12 text-sm" onClick={() => setShowTransferDrawer(true)}>
             <Landmark className="w-4 h-4 mr-2" />
             Pagar por transferencia
           </Button>
@@ -957,7 +1200,9 @@ const StandardReservationStatusCard = ({
           <div className="glass-card rounded-xl p-4 space-y-3">
             <div className="flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-primary" />
-              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">Pago del evento</h3>
+              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">
+                Pago del evento
+              </h3>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="bg-muted/40 rounded-lg p-2.5">
@@ -968,9 +1213,17 @@ const StandardReservationStatusCard = ({
                 <p className="text-[10px] text-emerald-400 uppercase tracking-wide mb-0.5">Abonado</p>
                 <p className="text-sm font-heading font-bold text-emerald-400">{formatPrice(paid, currency)}</p>
               </div>
-              <div className={`rounded-lg p-2.5 ${(reservation.balance_due ?? total - paid) > 0 ? "bg-amber-500/10" : "bg-emerald-500/10"}`}>
-                <p className={`text-[10px] uppercase tracking-wide mb-0.5 ${(reservation.balance_due ?? total - paid) > 0 ? "text-amber-400" : "text-emerald-400"}`}>Saldo</p>
-                <p className={`text-sm font-heading font-bold ${(reservation.balance_due ?? total - paid) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              <div
+                className={`rounded-lg p-2.5 ${(reservation.balance_due ?? total - paid) > 0 ? "bg-amber-500/10" : "bg-emerald-500/10"}`}
+              >
+                <p
+                  className={`text-[10px] uppercase tracking-wide mb-0.5 ${(reservation.balance_due ?? total - paid) > 0 ? "text-amber-400" : "text-emerald-400"}`}
+                >
+                  Saldo
+                </p>
+                <p
+                  className={`text-sm font-heading font-bold ${(reservation.balance_due ?? total - paid) > 0 ? "text-amber-400" : "text-emerald-400"}`}
+                >
                   {formatPrice(reservation.balance_due ?? Math.max(total - paid, 0), currency)}
                 </p>
               </div>
@@ -984,14 +1237,18 @@ const StandardReservationStatusCard = ({
           <div className="glass-card rounded-xl p-5 space-y-4">
             <div className="flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-primary" />
-              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">Resumen de pago</h3>
+              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">
+                Resumen de pago
+              </h3>
             </div>
 
             {/* Progress bar */}
             <div className="space-y-2">
               <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground">{paidPercent}% abonado</span>
-                <span className="text-muted-foreground font-medium">{formatPrice(paid, currency)} / {formatPrice(total, currency)}</span>
+                <span className="text-muted-foreground font-medium">
+                  {formatPrice(paid, currency)} / {formatPrice(total, currency)}
+                </span>
               </div>
               <Progress value={paidPercent} className="h-2.5" />
             </div>
@@ -1006,16 +1263,23 @@ const StandardReservationStatusCard = ({
                 <p className="text-[10px] text-emerald-400 uppercase tracking-wide mb-1">Abonado</p>
                 <p className="text-sm font-heading font-bold text-emerald-400">{formatPrice(paid, currency)}</p>
               </div>
-              <div className={`rounded-lg p-3 ${(reservation.balance_due ?? 0) > 0 ? "bg-amber-500/10" : "bg-emerald-500/10"}`}>
-                <p className={`text-[10px] uppercase tracking-wide mb-1 ${(reservation.balance_due ?? 0) > 0 ? "text-amber-400" : "text-emerald-400"}`}>Saldo</p>
-                <p className={`text-sm font-heading font-bold ${(reservation.balance_due ?? 0) > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              <div
+                className={`rounded-lg p-3 ${(reservation.balance_due ?? 0) > 0 ? "bg-amber-500/10" : "bg-emerald-500/10"}`}
+              >
+                <p
+                  className={`text-[10px] uppercase tracking-wide mb-1 ${(reservation.balance_due ?? 0) > 0 ? "text-amber-400" : "text-emerald-400"}`}
+                >
+                  Saldo
+                </p>
+                <p
+                  className={`text-sm font-heading font-bold ${(reservation.balance_due ?? 0) > 0 ? "text-amber-400" : "text-emerald-400"}`}
+                >
                   {formatPrice(reservation.balance_due ?? 0, currency)}
                 </p>
               </div>
             </div>
 
             <PendingPaymentsNote payments={pendingPayments} eventCurrency={currency} />
-
 
             {/* Next due date */}
             {nextDueDate && (reservation.balance_due ?? 0) > 0 && (
@@ -1028,65 +1292,72 @@ const StandardReservationStatusCard = ({
             )}
 
             {/* Real installments plan (Module 4) — nunca en canceladas/rechazadas */}
-            {!isReservaSinDeuda(reservation.reservation_status) && <StudentInstallmentsPlan
-              ref={planRef}
-              reservationId={reservation.id}
-              currency={currency}
-              amountTotal={reservation.amount_total || 0}
-              amountPaid={reservation.amount_paid || 0}
-              balanceDue={reservation.balance_due ?? 0}
-              defaultExpanded={!!nextStep?.urgent && nextStep?.action === scrollToPlan}
-              onReportPayment={(instId) => {
-                setPreselectedInstallmentId(instId ?? null);
-                setShowPaymentDrawer(true);
-              }}
-              onPayWithMP={tripMpEnabled !== true ? undefined : async (inst) => {
-                if (mpLoading) return;
-                setMpLoading(true);
-                try {
-                  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-event-mp-preference`;
-                  const res = await fetch(url, {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-                      ...(await mpAuthHeader()),
-                    },
-                    body: JSON.stringify({
-                      reservation_id: reservation.id,
-                      amount: inst.amount,
-                      installment_number: inst.installment_number,
-                    }),
-                  });
-                  const data = await res.json();
-                  if (!res.ok || !data?.init_point) {
-                    toast({
-                      title: "No pudimos abrir Mercado Pago",
-                      description: data?.error || "Intentá nuevamente en unos segundos.",
-                      variant: "destructive",
-                    });
-                    setMpLoading(false);
-                    return;
-                  }
-                  window.location.href = data.init_point;
-                } catch {
-                  toast({
-                    title: "Error de conexión con Mercado Pago",
-                    description: "Revisá tu conexión a internet e intentá nuevamente.",
-                    variant: "destructive",
-                  });
-                  setMpLoading(false);
+            {!isReservaSinDeuda(reservation.reservation_status) && (
+              <StudentInstallmentsPlan
+                ref={planRef}
+                reservationId={reservation.id}
+                currency={currency}
+                amountTotal={reservation.amount_total || 0}
+                amountPaid={reservation.amount_paid || 0}
+                balanceDue={reservation.balance_due ?? 0}
+                defaultExpanded={!!nextStep?.urgent && nextStep?.action === scrollToPlan}
+                onReportPayment={(instId) => {
+                  setPreselectedInstallmentId(instId ?? null);
+                  setShowPaymentDrawer(true);
+                }}
+                onPayWithMP={
+                  tripMpEnabled !== true
+                    ? undefined
+                    : async (inst) => {
+                        if (mpLoading) return;
+                        setMpLoading(true);
+                        try {
+                          const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-event-mp-preference`;
+                          const res = await fetch(url, {
+                            method: "POST",
+                            headers: {
+                              "Content-Type": "application/json",
+                              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+                              ...(await mpAuthHeader()),
+                            },
+                            body: JSON.stringify({
+                              reservation_id: reservation.id,
+                              amount: inst.amount,
+                              installment_number: inst.installment_number,
+                            }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok || !data?.init_point) {
+                            toast({
+                              title: "No pudimos abrir Mercado Pago",
+                              description: data?.error || "Intentá nuevamente en unos segundos.",
+                              variant: "destructive",
+                            });
+                            setMpLoading(false);
+                            return;
+                          }
+                          window.location.href = data.init_point;
+                        } catch {
+                          toast({
+                            title: "Error de conexión con Mercado Pago",
+                            description: "Revisá tu conexión a internet e intentá nuevamente.",
+                            variant: "destructive",
+                          });
+                          setMpLoading(false);
+                        }
+                      }
                 }
-              }}
-            />}
-
+              />
+            )}
 
             {/* Legacy metadata installments fallback (old events without materialized installments) */}
             {installments.length > 0 && (
               <div className="space-y-2 pt-2 border-t border-border/50 legacy-installments-fallback">
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>Cuotas pagadas</span>
-                  <span className="font-semibold text-foreground">{paidInstallments} de {installments.length}</span>
+                  <span className="font-semibold text-foreground">
+                    {paidInstallments} de {installments.length}
+                  </span>
                 </div>
                 <div className="space-y-1.5">
                   {installments.map((inst, idx) => {
@@ -1095,18 +1366,32 @@ const StandardReservationStatusCard = ({
                     const isPaidInst = (reservation.amount_paid || 0) >= accBefore + instAmount;
                     const isOverdueInst = inst.due_date && new Date(inst.due_date) < new Date() && !isPaidInst;
                     return (
-                      <div key={idx} className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs ${
-                        isPaidInst ? "bg-emerald-500/10 border border-emerald-500/20" : isOverdueInst ? "bg-destructive/10 border border-destructive/20" : "bg-muted/40 border border-border/30"
-                      }`}>
+                      <div
+                        key={idx}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs ${
+                          isPaidInst
+                            ? "bg-emerald-500/10 border border-emerald-500/20"
+                            : isOverdueInst
+                              ? "bg-destructive/10 border border-destructive/20"
+                              : "bg-muted/40 border border-border/30"
+                        }`}
+                      >
                         <div className="flex items-center gap-2">
-                          {isPaidInst ? <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-muted-foreground" />}
+                          {isPaidInst ? (
+                            <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                          )}
                           <span className="font-medium">{inst.label || `Cuota ${idx + 1}`}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-semibold">{formatPrice(instAmount, currency)}</span>
                           {inst.due_date && (
                             <span className={isOverdueInst ? "text-destructive" : "text-muted-foreground"}>
-                              {new Date(inst.due_date + "T12:00:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" })}
+                              {new Date(inst.due_date + "T12:00:00").toLocaleDateString("es-AR", {
+                                day: "numeric",
+                                month: "short",
+                              })}
                             </span>
                           )}
                         </div>
@@ -1121,43 +1406,59 @@ const StandardReservationStatusCard = ({
 
         {/* (Bloque "Progreso de tu reserva" eliminado — la info se muestra como chip de verificación y en el historial.) */}
 
-
         {/* ═══ 5.b TU PAQUETE Y ALOJAMIENTO ═══ */}
-        {isTripLike && lodging && (lodging.package_nombre || lodging.room_nombre) && !["cancelada", "rechazada"].includes(reservation.reservation_status) && (
-          <div className="glass-card rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-primary" />
-              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">Tu paquete</h3>
-            </div>
-            {lodging.package_nombre && <p className="text-sm font-bold text-foreground">{lodging.package_nombre}</p>}
-            {lodging.room_nombre ? (
-              <div className="rounded-lg bg-muted/40 p-3 space-y-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <BedDouble className="w-4 h-4 text-primary" />
-                  <p className="text-sm font-semibold text-foreground">{lodging.room_nombre}</p>
-                  {lodging.room_tipo && <Badge variant="outline" className="text-[10px]">{lodging.room_tipo}</Badge>}
-                  {lodging.room_genero && lodging.room_genero !== "mixta" && (
-                    <Badge variant="outline" className="text-[10px]">{lodging.room_genero}</Badge>
+        {isTripLike &&
+          lodging &&
+          (lodging.package_nombre || lodging.room_nombre) &&
+          !["cancelada", "rechazada"].includes(reservation.reservation_status) && (
+            <div className="glass-card rounded-xl p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-primary" />
+                <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">
+                  Tu paquete
+                </h3>
+              </div>
+              {lodging.package_nombre && <p className="text-sm font-bold text-foreground">{lodging.package_nombre}</p>}
+              {lodging.room_nombre ? (
+                <div className="rounded-lg bg-muted/40 p-3 space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <BedDouble className="w-4 h-4 text-primary" />
+                    <p className="text-sm font-semibold text-foreground">{lodging.room_nombre}</p>
+                    {lodging.room_tipo && (
+                      <Badge variant="outline" className="text-[10px]">
+                        {lodging.room_tipo}
+                      </Badge>
+                    )}
+                    {lodging.room_genero && lodging.room_genero !== "mixta" && (
+                      <Badge variant="outline" className="text-[10px]">
+                        {lodging.room_genero}
+                      </Badge>
+                    )}
+                  </div>
+                  {(lodging.roommates ?? []).length > 0 ? (
+                    <div className="space-y-1">
+                      <p className="text-[10px] uppercase text-muted-foreground flex items-center gap-1">
+                        <Users className="w-3 h-3" /> Compañeros asignados
+                      </p>
+                      <ul className="text-xs text-foreground list-disc pl-4">
+                        {(lodging.roommates ?? []).map((n, i) => (
+                          <li key={i}>{n}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Por ahora no hay otros participantes asignados a tu habitación.
+                    </p>
                   )}
                 </div>
-                {(lodging.roommates ?? []).length > 0 ? (
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase text-muted-foreground flex items-center gap-1">
-                      <Users className="w-3 h-3" /> Compañeros asignados
-                    </p>
-                    <ul className="text-xs text-foreground list-disc pl-4">
-                      {(lodging.roommates ?? []).map((n, i) => <li key={i}>{n}</li>)}
-                    </ul>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Por ahora no hay otros participantes asignados a tu habitación.</p>
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Tu alojamiento todavía no fue asignado. Te avisamos apenas esté definido.</p>
-            )}
-          </div>
-        )}
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Tu alojamiento todavía no fue asignado. Te avisamos apenas esté definido.
+                </p>
+              )}
+            </div>
+          )}
 
         {/* Slot del evento (p. ej. "¿Querés cambiar tu paquete?") justo debajo de "Tu paquete" */}
         {afterPackageSlot}
@@ -1168,8 +1469,12 @@ const StandardReservationStatusCard = ({
         {isTripLike && checklist.length > 0 && !["cancelada", "rechazada"].includes(reservation.reservation_status) && (
           <div className="glass-card rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">Preparación del viaje</h3>
-              <Badge variant="outline" className="text-[10px]">{completedCount} de {checklist.length}</Badge>
+              <h3 className="font-heading font-semibold text-sm text-foreground uppercase tracking-wide">
+                Preparación del viaje
+              </h3>
+              <Badge variant="outline" className="text-[10px]">
+                {completedCount} de {checklist.length}
+              </Badge>
             </div>
 
             <Progress value={checklistPercent} className="h-2" />
@@ -1186,7 +1491,10 @@ const StandardReservationStatusCard = ({
                   else if (item.actionType === "choice") openChoice(item.id);
                   else if (item.actionType === "document" && item.id === "pasaje") setShowTransportDrawer(true);
                   else if (item.actionType === "document") {
-                    const configs: Record<string, { title: string; description: string; helpText: string; icon: React.ReactNode }> = {
+                    const configs: Record<
+                      string,
+                      { title: string; description: string; helpText: string; icon: React.ReactNode }
+                    > = {
                       seguro: {
                         title: "Seguro viajero",
                         description: "Adjuntá tu póliza de seguro",
@@ -1194,7 +1502,12 @@ const StandardReservationStatusCard = ({
                         icon: <ShieldCheck className="w-5 h-5 text-primary" />,
                       },
                     };
-                    const cfg = configs[item.id] || { title: item.label, description: item.description, helpText: "", icon: <FileText className="w-5 h-5 text-primary" /> };
+                    const cfg = configs[item.id] || {
+                      title: item.label,
+                      description: item.description,
+                      helpText: "",
+                      icon: <FileText className="w-5 h-5 text-primary" />,
+                    };
                     setDocDrawer({ open: true, stepKey: item.id, ...cfg });
                   }
                 };
@@ -1213,9 +1526,11 @@ const StandardReservationStatusCard = ({
                           : "bg-muted/20 border border-border/20 opacity-60"
                     }`}
                   >
-                    <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                      item.completed ? "bg-emerald-500/20" : "bg-muted"
-                    }`}>
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                        item.completed ? "bg-emerald-500/20" : "bg-muted"
+                      }`}
+                    >
                       {item.completed ? (
                         <CheckCircle className="w-4 h-4 text-emerald-400" />
                       ) : (
@@ -1257,7 +1572,9 @@ const StandardReservationStatusCard = ({
         >
           <span className="flex items-center gap-2 text-muted-foreground">
             <CalendarDays className="w-4 h-4" />
-            <span className="font-medium">{eventType === "record_hora" ? "Historial de mi inscripción" : "Historial de mi reserva"}</span>
+            <span className="font-medium">
+              {eventType === "record_hora" ? "Historial de mi inscripción" : "Historial de mi reserva"}
+            </span>
           </span>
           {loadingTimeline ? (
             <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
@@ -1289,7 +1606,11 @@ const StandardReservationStatusCard = ({
                   <div className="pb-4 min-w-0">
                     <p className="text-xs font-medium text-foreground">{entry.label}</p>
                     <p className="text-[10px] text-muted-foreground">
-                      {new Date(entry.date).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" })}
+                      {new Date(entry.date).toLocaleDateString("es-AR", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
                       {entry.detail && ` · ${entry.detail}`}
                     </p>
                   </div>
@@ -1314,14 +1635,19 @@ const StandardReservationStatusCard = ({
                   <HelpCircle className="w-4 h-4 text-primary" />
                   <span className="font-heading font-semibold text-foreground">¿Necesitás ayuda?</span>
                 </span>
-                {showHelp ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                {showHelp ? (
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                )}
               </button>
               {showHelp && (
                 <div className="px-4 pb-4 space-y-3">
                   {eventType === "record_hora" ? (
                     <>
                       <p className="text-xs text-muted-foreground">
-                        Si tenés dudas sobre tu inscripción, el pago, el check-in o la carga de tu resultado, podés escribirnos por WhatsApp.
+                        Si tenés dudas sobre tu inscripción, el pago, el check-in o la carga de tu resultado, podés
+                        escribirnos por WhatsApp.
                       </p>
                       <a
                         href={buildWhatsAppUrl(buildRecordHoraHelpMessage({ alumnoNombre, fechaEvento: eventDate }))}
@@ -1375,17 +1701,34 @@ const StandardReservationStatusCard = ({
           </>
         )}
 
-        {paymentPolicy?.external_portal && <EventPaymentPolicyNotice policy={paymentPolicy} titled />}
+        {eventId === RIMINI_ID
+          ? !cancellationPolicy.allow_cancellation &&
+            rawReservation.created_by !== "public_assisted" && <RiminiWithdrawal reservation={reservation} />
+          : paymentPolicy?.external_portal && <EventPaymentPolicyNotice policy={paymentPolicy} titled />}
 
         {/* Request date */}
         <p className="text-[10px] text-muted-foreground/50 text-center">
-          {eventType === "record_hora" ? "Inscripción creada" : "Reserva creada"} el {new Date(reservation.created_at).toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric" })}
+          {eventType === "record_hora" ? "Inscripción creada" : "Reserva creada"} el{" "}
+          {new Date(reservation.created_at).toLocaleDateString("es-AR", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
         </p>
       </div>
 
       <ReportPaymentDrawer
         open={showPaymentDrawer}
-        onOpenChange={(o) => { setShowPaymentDrawer(o); if (!o) { setPreselectedInstallmentId(null); setPaymentMode(undefined); setPaymentMethodInit(undefined); setPaymentCurrencyInit(undefined); setPaymentAmountInit(undefined); } }}
+        onOpenChange={(o) => {
+          setShowPaymentDrawer(o);
+          if (!o) {
+            setPreselectedInstallmentId(null);
+            setPaymentMode(undefined);
+            setPaymentMethodInit(undefined);
+            setPaymentCurrencyInit(undefined);
+            setPaymentAmountInit(undefined);
+          }
+        }}
         reservation={reservation}
         alumnoId={alumnoId}
         currency={currency}
@@ -1406,7 +1749,10 @@ const StandardReservationStatusCard = ({
         balanceDue={reservation.balance_due ?? 0}
         paymentPolicy={paymentPolicy}
         onProceedToUploadProof={(amt, cur) => {
-          if (cur) { setPaymentCurrencyInit(cur); setPaymentAmountInit(amt); }
+          if (cur) {
+            setPaymentCurrencyInit(cur);
+            setPaymentAmountInit(amt);
+          }
           setPaymentMode("paid");
           setPaymentMethodInit("transferencia");
           setShowPaymentDrawer(true);
@@ -1449,7 +1795,7 @@ const StandardReservationStatusCard = ({
 
       <TripDocumentDrawer
         open={docDrawer.open}
-        onOpenChange={(open) => setDocDrawer(prev => ({ ...prev, open }))}
+        onOpenChange={(open) => setDocDrawer((prev) => ({ ...prev, open }))}
         reservationId={reservation.id}
         alumnoId={alumnoId}
         stepKey={docDrawer.stepKey}
@@ -1462,11 +1808,15 @@ const StandardReservationStatusCard = ({
 
       <TripChoiceSurveyDrawer
         open={!!choiceSurvey}
-        onOpenChange={(v) => { if (!v) setChoiceSurvey(null); }}
+        onOpenChange={(v) => {
+          if (!v) setChoiceSurvey(null);
+        }}
         survey={choiceSurvey}
         reservationId={reservation.id}
         alumnoId={(reservation as any).alumno_id ?? alumnoId}
-        currentAnswer={choiceSurvey ? checklistData[choiceSurveyStepKey(choiceSurvey.key)]?.data?.respuesta ?? null : null}
+        currentAnswer={
+          choiceSurvey ? (checklistData[choiceSurveyStepKey(choiceSurvey.key)]?.data?.respuesta ?? null) : null
+        }
         onSaved={loadChecklistData}
       />
       <TripFoodSurveyDrawer
@@ -1494,9 +1844,16 @@ const StandardReservationStatusCard = ({
 };
 
 const PendingPaymentsNote = ({
-  payments, eventCurrency,
+  payments,
+  eventCurrency,
 }: {
-  payments: Array<{ id: string; original_amount: number; original_currency: string; review_notes: string | null; status: string }>;
+  payments: Array<{
+    id: string;
+    original_amount: number;
+    original_currency: string;
+    review_notes: string | null;
+    status: string;
+  }>;
   eventCurrency: string;
 }) => {
   const informed = payments.filter((p) => p.status === "informado");
@@ -1505,13 +1862,21 @@ const PendingPaymentsNote = ({
   return (
     <div className="mt-3 space-y-1.5">
       {informed.map((p) => (
-        <div key={p.id} className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-1.5">
-          ⏳ Pago informado de <strong>{formatPrice(p.original_amount, p.original_currency)}</strong> pendiente de reconocer en {eventCurrency}. No reduce tu saldo hasta validación.
+        <div
+          key={p.id}
+          className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-1.5"
+        >
+          ⏳ Pago informado de <strong>{formatPrice(p.original_amount, p.original_currency)}</strong> pendiente de
+          reconocer en {eventCurrency}. No reduce tu saldo hasta validación.
         </div>
       ))}
       {rejected.map((p) => (
-        <div key={p.id} className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/20 rounded-md px-2.5 py-1.5">
-          ❌ Pago de {formatPrice(p.original_amount, p.original_currency)} rechazado{p.review_notes ? `: ${p.review_notes}` : "."}
+        <div
+          key={p.id}
+          className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/20 rounded-md px-2.5 py-1.5"
+        >
+          ❌ Pago de {formatPrice(p.original_amount, p.original_currency)} rechazado
+          {p.review_notes ? `: ${p.review_notes}` : "."}
         </div>
       ))}
     </div>
@@ -1523,16 +1888,25 @@ const AssistedOrNativeReservationCard = (props: ReservationStatusCardProps) => {
   const nativeFlow = useTripNativeFlow((props.reservation as { event_id?: string }).event_id);
   if (nativeFlow === undefined) return <p role="status">Consultando tu reserva…</p>;
   // Confirmed by the earlier assisted circuit: stored state is kept, shown as confirmed.
-  const reservation = props.reservation.reservation_status === "confirmada"
-    ? { ...props.reservation, reservation_status: "reserva_confirmada" } : props.reservation;
-  return nativeFlow
-    ? <div className="space-y-5"><StandardReservationStatusCard {...props} reservation={reservation} /><TripCampPrep reservationId={props.reservation.id} /></div>
-    : <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />;
+  const reservation =
+    props.reservation.reservation_status === "confirmada"
+      ? { ...props.reservation, reservation_status: "reserva_confirmada" }
+      : props.reservation;
+  return nativeFlow ? (
+    <div className="space-y-5">
+      <StandardReservationStatusCard {...props} reservation={reservation} />
+      <TripCampPrep reservationId={props.reservation.id} />
+    </div>
+  ) : (
+    <StudentTripAssistedReceipt key={props.reservation.id} reservationId={props.reservation.id} />
+  );
 };
 
 const ReservationStatusCard = (props: ReservationStatusCardProps) =>
-  props.reservation.created_by === 'public_assisted'
-    ? <AssistedOrNativeReservationCard {...props} />
-    : <StandardReservationStatusCard {...props} />;
+  props.reservation.created_by === "public_assisted" ? (
+    <AssistedOrNativeReservationCard {...props} />
+  ) : (
+    <StandardReservationStatusCard {...props} />
+  );
 
 export default ReservationStatusCard;
