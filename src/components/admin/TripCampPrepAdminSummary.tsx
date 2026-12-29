@@ -46,11 +46,13 @@ export default function TripCampPrepAdminSummary({ reservationId, onChanged, con
   const add = useMutation({ mutationFn: (v: { extra: { id: string; precio: number | null }; qty: number; date: string | null; note: string | null }) => addCampExtraAdmin(reservationId, v.extra, v.qty, v.date, true, v.note), ...settle });
   const charge = useMutation({ mutationFn: (v: { id: string; date: string | null }) => confirmChargeCampExtra(v.id, v.date), ...settle });
   const remove = useMutation({ mutationFn: (v: { id: string; note: string }) => removeCampExtraAdmin(v.id, v.note), ...settle });
-  if (q.isLoading || q.error) return null;
+  if (!q.data) return null;
   const once = (run: () => void) => { if (inflight.current) return; inflight.current = true; setMessage(''); run(); };
   const d = q.data!; const p = d.prep as Record<string, unknown>;
   const busy = add.isPending || charge.isPending || remove.isPending;
-  const enabled = sum.data?.financial_enabled === true;
+  // A failed re-read leaves cached data on screen: keep the block visible but block every action until a read succeeds.
+  const stale = !!q.error || !!sum.error;
+  const enabled = sum.data?.financial_enabled === true && !stale;
   const addable = adminAddableNow(d); const extra = addable.find(x => x.id === addonId);
   const validDates = campDates(d.event_start, d.event_end);
   const needDate = !!extra && adminExtraNeedsDate(extra); const max = extra ? adminExtraMaxQty(extra) : 1;
@@ -71,8 +73,8 @@ export default function TripCampPrepAdminSummary({ reservationId, onChanged, con
       </div>
       <p className="text-muted-foreground">Un pedido pendiente no genera cargo. Al confirmarlo, el extra se suma al total y al saldo; las cuotas y sus fechas no cambian y el extra se cobra aparte.</p>
       {sum.isLoading && <p role="status" className="text-muted-foreground">Consultando si el cargo de extras está habilitado…</p>}
-      {sum.error && <p role="alert" className="text-destructive">No se pudo consultar el estado de los extras. <Button size="sm" variant="outline" className="h-7 ml-1" onClick={() => void sum.refetch()}>Reintentar</Button></p>}
-      {sum.data && !enabled && <p role="alert" className="text-destructive">El cargo de extras está deshabilitado para este viaje.</p>}
+      {stale && <p role="alert" className="text-destructive">No se pudieron actualizar los extras de esta reserva. Lo que ves puede estar desactualizado: las acciones quedan bloqueadas hasta leerlos de nuevo. <Button size="sm" variant="outline" className="h-7 ml-1" disabled={q.isFetching || sum.isFetching} onClick={() => { void q.refetch(); void sum.refetch(); }}>Reintentar</Button></p>}
+      {!stale && sum.data && !enabled && <p role="alert" className="text-destructive">El cargo de extras está deshabilitado para este viaje.</p>}
       {requests.length === 0 && others.length === 0 && <p className="text-muted-foreground italic">Sin extras contratados ni pedidos pendientes.</p>}
       {(requests.length > 0 || others.length > 0) && <ul className="space-y-2">{requests.map(r => {
         const open = r.status === 'solicitada' || r.status === 'confirmada'; const wantDate = r.status === 'solicitada' && needsDateToConfirm(r); const picked = dates[r.id] ?? '';
@@ -86,10 +88,10 @@ export default function TripCampPrepAdminSummary({ reservationId, onChanged, con
           {r.status === 'cargada' && (removing?.id === r.id
             ? <div className="flex flex-wrap items-center gap-2">
                 <Input aria-label="Motivo de la baja del extra" placeholder="Motivo de la baja" maxLength={300} className="h-8 flex-1 min-w-[10rem]" value={removing.note} onChange={e => setRemoving({ id: r.id, note: e.target.value })} />
-                <Button size="sm" variant="destructive" className="h-8" disabled={busy || removing.note.trim().length < 5} onClick={() => once(() => remove.mutate({ id: r.id, note: removing.note.trim() }))}>Quitar extra</Button>
+                <Button size="sm" variant="destructive" className="h-8" disabled={busy || stale || removing.note.trim().length < 5} onClick={() => once(() => remove.mutate({ id: r.id, note: removing.note.trim() }))}>Quitar extra</Button>
                 <Button size="sm" variant="ghost" className="h-8" onClick={() => setRemoving(null)}>Volver</Button>
               </div>
-            : <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => setRemoving({ id: r.id, note: '' })}>Quitar…</Button>)}
+            : <Button size="sm" variant="outline" className="h-8" disabled={busy || stale} onClick={() => setRemoving({ id: r.id, note: '' })}>Quitar…</Button>)}
         </li>;
       })}{others.map(c => <li key={c.id} className="rounded border border-border/50 p-2">
         <p>{c.nombre} ×{c.cantidad} · {money(c.subtotal, c.currency)} · Cargado en la reserva{c.notas ? ` · ${c.notas}` : ''}</p>
@@ -97,15 +99,15 @@ export default function TripCampPrepAdminSummary({ reservationId, onChanged, con
       <div className="rounded border border-border/50 p-2 space-y-2 bg-muted/20" aria-label="Agregar extra a la reserva">
         <p className="font-medium">Agregar extra</p>
         {sum.isLoading ? <p className="text-muted-foreground">Consultando…</p>
-          : !sum.data ? <p className="text-muted-foreground">No disponible hasta consultar el estado de los extras: usá Reintentar.</p>
+          : stale || !sum.data ? <p className="text-muted-foreground">No disponible hasta una lectura correcta de los extras: usá Reintentar.</p>
           : !enabled ? <p className="text-muted-foreground">No se pueden agregar extras mientras el cargo de extras esté deshabilitado para este viaje.</p>
           : addable.length === 0 ? <p role="note" aria-label="Sin extras para agregar" className="text-amber-500">{adminNoExtrasReason(d)}</p>
           : <>
             <div className="flex flex-wrap items-center gap-2">
-              <select aria-label="Extra a agregar" className="h-8 flex-1 min-w-[10rem] rounded-md border border-input bg-background px-2" value={extra ? addonId : ''} onChange={e => { setAddonId(e.target.value); setQty('1'); setDate(''); }}>
+              <select aria-label="Extra a agregar" className="h-8 flex-1 min-w-[10rem] rounded-md border border-input bg-background px-2" value={extra ? addonId : ''} onChange={e => { setAddonId(e.target.value); setQty('1'); setDate(''); setConsent(false); }}>
                 <option value="">Elegí un extra…</option>{addable.map(x => <option key={x.id} value={x.id}>{x.nombre} — {money(x.precio as number, x.currency)}</option>)}</select>
-              <Input aria-label="Cantidad" className="h-8 w-16" type="number" min={1} max={max} disabled={max === 1} value={max === 1 ? '1' : qty} onChange={e => setQty(e.target.value)} />
-              {needDate && <select aria-label="Fecha del servicio" className="h-8 rounded-md border border-input bg-background px-2" value={extraDates.includes(date) ? date : ''} onChange={e => setDate(e.target.value)}>
+              <Input aria-label="Cantidad" className="h-8 w-16" type="number" min={1} max={max} disabled={max === 1} value={max === 1 ? '1' : qty} onChange={e => { setQty(e.target.value); setConsent(false); }} />
+              {needDate && <select aria-label="Fecha del servicio" className="h-8 rounded-md border border-input bg-background px-2" value={extraDates.includes(date) ? date : ''} onChange={e => { setDate(e.target.value); setConsent(false); }}>
                 <option value="">Fecha…</option>{extraDates.map(x => <option key={x} value={x}>{formatCampDate(x)}</option>)}</select>}
             </div>
             {extra && <p aria-label="Precio y total del extra">Precio {money(extra.precio as number, extra.currency)} × {n} · <strong>Total {money((extra.precio as number) * n, extra.currency)}</strong> · se suma al saldo, no se cobra.</p>}

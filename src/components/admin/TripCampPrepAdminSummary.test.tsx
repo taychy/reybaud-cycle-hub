@@ -6,7 +6,7 @@ const rpc = vi.fn();
 vi.mock('@/lib/tripAssistedSale', () => ({ assistedRpc: (name: string, args: Record<string, unknown>) => rpc(name, args) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 import TripCampPrepAdminSummary from './TripCampPrepAdminSummary';
-import { adminAddableExtras, adminExtraMaxQty, adminExtraNeedsDate } from '@/lib/tripCampPrep';
+import { adminAddableExtras, adminExtraMaxQty, adminExtraNeedsDate, adminNoExtrasReason } from '@/lib/tripCampPrep';
 
 const R = '00000000-0000-4000-8000-000000000001'; const BICI = '00000000-0000-4000-8000-0000000000b1'; const REQ = '00000000-0000-4000-8000-0000000000c1';
 const extra = (over = {}) => ({ id: BICI, nombre: 'Traslado de Bicicleta', descripcion: null, categoria: null, kind: 'transporte', meal_slot: null, per_date: false, fixed_date: null, nota: null, state: 'disponible', precio: 190000, currency: 'ARS', max: 1, ...over });
@@ -39,6 +39,37 @@ describe('Ficha: extras del camp en una sola acción', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('deshabilitado');
     expect(screen.queryByRole('button', { name: 'Confirmar y sumar al saldo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Agregar y sumar al saldo' })).toBeNull();
+  });
+  it('una relectura fallida con datos en pantalla bloquea las acciones y ofrece Reintentar, sin ocultar el bloque', async () => {
+    const req = { id: REQ, addon_id: BICI, nombre: 'Traslado de Bicicleta', meal_slot: null, service_date: null, cantidad: 1, unit_price: 190000, currency: 'ARS', status: 'solicitada', decision_note: null };
+    let fail = false;
+    rpc.mockImplementation(async (name: string) => { if (name === 'get_my_trip_camp_prep') { if (fail) throw new Error('fallo de red'); return prep([req]); } if (name === 'admin_get_trip_extras_summary') return summary(); throw new Error('rechazado'); });
+    mount();
+    const confirmar = await screen.findByRole('button', { name: 'Confirmar y sumar al saldo' });
+    fail = true; fireEvent.click(confirmar); // la acción falla y la relectura posterior también
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron actualizar');
+    expect(screen.getByText('Extras contratados')).toBeInTheDocument();
+    expect(screen.getByText(/Traslado de Bicicleta ×1/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirmar y sumar al saldo' })).toBeNull();
+    expect(screen.queryByLabelText('Extra a agregar')).toBeNull();
+    fail = false; fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByRole('button', { name: 'Confirmar y sumar al saldo' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('el consentimiento se reinicia al cambiar extra, cantidad o fecha', async () => {
+    const ALM = '00000000-0000-4000-8000-0000000000b3';
+    serve({ ...prep(), extras: [extra({ max: 3 }), extra({ id: ALM, nombre: 'Almuerzo', kind: 'comida', meal_slot: 'almuerzo', per_date: true, precio: 35000 })] }, summary()); mount();
+    const consent = () => screen.getByLabelText('El participante pidió este extra y conoce su precio');
+    const check = () => { fireEvent.click(consent()); expect(consent()).toHaveAttribute('aria-checked', 'true'); };
+    fireEvent.change(await screen.findByLabelText('Extra a agregar'), { target: { value: BICI } });
+    check(); fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '2' } });
+    expect(consent()).toHaveAttribute('aria-checked', 'false');
+    check(); fireEvent.change(screen.getByLabelText('Extra a agregar'), { target: { value: ALM } });
+    expect(consent()).toHaveAttribute('aria-checked', 'false');
+    check(); fireEvent.change(screen.getByLabelText('Fecha del servicio'), { target: { value: '2027-01-19' } });
+    expect(consent()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: 'Agregar y sumar al saldo' })).toBeDisabled();
+    expect(adminNoExtrasReason({ ...prep([{ addon_id: BICI, status: 'cargada' }]) } as never)).toContain('Conservá los cargos existentes para evitar duplicados y respetar los importes acordados.');
   });
   it('reglas de alta: comidas con fecha y de a una, incluidos y sin precio fuera', () => {
     expect(adminExtraNeedsDate({ per_date: true, meal_slot: 'almuerzo', fixed_date: null })).toBe(true);

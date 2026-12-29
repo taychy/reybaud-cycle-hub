@@ -179,7 +179,7 @@ export function adminNoExtrasReason(data: Pick<CampPrep, 'extras' | 'requests' |
   const list = (a: string[]) => a.join(', ');
   return ['No quedan extras para agregar a esta reserva.',
     g.pendiente.length ? `Con pedido pendiente (${list(g.pendiente)}): resolvelo arriba con «Confirmar y sumar al saldo», sin cargarlo de nuevo.` : '',
-    g.cargado.length ? `Ya cargados (${list(g.cargado)}): para cambiarlos, quitalos con motivo y volvé a agregarlos.` : '',
+    g.cargado.length ? `Ya cargados (${list(g.cargado)}). Conservá los cargos existentes para evitar duplicados y respetar los importes acordados.` : '',
     g.incluido.length ? `Incluidos en el paquete (${list(g.incluido)}).` : '',
     g.agotado.length ? `Sin cupo (${list(g.agotado)}).` : '',
     g.precio.length ? `Sin precio definido (${list(g.precio)}): cargalo en Editar evento → Extras.` : '',
