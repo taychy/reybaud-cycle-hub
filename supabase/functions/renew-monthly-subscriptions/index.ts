@@ -30,7 +30,8 @@
 //
 // Excluídos:
 //   - Alumnos con baja_solicitud abierta o aprobada y programada (estado 'solicitada' | 'programada')
-//   - Alumnos con pausa vigente (plan categoria='pausa' activa a hoy)
+//   - Alumnos con una pausa no cancelada que cubre el MES A RENOVAR (pendiente de pago, activa
+//     o ya conciliada; también dos pausas consecutivas). Una pausa de otro mes no bloquea.
 //   - Planes no renovables: renovacion_auto_permitida=false, frecuencia='unico' o
 //     es_programa_cerrado=true. Un programa/cohorte es una inscripción de pago único,
 //     no una mensualidad; renovarlo genera cargos ('renovacion_pendiente') que el
@@ -47,6 +48,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendLegacyEmailPayload } from '../_shared/send-managed-email.ts';
+import { PAUSA_COVER_ESTADOS, pausaCoveringPeriod, type PausaRow } from './pausa-cover.ts';
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -163,7 +165,8 @@ Deno.serve(async (req) => {
   // 2) Excluir alumnos con baja en trámite
   const alumnoIds = Array.from(new Set(filtered.map((s: any) => s.alumno_id)));
   let bajaOpen = new Set<string>();
-  let pausaOpen = new Set<string>();
+  const pausaOpen = new Set<string>();
+  let pausaRows: PausaRow[] = [];
   if (alumnoIds.length) {
     const { data: bajas } = await supabase
       .from("bajas_solicitudes")
@@ -172,19 +175,25 @@ Deno.serve(async (req) => {
       .in("estado", ["solicitada", "programada"]);
     bajaOpen = new Set((bajas || []).map((b: any) => b.alumno_id));
 
-    // Pausa vigente = sub activa cuya plan.categoria='pausa' y hoy dentro de rango
-    const { data: pausas } = await supabase
+    // Pausas no canceladas del alumno (pendientes, activas o conciliadas). Se evalúan más abajo
+    // contra el período exacto a renovar: una pausa de otro mes no bloquea.
+    const { data: pausas, error: pausasErr } = await supabase
       .from("suscripciones")
-      .select("alumno_id, fecha_inicio, fecha_fin, estado, planes!inner(categoria)")
+      .select("id, alumno_id, fecha_inicio, fecha_fin, estado, cancelada_at, planes!inner(categoria)")
       .in("alumno_id", alumnoIds)
       .eq("planes.categoria", "pausa")
-      .eq("estado", "activa")
+      .in("estado", PAUSA_COVER_ESTADOS)
       .is("cancelada_at", null)
-      .gte("fecha_fin", target);
-    pausaOpen = new Set((pausas || []).map((p: any) => p.alumno_id));
+      .gte("fecha_fin", cutoffISO);
+    if (pausasErr) {
+      // Sin lectura de pausas no se renueva a nadie: mejor no generar que cobrar un mes pausado.
+      console.error("[renew-monthly-subs] pausas fetch error", pausasErr);
+      return new Response(JSON.stringify({ error: pausasErr.message }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } });
+    }
+    pausaRows = (pausas || []) as PausaRow[];
   }
 
-  const eligible = filtered.filter((s: any) => !bajaOpen.has(s.alumno_id) && !pausaOpen.has(s.alumno_id));
+  const eligible = filtered.filter((s: any) => !bajaOpen.has(s.alumno_id));
 
   // 3) Chequeo idempotencia: para cada elegible, ¿ya existe renovación?
   //    Renovación = misma alumno+plan con fecha_inicio > old.fecha_fin.
@@ -205,6 +214,14 @@ Deno.serve(async (req) => {
     const nextMonthStart = nextMonthDate.toISOString().slice(0, 10);
     const newFechaIni = nextMonthStart > targetMonthStart ? nextMonthStart : targetMonthStart;
     const newFechaFin = endOfMonthISO(newFechaIni);
+
+    // Mes cubierto por una pausa: no se genera cuota normal ni aviso.
+    const pausaCubre = pausaCoveringPeriod(pausaRows, old.alumno_id, newFechaIni, newFechaFin);
+    if (pausaCubre) {
+      pausaOpen.add(old.alumno_id);
+      skipped.push({ old_sub_id: old.id, reason: "pausa_covers_period", pausa_id: pausaCubre.id, periodo: newFechaIni });
+      continue;
+    }
 
     // Idempotencia: sólo cuentan renovaciones NO canceladas. Una sub cancelada
     // (o con cancelada_at) no representa una renovación vigente y no debe bloquear.

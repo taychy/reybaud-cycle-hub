@@ -1429,6 +1429,13 @@
       "when": 1798510637850,
       "tag": "0203_cuenta_corriente_fecha_pago_suscripcion",
       "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1798641668962,
+      "tag": "0204_pausa_programada_mensual",
+      "breakpoints": true
     }
   ]
 }

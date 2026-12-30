@@ -32,6 +32,11 @@ Deno.serve(async (req) => {
       }
     }
 
+    // 1b) Pausas programadas que empiezan hoy: aplica sus efectos una sola vez por pausa, sin avisos.
+    const { data: started, error: startErr } = await supabaseAdmin.rpc("aplicar_pausas_iniciadas");
+    if (startErr) console.error("aplicar_pausas_iniciadas error:", startErr);
+    const startedCount = Array.isArray(started) ? started.length : 0;
+
     // 2) Reminder 15 días antes: pausas activas cuyo fecha_fin = hoy + 15
     const today = new Date();
     const in15 = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 15);
@@ -66,6 +71,7 @@ Deno.serve(async (req) => {
       JSON.stringify({
         ok: true,
         expired_count: expiredList.length,
+        started_count: startedCount,
         reminder_count: reminders.length,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -22471,6 +22471,17 @@ export type Database = {
         Returns: string
       }
       _liq_mes_ok: { Args: { p_mes: string }; Returns: boolean }
+      _pausa_aplicar_efectos: {
+        Args: {
+          p_alumno_id: string
+          p_fin: string
+          p_ini: string
+          p_origen: string
+          p_sub_id: string
+        }
+        Returns: undefined
+      }
+      _pausa_hoy: { Args: Record<PropertyKey, never>; Returns: string }
       _portal_access_review_snapshot: {
         Args: { p_alumno_id: string }
         Returns: Json
@@ -23220,6 +23231,15 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_programar_pausa_mensual: {
+        Args: {
+          p_alumno_id: string
+          p_confirmar?: boolean
+          p_periodo?: string
+          p_precio_esperado?: number
+        }
+        Returns: Json
+      }
       admin_public_jornada_report: { Args: { p_slug: string }; Returns: Json }
       admin_purge_test_reservation: {
         Args: { p_confirm: string; p_reason: string; p_reservation_id: string }
@@ -23628,6 +23648,13 @@ export type Database = {
           p_serie_id: string
         }
         Returns: string
+      }
+      aplicar_pausas_iniciadas: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          alu_id: string
+          sub_id: string
+        }[]
       }
       aplicar_regla_liquidacion: {
         Args: {
