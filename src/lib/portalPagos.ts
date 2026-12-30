@@ -177,13 +177,15 @@ export function debtPayment(input: {
   sub: DebtSub | null | undefined;
   today: string;
   quoted: number | null | undefined;
+  /** Cuota ya generada de un mes futuro (Próximos meses): se paga sobre ese mismo id; el resto de las guardas no cambia. */
+  allowFuture?: boolean;
 }): DebtPay {
-  const { row, sub, today, quoted } = input;
+  const { row, sub, today, quoted, allowFuture } = input;
   if (row === null) return { mode: "coordinar", motivo: "incierta" };
   if (row === undefined || !(Number(row.saldo) > 0.01)) return { mode: "coordinar", motivo: "cubierta" };
   if (!sub || sub.id !== row.suscripcion_id || sub.cancelada_at || sub.effective !== "pendiente") return { mode: "coordinar", motivo: "no_reutilizable" };
   const ini = sub.fecha_inicio?.substring(0, 10), fin = sub.fecha_fin?.substring(0, 10);
-  if (!ini || !fin || ini > today || fin < today) return { mode: "coordinar", motivo: "fuera_de_periodo" };
+  if (!ini || !fin || (ini > today && !allowFuture) || fin < today) return { mode: "coordinar", motivo: "fuera_de_periodo" };
   if (row.periodo_inicio?.substring(0, 10) !== ini || row.periodo_fin?.substring(0, 10) !== fin) return { mode: "coordinar", motivo: "fuera_de_periodo" };
   if (row.importe == null || !same(Number(row.saldo), Number(row.importe))) return { mode: "coordinar", motivo: "parcial" };
   if (quoted == null || !Number.isFinite(Number(quoted)) || !same(Number(quoted), Number(row.saldo))) return { mode: "coordinar", motivo: "importe_distinto" };

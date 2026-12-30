@@ -1,0 +1,181 @@
+/**
+ * «Próximos meses» de Mis planes y pagos: mensualidades desde el mes calendario siguiente (hora de Argentina).
+ * Módulo puro: nunca escribe. Una fila es una cuota que ya existe (importe real) o una proyección en memoria
+ * (importe estimado) que recién se genera cuando el alumno confirma el pago en el checkout.
+ *  - Continuidad: el plan de la última cuota de esa actividad que empieza en ese mes o antes; así un cambio
+ *    ya programado manda para su mes y los siguientes.
+ *  - Una cuota a la vez y en orden: un mes solo se paga si los anteriores están pagos o en verificación.
+ *  - No pisa pausas, bajas, cobros automáticos ni períodos ya pagos o en verificación.
+ */
+import { debtPayment, formatPeriodo, realPendientes, type DebtPayMotivo, type PendienteMensualidad } from "./portalPagos";
+import { calendarMonthPeriod, monthKey, nextCalendarMonthPeriod } from "./subscriptionPeriod";
+
+export const UPCOMING_STEP = 3;
+
+export interface UpcomingSub {
+  id: string;
+  plan_id: string;
+  /** Estado efectivo que muestra el portal. */
+  effective: string;
+  cancelada_at?: string | null;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  precio_base: number | null;
+  precio_final: number | null;
+  /** Débito automático real y activo. */
+  autoCharge: boolean;
+  plan: { nombre: string; categoria?: string | null; moneda?: string | null; tipo?: string | null; tipo_consumo?: string | null; frecuencia?: string | null } | null;
+}
+
+export type UpcomingEstado = "pagado" | "en_verificacion" | "pendiente" | "a_generar" | "automatico" | "pausa";
+
+export type UpcomingAction =
+  | { type: "pay" }
+  | { type: "anterior"; label: string }
+  | { type: "coordinar"; motivo: DebtPayMotivo }
+  | { type: "none" };
+
+export interface UpcomingRow {
+  key: string;
+  activity: string;
+  fechaInicio: string;
+  fechaFin: string;
+  periodo: string;
+  planId: string;
+  planNombre: string;
+  moneda: string;
+  /** Cuota que ya existe (se paga sobre ese mismo id) o proyección sin cargo creado. */
+  kind: "existente" | "proyectado";
+  subId: string | null;
+  /** Cuota vigente de la que sale la continuidad (solo proyecciones). */
+  sourceSubId: string | null;
+  amount: number | null;
+  amountKind: "real" | "estimado";
+  estado: UpcomingEstado;
+  action: UpcomingAction;
+}
+
+const PAYABLE = ["pendiente", "pago_pendiente", "acceso_pausado"];
+const LIVE = ["activa", "pendiente_verificacion", ...PAYABLE];
+const day = (s: string | null | undefined) => (s ?? "").substring(0, 10);
+
+const isMensualidad = (s: UpcomingSub) =>
+  (s.plan?.tipo ?? "suscripcion") === "suscripcion" && (s.plan?.tipo_consumo ?? "mensual") === "mensual" &&
+  (s.plan?.frecuencia ?? "mensual") !== "unico" && s.plan?.categoria !== "pausa";
+
+/** Actividades que no conviven consigo mismas comparten fila; el resto se separa por plan. */
+export function activityKey(s: { plan_id: string; plan?: { categoria?: string | null } | null }): string {
+  const c = s.plan?.categoria;
+  return c === "grupal" || c === "pista" ? c : `plan:${s.plan_id}`;
+}
+
+/** Meses a mostrar: los pedidos o los necesarios para llegar a la última cuota futura que ya existe. */
+export function upcomingMonthsNeeded(subs: UpcomingSub[], today: string, requested: number): number {
+  const base = monthKey(today);
+  const last = subs
+    .filter((s) => !s.cancelada_at && LIVE.includes(s.effective) && isMensualidad(s) && s.fecha_inicio)
+    .reduce((m, s) => Math.max(m, monthKey(day(s.fecha_inicio)) - base), 0);
+  return Math.max(requested, last);
+}
+
+export function buildUpcomingMonths(input: {
+  subs: UpcomingSub[];
+  /** null = no se pudo consultar el saldo: no se habilita ningún pago. */
+  pendientes: PendienteMensualidad[] | null;
+  today: string;
+  months: number;
+  /** Tarifa de lista del plan para el período; undefined = todavía sin dato. */
+  tarifa?: (planId: string, fechaInicio: string) => number | null | undefined;
+  /** Primer día sin escuela por una baja ya aprobada (YYYY-MM-DD). */
+  bajaDesde?: string | null;
+}): UpcomingRow[] {
+  const { subs, pendientes, today, months, tarifa, bajaDesde } = input;
+  const live = subs.filter((s) => !s.cancelada_at && LIVE.includes(s.effective) && s.fecha_inicio && s.fecha_fin);
+  const pausas = live.filter((s) => s.plan?.categoria === "pausa");
+  const mens = live.filter(isMensualidad);
+  const pend = realPendientes(pendientes);
+  const planActivity = new Map(subs.map((s) => [s.plan_id, activityKey(s)]));
+
+  const periods: { fechaInicio: string; fechaFin: string }[] = [];
+  let cursor = calendarMonthPeriod(today);
+  for (let i = 0; i < months; i++) { cursor = nextCalendarMonthPeriod(cursor.fechaFin); periods.push(cursor); }
+
+  const activities = [...new Set(mens.filter((s) => day(s.fecha_fin) >= today).map(activityKey))];
+  const rows: UpcomingRow[] = [];
+
+  for (const activity of activities) {
+    const own = mens.filter((s) => activityKey(s) === activity);
+    // Lo anterior sin pagar (saldo real ya exigible o cuota del mes en curso) se paga primero.
+    const prevDebt = pend
+      .filter((r) => r.plan_id && planActivity.get(r.plan_id) === activity && day(r.periodo_inicio) <= today)
+      .sort((a, b) => day(a.periodo_inicio).localeCompare(day(b.periodo_inicio)))[0];
+    const currentUnpaid = own.find((s) => PAYABLE.includes(s.effective) && day(s.fecha_inicio) <= today && day(s.fecha_fin) >= today);
+    let blocker: string | null = prevDebt
+      ? formatPeriodo(prevDebt.periodo_inicio, prevDebt.periodo_fin)
+      : currentUnpaid ? formatPeriodo(currentUnpaid.fecha_inicio, currentUnpaid.fecha_fin) : null;
+
+    for (const p of periods) {
+      if (bajaDesde && p.fechaInicio >= day(bajaDesde)) break;
+      const overlaps = (s: UpcomingSub) => day(s.fecha_inicio) <= p.fechaFin && day(s.fecha_fin) >= p.fechaInicio;
+      const rank = (s: UpcomingSub) => (s.effective === "activa" ? 0 : s.effective === "pendiente_verificacion" ? 1 : 2);
+      const existing = own.filter(overlaps).sort((a, b) => rank(a) - rank(b) || day(a.fecha_inicio).localeCompare(day(b.fecha_inicio)))[0];
+      const periodo = formatPeriodo(p.fechaInicio, p.fechaFin);
+      const base = { key: `${activity}|${p.fechaInicio}`, activity, fechaInicio: p.fechaInicio, fechaFin: p.fechaFin, periodo };
+
+      if (existing) {
+        const common = {
+          ...base, planId: existing.plan_id, planNombre: existing.plan?.nombre || "Mensualidad", moneda: existing.plan?.moneda || "ARS",
+          kind: "existente" as const, subId: existing.id, sourceSubId: null, amountKind: "real" as const,
+        };
+        if (!PAYABLE.includes(existing.effective)) {
+          rows.push({ ...common, amount: existing.precio_final ?? existing.precio_base, estado: existing.effective === "activa" ? "pagado" : "en_verificacion", action: { type: "none" } });
+          continue;
+        }
+        const row = pendientes === null ? null : pend.find((r) => r.suscripcion_id === existing.id);
+        let action: UpcomingAction;
+        if (blocker) action = { type: "anterior", label: blocker };
+        else {
+          const gate = debtPayment({
+            row, today, allowFuture: true, quoted: existing.precio_final ?? existing.precio_base,
+            sub: { id: existing.id, cancelada_at: existing.cancelada_at, fecha_inicio: existing.fecha_inicio, fecha_fin: existing.fecha_fin, effective: existing.effective },
+          });
+          action = gate.mode === "checkout" ? { type: "pay" } : { type: "coordinar", motivo: gate.motivo };
+        }
+        rows.push({ ...common, amount: row ? Number(row.saldo) : existing.precio_final ?? existing.precio_base, estado: "pendiente", action });
+        blocker = blocker ?? periodo;
+        continue;
+      }
+
+      if (pausas.some(overlaps)) {
+        const src = own[0];
+        rows.push({ ...base, planId: src.plan_id, planNombre: "Pausa", moneda: src.plan?.moneda || "ARS", kind: "existente", subId: null, sourceSubId: null, amount: null, amountKind: "real", estado: "pausa", action: { type: "none" } });
+        continue;
+      }
+
+      const src = own.filter((s) => day(s.fecha_inicio) <= p.fechaInicio).sort((a, b) => day(b.fecha_inicio).localeCompare(day(a.fecha_inicio)))[0];
+      if (!src) continue;
+      const lista = tarifa?.(src.plan_id, p.fechaInicio);
+      const b = Number(src.precio_base), f = Number(src.precio_final);
+      const ratio = src.precio_base != null && src.precio_final != null && b > 0 && f < b ? f / b : 1;
+      const listPrice = lista === undefined ? null : lista ?? src.precio_base;
+      const amount = listPrice == null ? null : Math.round(Number(listPrice) * ratio);
+      const proj = {
+        ...base, planId: src.plan_id, planNombre: src.plan?.nombre || "Mensualidad", moneda: src.plan?.moneda || "ARS",
+        kind: "proyectado" as const, subId: null, sourceSubId: src.id, amount, amountKind: "estimado" as const,
+      };
+      if (src.autoCharge) { rows.push({ ...proj, estado: "automatico", action: { type: "none" } }); continue; }
+      rows.push({ ...proj, estado: "a_generar", action: blocker ? { type: "anterior", label: blocker } : { type: "pay" } });
+      blocker = blocker ?? periodo;
+    }
+  }
+  return rows.sort((a, b) => a.fechaInicio.localeCompare(b.fechaInicio) || a.planNombre.localeCompare(b.planNombre));
+}
+
+export const UPCOMING_ESTADO_LABEL: Record<UpcomingEstado, string> = {
+  pagado: "Pagado",
+  en_verificacion: "Pago en verificación",
+  pendiente: "Pendiente de pago",
+  a_generar: "Sin generar",
+  automatico: "Cobro automático",
+  pausa: "En pausa",
+};

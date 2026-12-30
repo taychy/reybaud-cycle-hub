@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatPrice } from "@/lib/currency";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,6 +37,9 @@ import {
 } from "@/lib/portalPagos";
 import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { todayAR } from "@/lib/scheduledTariff";
+import { activityKey, UPCOMING_STEP, type UpcomingRow } from "@/lib/proximosMeses";
+import { useProximosMeses } from "@/hooks/useProximosMeses";
+import ProximosMesesSection from "@/components/alumno/ProximosMesesSection";
 
 type Alumno = Tables<"alumnos">;
 
@@ -213,6 +216,17 @@ const StudentPayments = () => {
   const [highlightSubId, setHighlightSubId] = useState<string | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [retryingPend, setRetryingPend] = useState(false);
+  // Próximos meses: proyección en memoria (nada se genera por mirar).
+  const [upcomingCount, setUpcomingCount] = useState(UPCOMING_STEP);
+  const upcomingSubs = useMemo(() => subscriptions.map((s) => ({
+    id: s.id, plan_id: s.plan_id, effective: getEffectiveStatus(s), cancelada_at: s.cancelada_at,
+    fecha_inicio: s.fecha_inicio, fecha_fin: s.fecha_fin, precio_base: s.precio_base, precio_final: s.precio_final,
+    autoCharge: hasRealAutoCharge(s), plan: s.plan,
+  })), [subscriptions]);
+  const upcoming = useProximosMeses({
+    subs: upcomingSubs, pendientes, today: todayAR(), months: upcomingCount,
+    bajaDesde: pendingBaja?.estado === "programada" ? pendingBaja.efectiva_desde ?? null : null,
+  });
   // Saldo canónico de mensualidades. Si la consulta falla devuelve null: no se afirma ni deuda ni "al día".
   const fetchPendientes = async (alumnoId: string): Promise<PendienteMensualidad[] | null> => {
     const { data, error } = await supabase.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoId });
@@ -657,6 +671,80 @@ const StudentPayments = () => {
 
   // Pago de un pendiente: se revalida saldo y cotización en el momento del clic y solo se abre el pago
   // de esa misma suscripción y período. Nunca renueva otro período ni cobra el total por un saldo parcial.
+  const openCheckoutForSub = (alumnoId: string, subId: string, planId: string) => {
+    clearEarlyRenewal();
+    clearReuseSubId();
+    // Sin esta limpieza, una marca vieja de renovación devolvería a Inicio a quien ya tiene acceso vigente.
+    localStorage.removeItem("alumno_renewal");
+    setReuseSubId(subId);
+    localStorage.setItem("registro_alumno_id", alumnoId);
+    localStorage.setItem("alumno_preselect_plan_id", planId);
+    localStorage.setItem("alumno_pay_pending_skip", "1");
+    navigate("/planes?returnTo=/alumno/pagos");
+  };
+
+  /** Pago de una fila de «Próximos meses». Cuota existente: mismo id y saldo. Proyección: checkout anclado a ese período. */
+  const payUpcoming = async (row: UpcomingRow) => {
+    if (readOnly || !alumno?.id || payingId) return;
+    setPayingId(row.key);
+    try {
+      const fresh = await fetchPendientes(alumno.id);
+      setPendientes(fresh);
+      // Se revalida con el saldo recién leído: orden de meses, identidad, período, pagos parciales e importe.
+      const now = upcoming.build(fresh).find((r) => r.key === row.key);
+      if (!now || now.action.type !== "pay" || now.kind !== row.kind || now.subId !== row.subId) {
+        toast({ title: "No abrimos el pago", description: now?.action.type === "anterior" ? `Pagá primero ${now.action.label}.` : now?.action.type === "coordinar" ? DEBT_PAY_COPY[now.action.motivo] : "Este mes cambió. Revisá la lista actualizada." });
+        return;
+      }
+      let subId = row.subId;
+      if (!subId) {
+        // ¿Ya se generó la cuota de ese plan y período (pago que quedó a medias)? Se reanuda esa misma, sin crear otra.
+        const quote = await getPendingSubscriptionQuote(alumno.id, row.planId, null, row.fechaInicio).catch(() => undefined);
+        if (quote === undefined) { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY.incierta }); return; }
+        if (quote) {
+          const r = fresh === null ? null : realPendientes(fresh).find((x) => x.suscripcion_id === quote.id);
+          const gate = debtPayment({ row: r, today: todayAR(), allowFuture: true, quoted: quote.precio_final,
+            sub: { id: quote.id, fecha_inicio: quote.fecha_inicio, fecha_fin: quote.fecha_fin, effective: "pendiente" } });
+          if (gate.mode !== "checkout") { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY[gate.motivo] }); return; }
+          subId = quote.id;
+        }
+      } else {
+        const sub = subscriptions.find((x) => x.id === subId);
+        const inicio = sub?.fecha_inicio?.substring(0, 10);
+        const q = sub && inicio ? await getPendingSubscriptionQuote(alumno.id, sub.plan_id, sub.id, inicio).catch(() => null) : null;
+        const r = fresh === null ? null : realPendientes(fresh).find((x) => x.suscripcion_id === subId);
+        const gate = debtPayment({ row: r, sub: sub ? debtSubOf(sub) : null, today: todayAR(), allowFuture: true,
+          quoted: q && q.id === subId && q.fecha_inicio === inicio ? q.precio_final : null });
+        if (gate.mode !== "checkout") { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY[gate.motivo] }); return; }
+      }
+      if (subId) { openCheckoutForSub(alumno.id, subId, row.planId); return; }
+
+      // Mes sin cuota: se confirma en el servidor que nada lo cubre ya (otra pestaña, renovación automática, pausa).
+      const { data: taken, error: takenErr } = await supabase.from("suscripciones")
+        .select("id, plan_id, planes(categoria)")
+        .eq("alumno_id", alumno.id).is("cancelada_at", null)
+        .in("estado", ["activa", "pendiente", "pendiente_verificacion", "pago_pendiente", "acceso_pausado"])
+        .lte("fecha_inicio", row.fechaFin).gte("fecha_fin", row.fechaInicio);
+      if (takenErr) { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY.incierta }); return; }
+      const clash = ((taken as any[]) ?? []).some((t) => t.planes?.categoria === "pausa" || activityKey({ plan_id: t.plan_id, plan: t.planes }) === row.activity);
+      const src = subscriptions.find((x) => x.id === row.sourceSubId);
+      if (clash || !src?.fecha_fin) {
+        toast({ title: "Ese mes ya tiene una cuota registrada", description: "Actualizamos la lista para que la veas." });
+        window.location.reload();
+        return;
+      }
+      clearEarlyRenewal();
+      clearReuseSubId();
+      setEarlyRenewal({ subId: src.id, planId: row.planId, fechaFin: src.fecha_fin, autoRenovacion: false, periodo: { fechaInicio: row.fechaInicio, fechaFin: row.fechaFin } });
+      localStorage.setItem("registro_alumno_id", alumno.id);
+      localStorage.setItem("alumno_preselect_plan_id", row.planId);
+      localStorage.setItem("alumno_pay_pending_skip", "1");
+      navigate("/planes?returnTo=/alumno/pagos");
+    } finally {
+      setPayingId(null);
+    }
+  };
+
   const payDebt = async (sub: SubscriptionRecord) => {
     if (readOnly || !alumno?.id || payingId) return;
     setPayingId(sub.id);
@@ -706,6 +794,9 @@ const StudentPayments = () => {
       );
     }
     const gate = debtPayment({ row, sub: sub ? debtSubOf(sub) : null, today: todayAR(), quoted: sub ? quotedOf(sub) : null });
+    if (gate.mode === "checkout" && sub && readOnly) {
+      return <Button variant="gold" className="w-full" disabled>{label} · vista previa</Button>;
+    }
     if (gate.mode === "checkout" && sub && !readOnly) {
       return (
         <Button variant="gold" className="w-full" disabled={payingId !== null} onClick={() => payDebt(sub)}>
@@ -725,8 +816,11 @@ const StudentPayments = () => {
     );
   };
 
+  // Las cuotas de meses que todavía no empezaron no son deuda: se ven y se pagan en «Próximos meses».
+  const esFuturo = (r: PendienteMensualidad) => (r.periodo_inicio ?? "").substring(0, 10) > todayAR();
+  const pendExigibles = pendReales.filter((r) => !esFuturo(r));
   const standing = paymentStanding({
-    pendientes,
+    pendientes: pendientes === null ? null : pendientes.filter((r) => !esFuturo(r)),
     activePlans: activeSubs.map((s) => ({ precio: s.precio_final ?? s.precio_base ?? s.plan?.precio ?? 0 })),
   });
   const hoyAR = todayAR();
@@ -798,9 +892,9 @@ const StudentPayments = () => {
             {standing === "pendiente" && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
                 <h2 className="text-sm font-heading font-semibold uppercase tracking-wider text-foreground">
-                  Pendientes de pago ({pendReales.length})
+                  Pendientes de pago ({pendExigibles.length})
                 </h2>
-                {pendReales.map((d) => {
+                {pendExigibles.map((d) => {
                   const sub = subscriptions.find((s) => s.id === d.suscripcion_id);
                   const venc = vencimientoLabel(d.periodo_fin, hoyAR);
                   const parcial = d.importe != null && d.saldo < d.importe - 0.01;
@@ -840,6 +934,16 @@ const StudentPayments = () => {
               </div>
             )}
           </section>
+
+          <ProximosMesesSection
+            rows={upcoming.rows}
+            readOnly={readOnly}
+            payingKey={payingId}
+            highlightSubId={highlightSubId}
+            formatPrice={formatPrice}
+            onPay={payUpcoming}
+            onMore={() => setUpcomingCount((n) => n + UPCOMING_STEP)}
+          />
 
           {/* ──────── Active Plans ──────── */}
           {activeSubs.length > 0 ? (
@@ -908,6 +1012,16 @@ const StudentPayments = () => {
                         effectiveStatus === "vencida"
                       ) {
                         // Mensualidad: misma decisión que "Pendientes de pago" (saldo canónico, mismo período, sin renovar).
+                        if (isMensualidad(sub) && (sub.fecha_inicio ?? "").substring(0, 10) > hoyAR) {
+                          return (
+                            <p className="text-xs text-muted-foreground">
+                              Empieza el {formatDate(sub.fecha_inicio)}.{" "}
+                              <button type="button" className="underline text-foreground" onClick={() => document.getElementById("proximos-meses")?.scrollIntoView({ behavior: "smooth" })}>
+                                Se paga en Próximos meses
+                              </button>
+                            </p>
+                          );
+                        }
                         if (isMensualidad(sub)) return renderDebtAction(sub, rowFor(sub.id), "Pagar este plan");
                         // Programas y clases sueltas: solo se continúa el pago de este mismo contrato, si sigue vigente.
                         const vigente = !!sub.fecha_fin && sub.fecha_fin.substring(0, 10) >= hoyAR;
@@ -935,6 +1049,9 @@ const StudentPayments = () => {
                       if (sub.plan?.categoria === "pausa" || bajaProg) return null;
                       const dLeft = daysUntil(sub.fecha_fin);
                       if (dLeft === null || dLeft < 0 || dLeft > EARLY_RENEWAL_WINDOW_DAYS) return null;
+                      // El mes siguiente de esta actividad ya está en «Próximos meses»: una sola acción, sin renovar otro plan encima.
+                      const nextRow = upcoming.rows.find((r) => r.activity === activityKey(sub));
+                      if (isMensualidad(sub) && nextRow && (nextRow.kind === "existente" || !hasRealAutoCharge(sub))) return null;
                       const startEarlyRenewal = () => goToCheckout(false);
                       return hasRealAutoCharge(sub) ? (
                         <AlertDialog>

@@ -37,6 +37,11 @@ export async function expireStaleSubs(alumnoId: string, planId?: string): Promis
 
 
 
+/** ¿El período empieza después del mes calendario en curso? */
+export function isFuturePeriod(fechaInicio: string | null | undefined, today: string): boolean {
+  return !!fechaInicio && fechaInicio.substring(0, 7) > today.substring(0, 7);
+}
+
 export function getReuseSubId(): string | null {
   if (typeof localStorage === "undefined") return null;
   return localStorage.getItem(REUSE_SUB_KEY);
@@ -118,6 +123,12 @@ export async function closeOrphanPendingSubs(
 ): Promise<void> {
   try {
     const today = businessToday();
+    // Pago de un mes futuro: no reemplaza nada del período en curso, así que no se cierra ningún otro pendiente.
+    if (paidSubId) {
+      const { data: paid } = await supabase.from("suscripciones").select("fecha_inicio").eq("id", paidSubId).maybeSingle();
+      const ini = (paid as { fecha_inicio?: string | null } | null)?.fecha_inicio?.substring(0, 10);
+      if (isFuturePeriod(ini, today)) return;
+    }
     const { data: orphans } = await supabase
       .from("suscripciones")
       .select("id, plan_id, planes:plan_id(nombre)")

@@ -72,8 +72,10 @@ export function setEarlyRenewal(params: {
   planId: string;
   fechaFin: string;
   autoRenovacion: boolean;
+  /** Mes elegido en «Próximos meses»: ancla el checkout a ese período y no al siguiente del vigente. */
+  periodo?: { fechaInicio: string; fechaFin: string };
 }) {
-  const { fechaInicio, fechaFin } = computeNextPeriodFromFechaFin(params.fechaFin);
+  const { fechaInicio, fechaFin } = params.periodo ?? computeNextPeriodFromFechaFin(params.fechaFin);
   localStorage.setItem(K_FLAG, "1");
   localStorage.setItem("alumno_renewal", "1");
   localStorage.setItem(K_SUB, params.subId);
