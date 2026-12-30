@@ -25,7 +25,8 @@ import { formatPrice } from "@/lib/currency";
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { printSinglePreorderLabel } from "@/lib/preorderLabels";
+import type { PreorderLabelData } from "@/lib/preorderLabels";
+import OrderLabelPrintDialog from "@/components/deposito/OrderLabelPrintDialog";
 import { ConfirmFullPaymentDialog } from "@/components/store/ConfirmFullPaymentDialog";
 import { getPaymentMethodLabel } from "@/lib/paymentMethods";
 import { NewSinceDot } from "@/components/admin/NoveltyDot";
@@ -187,6 +188,8 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
   const [soloDeudores, setSoloDeudores] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<Order | null>(null);
+  const [label, setLabel] = useState<PreorderLabelData | null>(null);
+  const [loadingLabel, setLoadingLabel] = useState(false);
   const [supplier, setSupplier] = useState<{ id: string; nombre: string; email: string | null; email_cc: string | null } | null>(null);
   const [notifying, setNotifying] = useState(false);
   const [payOrder, setPayOrder] = useState<Order | null>(null);
@@ -551,16 +554,20 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
 
 
   const imprimirEtiqueta = async (o: Order) => {
+    if (loadingLabel) return;
     const al = o.alumno_id ? alumnosMap[o.alumno_id] : null;
     // Sede: la del pedido o, si falta, la resuelta desde la ficha del alumno.
-    const sedeNombre = await resolveSedeNombreEtiqueta(o, sedesMap);
+    setLoadingLabel(true);
+    const sedeNombre = await resolveSedeNombreEtiqueta(o, sedesMap)
+      .catch(() => null)
+      .finally(() => setLoadingLabel(false));
     const firstItem = (o.items || [])[0];
     const productoNombre = (o.items || []).length > 1
       ? `${(o.items || []).length} productos`
       : firstItem?.producto_nombre || "Pedido";
     const total = Number(o.total || 0);
     const pagado = isPagado(o);
-    await printSinglePreorderLabel({
+    setLabel({
       id: o.id,
       alumno_id: o.alumno_id || undefined,
       short_number: `#${o.order_number}`,
@@ -1034,7 +1041,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                       <Button size="sm" variant="ghost" title="Enviar mensaje por WhatsApp" className="text-green-500 hover:text-green-400" onClick={() => enviarWhatsApp(r)}>
                         <MessageCircle className="w-4 h-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" title="Imprimir etiqueta con QR" className="bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => imprimirEtiqueta(r)}>
+                      <Button size="sm" variant="ghost" title="Etiqueta A4 / NIIMBOT" aria-label={`Etiqueta A4 / NIIMBOT del pedido #${r.order_number}`} disabled={loadingLabel} className="bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => imprimirEtiqueta(r)}>
                         <QrCode className="w-4 h-4" />
                       </Button>
                       <Button size="sm" variant="ghost" title="Ver detalle" onClick={() => setDetail(r)}>
@@ -1406,12 +1413,16 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                     />
                   </section>
 
-                  <div className="grid grid-cols-2 gap-2 pt-2">
+                  <div className="grid grid-cols-2 items-stretch gap-2 pt-2">
                     <Button onClick={() => exportarOrdenVenta(detail)} variant="outline">
                       <FileText className="w-4 h-4 mr-1" /> Orden venta
                     </Button>
-                    <Button onClick={() => imprimirEtiqueta(detail)} variant="outline">
-                      <QrCode className="w-4 h-4 mr-1" /> Etiqueta QR
+                    <Button onClick={() => imprimirEtiqueta(detail)} disabled={loadingLabel} variant="outline" className="h-auto min-h-11 gap-1 px-1 py-1">
+                      <QrCode className="w-4 h-4" />
+                      <span className="leading-tight">
+                        Etiqueta
+                        <span className="block text-[11px]">A4 / NIIMBOT</span>
+                      </span>
                     </Button>
                     <Button onClick={() => enviarWhatsApp(detail)} variant="outline" className="border-green-500/30 text-green-500 hover:bg-green-500/10 col-span-2">
                       <MessageCircle className="w-4 h-4 mr-1" /> Enviar WhatsApp
@@ -1423,6 +1434,16 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
           })()}
         </SheetContent>
       </Sheet>
+
+      {label && (
+        <OrderLabelPrintDialog
+          open
+          onOpenChange={(open) => { if (!open) setLabel(null); }}
+          labels={[label]}
+          initialTab="niimbot"
+          title={`Etiqueta del pedido ${label.short_number}`}
+        />
+      )}
 
       {/* Registrar cobranza: mismo flujo que en cuenta corriente */}
       {payOrder?.alumno_id ? (

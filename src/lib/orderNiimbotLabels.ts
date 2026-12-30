@@ -175,13 +175,15 @@ const renderOrderLabel = async (
   fitText(ctx, `SEDE: ${(p.sede_nombre || "A definir").toUpperCase()}`, pad, y, innerW, metaPxSede, "bold");
   y += metaPxSede + Math.round(0.3 * PX_PER_MM);
 
-  // ── Zona de pago / QR reservada abajo
-  const qrSize = Math.round(mm.h * cfg.qrRatio * PX_PER_MM);
+  const prodPx = Math.round(cfg.prod * PX_PER_MM);
+  const metaPx = Math.round(cfg.meta * PX_PER_MM);
+  // En rollos de 30 mm, reservar media etiqueta para el pago tapaba la prenda.
+  // Dejar primero espacio para nombre, variante, cantidad y margen de lectura.
+  const productHeight = prodPx + 2 + metaPx + Math.round(0.8 * PX_PER_MM);
+  const qrSize = Math.min(Math.round(mm.h * cfg.qrRatio * PX_PER_MM), H - pad - y - productHeight);
   const bottomTop = H - pad - qrSize;
 
   // ── Productos
-  const prodPx = Math.round(cfg.prod * PX_PER_MM);
-  const metaPx = Math.round(cfg.meta * PX_PER_MM);
   const lines = itemLines(p).slice(0, cfg.maxProdLines);
   lines.forEach((ln) => {
     if (y + prodPx > bottomTop) return;
