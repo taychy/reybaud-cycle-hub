@@ -1679,7 +1679,7 @@ const PlanSelection = () => {
               discountValue={selectedDiscount.discount?.valor}
               discountType={selectedDiscount.discount?.tipo}
               periodoLabel={
-                selectedPlan.categoria === "pausa" || selectedPlan.frecuencia !== "mensual"
+                selectedPlan.categoria === "pausa" || (!advance && selectedPlan.frecuencia !== "mensual")
                   ? null
                   : monthLabel(purchasePeriod.fechaInicio)
               }

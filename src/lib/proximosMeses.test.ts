@@ -4,7 +4,7 @@ import { debtPayment, type PendienteMensualidad } from "./portalPagos";
 import { isFuturePeriod } from "./paymentReuseSub";
 
 const PL = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", G2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", AS = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const grupal = (nombre: string) => ({ nombre, categoria: "grupal", moneda: "ARS", tipo: "suscripcion", tipo_consumo: "mensual", frecuencia: "mensual" });
+const grupal = (nombre: string) => ({ nombre, categoria: "grupal", moneda: "ARS", tipo: "suscripcion", tipo_consumo: "mensual", frecuencia: "2x_semana" });
 const sub = (o: Partial<UpcomingSub>): UpcomingSub => ({
   id: "s", plan_id: PL, effective: "activa", cancelada_at: null, fecha_inicio: "2026-12-01", fecha_fin: "2026-12-31",
   precio_base: 94000, precio_final: 94000, autoCharge: false, plan: grupal("Pase Libre mensual"), ...o,
