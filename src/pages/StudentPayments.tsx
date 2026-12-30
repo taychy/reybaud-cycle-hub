@@ -41,6 +41,7 @@ import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { todayAR } from "@/lib/scheduledTariff";
 import { activityKey, UPCOMING_STEP, type UpcomingRow } from "@/lib/proximosMeses";
 import { useProximosMeses } from "@/hooks/useProximosMeses";
+import { PAGAR_CUOTA_PARAM } from "@/lib/pausaOferta";
 import ProximosMesesSection from "@/components/alumno/ProximosMesesSection";
 
 type Alumno = Tables<"alumnos">;
@@ -217,6 +218,8 @@ const StudentPayments = () => {
   const [actionNotice, setActionNotice] = useState<{ title: string; body: string; offerPlans: boolean } | null>(null);
   const [highlightSubId, setHighlightSubId] = useState<string | null>(null);
   const advanceLock = useRef(false);
+  // Llegada desde la oferta de pausa ya aceptada: se abre el pago normal de esa misma cuota, una sola vez.
+  const autoPaySub = useRef<string | null>(new URLSearchParams(window.location.search).get(PAGAR_CUOTA_PARAM));
   const [payingId, setPayingId] = useState<string | null>(null);
   const [retryingPend, setRetryingPend] = useState(false);
   // Próximos meses: proyección en memoria (nada se genera por mirar).
@@ -748,6 +751,20 @@ const StudentPayments = () => {
       setPayingId(null);
     }
   };
+
+  useEffect(() => {
+    const subId = autoPaySub.current;
+    if (!subId || loading || pendientes === null) return;
+    const row = upcoming.rows.find((r) => r.subId === subId);
+    if (!row) return;
+    autoPaySub.current = null;
+    window.history.replaceState({}, "", window.location.pathname);
+    if (row.action.type === "pay" && !readOnly) { void payUpcoming(row); return; }
+    // No se puede pagar todavía (por ejemplo, hay un mes anterior pendiente): se muestra la cuota con su motivo.
+    setHighlightSubId(subId);
+    window.setTimeout(() => document.getElementById(pendienteAnchor(subId))?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, pendientes, upcoming.rows]);
 
   const payDebt = async (sub: SubscriptionRecord) => {
     if (readOnly || !alumno?.id || payingId) return;

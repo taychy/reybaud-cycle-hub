@@ -27,7 +27,7 @@ describe("Confirmación de anticipos durante una pausa", () => {
       const data = table === "suscripciones" ? [dic, { ...cuota, estado }] : [];
       return { select() { return this; }, eq() { return this; }, is() { return this; }, data, error: null } as never;
     });
-    vi.mocked(supabase.rpc).mockResolvedValue({ data: estado === "pendiente" ? [{
+    (supabase.rpc as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ data: estado === "pendiente" ? [{
       suscripcion_id: cuota.id, plan_id: cuota.plan_id, periodo_inicio: period.fechaInicio,
       periodo_fin: period.fechaFin, saldo: 36750, importe: 36750,
     }] : [], error: null } as never);

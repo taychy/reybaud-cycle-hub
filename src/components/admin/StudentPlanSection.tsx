@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { CreditCard, Play, Pause, XCircle, CalendarCheck, ArrowRightLeft, AlertTriangle, Plus, Bell, Eye, Tag, DollarSign, PauseCircle, RefreshCw, CheckCircle } from "lucide-react";
 import PausaConfirmDialog from "@/components/PausaConfirmDialog";
 import ProgramarPausaDialog from "@/components/admin/ProgramarPausaDialog";
+import CopiarEnlacePausaButton from "@/components/admin/CopiarEnlacePausaButton";
 import { isPausaProgramada } from "@/lib/pausaProgramada";
 import { todayAR } from "@/lib/scheduledTariff";
 import { toast } from "sonner";
@@ -1069,6 +1070,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
             <Button type="button" variant="outline" size="sm" className="text-xs h-8 px-2" onClick={() => setScheduleFor(alumno.id)}>
               <CalendarCheck className="w-3.5 h-3.5 mr-1" /> Programar pausa
             </Button>
+            <CopiarEnlacePausaButton key={alumno.id} alumnoId={alumno.id} />
             {canPauseNow && !activeSubs.length && (
               <Button type="button" variant="outline" size="sm" className="text-[10px] h-6 px-2" onClick={openAssignPausa} disabled={assigningPausa}>
                 <PauseCircle className="w-3 h-3 mr-0.5" /> {assigningPausa ? "Asignando..." : "Pausar desde hoy"}

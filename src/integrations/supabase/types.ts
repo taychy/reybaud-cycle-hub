@@ -22482,6 +22482,11 @@ export type Database = {
         Returns: undefined
       }
       _pausa_hoy: { Args: Record<PropertyKey, never>; Returns: string }
+      _pausa_oferta_estado: {
+        Args: { p_alumno_id: string; p_ini: string }
+        Returns: Json
+      }
+      _pausa_oferta_propia: { Args: { p_token: string }; Returns: string }
       _portal_access_review_snapshot: {
         Args: { p_alumno_id: string }
         Returns: Json
@@ -22886,6 +22891,10 @@ export type Database = {
         Args: { p_alumno_id: string }
         Returns: string
       }
+      accept_my_pausa_oferta: {
+        Args: { p_periodo: string; p_precio: number; p_token: string }
+        Returns: Json
+      }
       accept_my_reservation_terms: {
         Args: { p_reservation_id: string; p_version: string }
         Returns: Json
@@ -23213,6 +23222,10 @@ export type Database = {
       }
       admin_list_trip_camp_extras: {
         Args: { p_event_id: string }
+        Returns: Json
+      }
+      admin_pausa_oferta_enlace: {
+        Args: { p_alumno_id: string }
         Returns: Json
       }
       admin_prepare_refacturacion: {
@@ -24838,6 +24851,7 @@ export type Database = {
         }[]
       }
       get_my_event_benefits: { Args: { p_event_id?: string }; Returns: Json }
+      get_my_pausa_oferta: { Args: { p_token: string }; Returns: Json }
       get_my_reservation: {
         Args: { _external_token?: string; _reservation_id: string }
         Returns: Json

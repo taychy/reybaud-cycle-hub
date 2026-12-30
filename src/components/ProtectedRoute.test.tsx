@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -20,6 +20,7 @@ beforeEach(() => {
     return { data: "canonical-alumno", error: null };
   });
 });
+const LoginProbe = () => <div data-testid="login">{useLocation().search}</div>;
 const mount = (roles: ("alumno" | "admin" | "coach")[] = ["alumno", "admin"]) => render(<MemoryRouter><ProtectedRoute allowedRoles={roles}><div data-testid="private-data">private</div></ProtectedRoute></MemoryRouter>);
 describe("Control individual del portal", () => {
   it("no monta el portal para una sesión bloqueada", async () => {
@@ -46,6 +47,20 @@ describe("Control individual del portal", () => {
     mocks.blocked = true; mocks.role = "admin"; mount(["admin"]);
     expect(await screen.findByTestId("private-data")).toBeInTheDocument();
     expect(mocks.rpc).not.toHaveBeenCalledWith("student_portal_is_blocked");
+  });
+  it("sin sesión, el enlace de pausa lleva al ingreso conservando el destino", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    (supabase.auth.getSession as any).mockResolvedValueOnce({ data: { session: null } });
+    const path = "/alumno/pausa/" + "d".repeat(64);
+    window.history.pushState({}, "", path);
+    render(<MemoryRouter initialEntries={[path]}><Routes>
+      <Route path="/alumno/pausa/:token" element={<ProtectedRoute allowedRoles={["alumno", "admin"]} loginPath="/"><div data-testid="private-data">private</div></ProtectedRoute>} />
+      <Route path="/" element={<LoginProbe />} />
+    </Routes></MemoryRouter>);
+    expect(await screen.findByTestId("login")).toHaveTextContent("?returnTo=" + encodeURIComponent(path));
+    expect(screen.queryByTestId("private-data")).not.toBeInTheDocument();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    window.history.pushState({}, "", "/");
   });
   it("no aplica restricción de alumno al portal coach legítimo", async () => {
     mocks.blocked = true; mocks.role = "coach"; mount(["coach"]);
