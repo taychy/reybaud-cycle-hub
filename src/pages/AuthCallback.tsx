@@ -5,6 +5,7 @@ import { AlertTriangle, RefreshCw, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import logo from "@/assets/logo.png";
+import { loginFor } from "@/lib/accountEntry";
 import { reschedulingLoginReturn } from '@/lib/reschedulingLoginReturn';
 import { clearPendingOtpState, getSafeReturnTo, loadPendingOtpState, loadOAuthReturnTo, clearOAuthReturnTo } from "@/lib/pendingOtp";
 
@@ -82,9 +83,16 @@ const AuthCallback = () => {
 
       // 3. Determine role and redirect based on portal context
       const userId = session.user.id;
-      const pendingOtp = loadPendingOtpState();
-      const returnTo = getSafeReturnTo(pendingOtp?.returnTo) || loadOAuthReturnTo();
+      const pending = loadPendingOtpState();
+      const pendingOtp = pending?.email === session.user.email?.toLowerCase() ? pending : null;
+      const returnTo = getSafeReturnTo(url.searchParams.get("returnTo")) ||
+        getSafeReturnTo(pendingOtp?.returnTo) || loadOAuthReturnTo();
       if (returnTo) clearOAuthReturnTo();
+      if (pendingOtp?.context !== "staff" && returnTo !== "/deposito") {
+        clearPendingOtpState();
+        navigate(loginFor(returnTo), { replace: true });
+        return;
+      }
       const surveyReturn = reschedulingLoginReturn(returnTo);
       if (surveyReturn) {
         const { data: { user }, error } = await supabase.auth.getUser();
@@ -94,7 +102,6 @@ const AuthCallback = () => {
         navigate(surveyReturn, { replace: true });
         return;
       }
-      const portalContext = pendingOtp?.context; // "main" = student, "staff" = admin/coach
 
       const { getAvailablePortals, getRememberedPortal, PORTAL_PATHS } = await import("@/lib/portalPreference");
       const available = await getAvailablePortals(userId);
@@ -105,12 +112,6 @@ const AuthCallback = () => {
       // Explicit deposito returnTo wins
       if (returnTo === "/deposito" && available.includes("deposito")) {
         navigate("/deposito", { replace: true });
-        return;
-      }
-
-      // Student portal context → prefer alumno if available
-      if (portalContext === "main" && available.includes("alumno")) {
-        navigate(returnTo || "/alumno", { replace: true });
         return;
       }
 
@@ -134,7 +135,7 @@ const AuthCallback = () => {
 
       // Fallback: user exists but no role matched — send to home
       if (!cancelled) {
-        navigate("/", { replace: true });
+        navigate(loginFor(returnTo), { replace: true });
       }
     };
 

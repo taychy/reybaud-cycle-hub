@@ -5,7 +5,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
-import Register from "./pages/Register";
 import PlanSelection from "./pages/PlanSelection";
 import Reingreso from "./pages/Reingreso";
 import VincularEmail from "./pages/VincularEmail";
@@ -182,7 +181,8 @@ const App = () => (
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/portal" element={<Portal />} />
           <Route path="/bont" element={<BontRedirect />} />
-          <Route path="/registro" element={<Register />} />
+          <Route path="/registro" element={<Login />} />
+          <Route path="/login" element={<Login />} />
           <Route path="/completar-registro" element={<CompleteRegistration />} />
           <Route path="/pendiente-aprobacion" element={<PendingApproval />} />
           <Route path="/planes" element={<PlanSelection />} />

@@ -11,6 +11,7 @@ const PublicPreorderPage = () => {
   const navigate = useNavigate();
   const [product, setProduct] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
   const [alumnoId, setAlumnoId] = useState<string | null>(null);
   const [reservedUnits, setReservedUnits] = useState<number>(0);
   const [comboItems, setComboItems] = useState<any[]>([]);
@@ -44,8 +45,12 @@ const PublicPreorderPage = () => {
       }
       const uid = sess.data.user?.id;
       if (uid) {
-        const { data: al } = await supabase.from("alumnos").select("id").eq("user_id", uid).maybeSingle();
-        setAlumnoId(al?.id || null);
+        setHasSession(true);
+        const { data: canonicalId } = await supabase.rpc("current_alumno_id");
+        if (canonicalId) {
+          const { data: al } = await supabase.from("alumnos").select("id").eq("id", canonicalId).maybeSingle();
+          setAlumnoId(al?.id || null);
+        }
       }
       setLoading(false);
     };
@@ -74,7 +79,7 @@ const PublicPreorderPage = () => {
 
   const handleReserve = () => {
     if (!alumnoId) {
-      navigate(`/?returnTo=${encodeURIComponent(`/preventa/${productId}`)}`);
+      navigate(`/?${hasSession ? "vincular=1&" : ""}returnTo=${encodeURIComponent(`/preventa/${productId}`)}`);
       return;
     }
     setOpenReserve(true);
@@ -163,7 +168,7 @@ const PublicPreorderPage = () => {
 
         <Button onClick={handleReserve} className="w-full h-12 text-base" disabled={cupoRestante === 0}>
           <ShoppingBag className="w-5 h-5 mr-2" />
-          {cupoRestante === 0 ? "Sin cupo" : alumnoId ? "Reservar mi unidad" : "Ingresar para reservar"}
+          {cupoRestante === 0 ? "Sin cupo" : alumnoId ? "Reservar mi unidad" : hasSession ? "Vincular mi ficha para reservar" : "Ingresar para reservar"}
         </Button>
 
         <p className="text-[11px] text-muted-foreground text-center">

@@ -112,7 +112,9 @@ export const getOtpErrorMessage = (error: { message?: string; code?: string; sta
 
 export const getSafeReturnTo = (returnTo: string | null | undefined) => {
   if (!returnTo || !returnTo.startsWith("/") || returnTo.startsWith("//")) return null;
-  if (returnTo === "/" || returnTo.startsWith("/admin/login")) return null;
+  if (/[\\\u0000-\u001f\u007f]/.test(returnTo)) return null;
+  const path = new URL(returnTo, "https://reybaud-app.com").pathname;
+  if (/^\/(?:\/|$|(?:registro|login|auth\/callback|admin\/login|deposito\/login)(?:\/|$))/i.test(path)) return null;
   return returnTo;
 };
 

@@ -35,18 +35,25 @@ export function setRememberedPortal(portal: Portal | null) {
   } catch {}
 }
 
-/** Devuelve todos los portales disponibles para el usuario, chequeando roles + alumno. */
-export async function getAvailablePortals(userId: string): Promise<Portal[]> {
-  const [{ data: isAdmin }, { data: isCoach }, { data: isDeposito }, { data: alumno }] = await Promise.all([
-    supabase.rpc("has_role", { _user_id: userId, _role: "admin" as any }),
-    supabase.rpc("has_role", { _user_id: userId, _role: "coach" as any }),
-    supabase.rpc("has_role", { _user_id: userId, _role: "deposito" as any }),
-    supabase.from("alumnos").select("id").eq("user_id", userId).maybeSingle(),
+// Resolve the signed-in identity, including additional emails and merged records.
+export async function getPortalAccess(userId: string) {
+  const [admin, coach, deposito, student] = await Promise.all([
+    supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
+    supabase.rpc("has_role", { _user_id: userId, _role: "coach" }),
+    supabase.rpc("has_role", { _user_id: userId, _role: "deposito" }),
+    supabase.rpc("current_alumno_id"),
   ]);
   const portals: Portal[] = [];
-  if (isAdmin) portals.push("admin");
-  if (isCoach) portals.push("coach");
-  if (isDeposito) portals.push("deposito");
-  if (alumno) portals.push("alumno");
-  return portals;
+  if (admin.data) portals.push("admin");
+  if (coach.data) portals.push("coach");
+  if (deposito.data) portals.push("deposito");
+  if (student.data) portals.push("alumno");
+  return {
+    portals, alumnoId: student.data,
+    error: student.error || admin.error || coach.error || deposito.error,
+  };
+}
+
+export async function getAvailablePortals(userId: string): Promise<Portal[]> {
+  return (await getPortalAccess(userId)).portals;
 }

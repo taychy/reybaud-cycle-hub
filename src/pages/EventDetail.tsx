@@ -623,6 +623,10 @@ const EventDetail = () => {
   const heroContain = hero.fit === "contain";
   const publicAudience = resolveEventPublicAudience(event);
   const isOpenAudience = publicAudience === "open";
+  // A basic account is already signed in. Keep the guest flow for open events.
+  const studentAccessUrl = "/?" + (hasSession ? "vincular=1&" : "") +
+    "returnTo=" + encodeURIComponent(window.location.pathname + window.location.search);
+  const studentAccessLabel = hasSession ? "Ver acceso de alumno" : "Iniciar sesión";
   const rimini =
     id === RIMINI_2027_ID &&
     event.id === id &&
@@ -769,7 +773,7 @@ const EventDetail = () => {
               <p className="text-xs text-muted-foreground">
                 {isOpenAudience
                   ? "Elegí tu paquete y completá tus datos para reservar."
-                  : "Iniciá sesión con tu cuenta de alumno para continuar."}
+                  : hasSession ? "Esta actividad requiere una ficha de alumno habilitada." : "Iniciá sesión con tu cuenta de alumno para continuar."}
               </p>
             </div>
             {isOpenAudience && (
@@ -778,15 +782,15 @@ const EventDetail = () => {
                 {isInscriptionOnly ? "INSCRIBIRME" : "RESERVAR MI LUGAR"}
               </Button>
             )}
-            <Button
+            {(!hasSession || !isOpenAudience) && <Button
               variant={isOpenAudience ? "link" : "outline"}
               className={isOpenAudience ? "w-full h-auto text-xs text-muted-foreground" : "w-full"}
               onClick={() =>
-                navigate(`/?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+                navigate(studentAccessUrl)
               }
             >
-              {isOpenAudience ? "¿Ya tenés cuenta en Reybaud? Iniciar sesión" : "Iniciar sesión"}
-            </Button>
+              {isOpenAudience ? "Ya tenés cuenta en Reybaud? Iniciar sesión" : studentAccessLabel}
+            </Button>}
             {isOpenAudience && (
               <p className="text-[11px] text-muted-foreground text-center leading-relaxed">
                 No necesitás ser alumno de Ciclismo Reybaud para participar. Después de reservar te enviamos por email
@@ -1239,9 +1243,7 @@ const EventDetail = () => {
                               if (isOpenAudience) {
                                 setShowGuestDrawer(true);
                               } else {
-                                navigate(
-                                  `/?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-                                );
+                                navigate(studentAccessUrl);
                               }
                               return;
                             }
@@ -1259,7 +1261,7 @@ const EventDetail = () => {
                     }
                     reserveLabel={
                       !alumno && !isOpenAudience
-                        ? "Iniciar sesión"
+                        ? studentAccessLabel
                         : isInscriptionOnly
                           ? "Inscribirme"
                           : "Reservar mi lugar"
@@ -1310,9 +1312,7 @@ const EventDetail = () => {
                           if (isOpenAudience) {
                             setShowGuestDrawer(true);
                           } else {
-                            navigate(
-                              `/?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-                            );
+                            navigate(studentAccessUrl);
                           }
                           return;
                         }
@@ -1330,7 +1330,7 @@ const EventDetail = () => {
                 }
                 reserveLabel={
                   !alumno && !isOpenAudience
-                    ? "Iniciar sesión"
+                    ? studentAccessLabel
                     : isInscriptionOnly
                       ? "Inscribirme"
                       : "Reservar mi lugar"
