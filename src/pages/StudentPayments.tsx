@@ -392,7 +392,9 @@ const StudentPayments = () => {
     if (loading) return;
     const { action, subId } = parsePortalAction(window.location.search);
     if (!action) return;
-    const manageable = subscriptions.find((s) => {
+    const manageable = [...subscriptions].sort((a, b) =>
+      Number((a.fecha_inicio ?? "").slice(0, 10) > todayAR()) - Number((b.fecha_inicio ?? "").slice(0, 10) > todayAR())
+    ).find((s) => {
       if (s.estado === "cancelada" || s.cancelada_at) return false;
       const eff = getEffectiveStatus(s);
       return eff === "activa" || eff === "pendiente_verificacion" || eff === "pendiente" || eff === "pago_pendiente";
@@ -820,12 +822,14 @@ const StudentPayments = () => {
   // Las cuotas de meses que todavía no empezaron no son deuda: se ven y se pagan en «Próximos meses».
   const esFuturo = (r: PendienteMensualidad) => (r.periodo_inicio ?? "").substring(0, 10) > todayAR();
   const pendExigibles = pendReales.filter((r) => !esFuturo(r));
+  const hoyAR = todayAR();
+  const futurePlan = (s: SubscriptionRecord) => (s.fecha_inicio ?? "").slice(0, 10) > hoyAR;
+  const currentSubs = activeSubs.filter(s => !futurePlan(s));
+  const futureSubs = activeSubs.filter(futurePlan);
   const standing = paymentStanding({
     pendientes: pendientes === null ? null : pendientes.filter((r) => !esFuturo(r)),
-    activePlans: activeSubs.map((s) => ({ precio: s.precio_final ?? s.precio_base ?? s.plan?.precio ?? 0 })),
+    activePlans: currentSubs.map((s) => ({ precio: s.precio_final ?? s.precio_base ?? s.plan?.precio ?? 0 })),
   });
-  const hoyAR = todayAR();
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -833,12 +837,6 @@ const StudentPayments = () => {
       </div>
     );
   }
-
-  // Total monthly summary
-  const totalActivo = activeSubs.reduce((sum, s) => {
-    const price = s.precio_final ?? s.precio_base ?? s.plan?.precio ?? 0;
-    return sum + price;
-  }, 0);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -921,7 +919,7 @@ const StudentPayments = () => {
             )}
             {standing === "al_dia" && (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 flex items-center gap-2 text-sm text-foreground">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Estás al día: no tenés mensualidades pendientes.
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Estás al día. No tenés cuotas vencidas.
               </div>
             )}
             {standing === "sin_plan" && (
@@ -949,11 +947,10 @@ const StudentPayments = () => {
           {/* ──────── Active Plans ──────── */}
           {activeSubs.length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-sm font-heading font-semibold uppercase tracking-wider text-muted-foreground">
-                Planes activos ({activeSubs.length})
-              </h2>
-
-              {activeSubs.map((sub) => {
+              {[currentSubs, futureSubs].map((plans, index) => {
+                if (!plans.length) return null;
+                const scheduled = index === 1;
+                const cards = plans.map((sub) => {
                 const effectiveStatus = getEffectiveStatus(sub);
                 const config = statusConfig[effectiveStatus] || statusConfig.registro_historico;
                 const daysRemaining = sub.fecha_fin
@@ -985,7 +982,9 @@ const StudentPayments = () => {
                           {formatPrice(sub.precio_final ?? sub.precio_base ?? sub.plan?.precio ?? 0)}
                         </span>
                         <span className="text-[11px] text-muted-foreground mt-0.5">
-                          {daysRemaining} día{daysRemaining !== 1 ? "s" : ""}
+                          {scheduled && sub.fecha_inicio
+                            ? "Desde " + formatDate(sub.fecha_inicio)
+                            : daysRemaining + (daysRemaining === 1 ? " día" : " días")}
                         </span>
                         {hasRealAutoCharge(sub) && (
                           <span className="inline-flex items-center gap-1 text-[9px] font-medium text-primary bg-primary/10 border border-primary/20 rounded-full px-1.5 py-0.5 mt-1">
@@ -1303,10 +1302,26 @@ const StudentPayments = () => {
                     </Collapsible>
                   </div>
                 );
+                });
+                // La cuota ya tiene su fila y su acción de pago en Próximos meses.
+                // Conservar los controles de gestión sin presentarla como otro plan vigente.
+                if (scheduled) return (
+                  <details key="future" className="space-y-3" open={plans.some(s => expandedIds.has(s.id) || !upcoming.rows.some(r => r.subId === s.id)) || undefined}>
+                    <summary className="cursor-pointer py-2 text-sm font-medium text-muted-foreground">
+                      Gestionar planes futuros ({plans.length})
+                    </summary>
+                    {cards}
+                  </details>
+                );
+                return (
+                  <section key="current" className="space-y-4">
+                    <h2 className="text-sm font-heading font-semibold uppercase tracking-wider text-muted-foreground">
+                      Planes activos ({plans.length})
+                    </h2>
+                    {cards}
+                  </section>
+                );
               })}
-
-
-
 
               {/* Add another plan */}
               {!readOnly && !bajaProg && (
