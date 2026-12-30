@@ -446,7 +446,7 @@ const ScanCambioDialog = ({
                 <Button type="button" variant="outline" size="sm"
                   disabled={!expectedDeliverVariante || !Object.keys(expectedDeliverVariante).length}
                   onClick={onPrintLabel}>
-                  <Tag className="w-4 h-4 mr-1" /> Generar etiqueta QR
+                  <Tag className="w-4 h-4 mr-1" /> Etiquetas NIIMBOT
                 </Button>
               )}
               <p className="text-[11px] text-muted-foreground">Si todavía falta definir el talle, elegí Manual y confirmá. La etiqueta se genera automáticamente.</p>

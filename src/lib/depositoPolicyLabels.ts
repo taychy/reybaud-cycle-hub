@@ -44,18 +44,20 @@ const triggerDownload = (blob: Blob, filename: string) => {
   window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 };
 
-/**
- * Descarga la etiqueta fija para cambios en formato Niimbot 40×30 mm.
- *
- * Texto:
- * IMPORTANTE
- * SIN CAMBIO
- * SI SE RETIRA
- * LA ETIQUETA
- * O SE PRUEBA
- * TRANSPIRADO
- */
-export const downloadNoCambioNiimbotLabel = async (): Promise<void> => {
+/** Texto fijo de la advertencia. Única plantilla: Stock, pedidos y cambios la reutilizan. */
+export const NO_CAMBIO_LINES = [
+  { text: "IMPORTANTE", sizeMm: 4.2 },
+  { text: "SIN CAMBIO", sizeMm: 3.5 },
+  { text: "SI SE RETIRA", sizeMm: 3.15 },
+  { text: "LA ETIQUETA", sizeMm: 3.15 },
+  { text: "O SE PRUEBA", sizeMm: 3.15 },
+  { text: "TRANSPIRADO", sizeMm: 3.15 },
+] as const;
+
+export const NO_CAMBIO_FILENAME = "reybaud-sin-cambio-niimbot-40x30.png";
+
+/** Genera la advertencia «Sin cambio» como PNG Niimbot 40×30 mm (sin QR). */
+export const renderNoCambioNiimbotLabel = async (): Promise<Blob> => {
   const widthMm = 40;
   const heightMm = 30;
   const W = Math.round(widthMm * PX_PER_MM);
@@ -83,18 +85,15 @@ export const downloadNoCambioNiimbotLabel = async (): Promise<void> => {
 
   ctx.strokeStyle = "#000000";
   ctx.lineWidth = border;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.stroke();
+  if (typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.stroke();
+  } else {
+    ctx.strokeRect(x, y, w, h);
+  }
 
-  const lines = [
-    { text: "IMPORTANTE", sizeMm: 4.2 },
-    { text: "SIN CAMBIO", sizeMm: 3.5 },
-    { text: "SI SE RETIRA", sizeMm: 3.15 },
-    { text: "LA ETIQUETA", sizeMm: 3.15 },
-    { text: "O SE PRUEBA", sizeMm: 3.15 },
-    { text: "TRANSPIRADO", sizeMm: 3.15 },
-  ];
+  const lines = NO_CAMBIO_LINES;
 
   const innerTop = Math.round(2.1 * PX_PER_MM);
   const innerBottom = Math.round(1.5 * PX_PER_MM);
@@ -124,6 +123,10 @@ export const downloadNoCambioNiimbotLabel = async (): Promise<void> => {
     currentY += size + lineGap;
   }
 
-  const blob = await canvasToPngBlob(canvas);
-  triggerDownload(blob, "reybaud-sin-cambio-niimbot-40x30.png");
+  return await canvasToPngBlob(canvas);
+};
+
+/** Descarga individual de la advertencia (Depósito > Stock). */
+export const downloadNoCambioNiimbotLabel = async (): Promise<void> => {
+  triggerDownload(await renderNoCambioNiimbotLabel(), NO_CAMBIO_FILENAME);
 };

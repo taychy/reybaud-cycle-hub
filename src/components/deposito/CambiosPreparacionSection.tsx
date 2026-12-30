@@ -151,7 +151,7 @@ const CambiosPreparacionSection = () => {
       p_variante: recibido.variante,
     });
     if (error) throw error;
-    toast({ title: "Reemplazo preparado", description: "Imprimí la etiqueta QR para identificar la bolsa antes de cargarla." });
+    toast({ title: "Reemplazo preparado", description: "Descargá las Etiquetas NIIMBOT para identificar la bolsa antes de cargarla." });
     await load();
     // Se abre la etiqueta del cambio/pedido inmediatamente después de identificar el producto.
     // No depende de la devolución física de la prenda anterior.
@@ -376,12 +376,12 @@ const CambiosPreparacionSection = () => {
                     )}
                     {!preparado && !!c.variante_destino && Object.keys(c.variante_destino).length > 0 && (
                       <Button size="sm" variant="outline" onClick={() => setLabelFor(c)}>
-                        <Tag className="w-4 h-4 mr-1" /> Generar etiqueta QR
+                        <Tag className="w-4 h-4 mr-1" /> Etiquetas NIIMBOT
                       </Button>
                     )}
                     {preparado && <>
                       <Button size="sm" variant="outline" onClick={() => setLabelFor(c)}>
-                        <Tag className="w-4 h-4 mr-1" /> Imprimir etiqueta QR
+                        <Tag className="w-4 h-4 mr-1" /> Etiquetas NIIMBOT
                       </Button>
                       {!reemplazoEntregado && !enviadoMoto && !enCamioneta && (
                         <Select value={destinos[c.id] || order?.sede_retiro_id || ""} onValueChange={(v) => setDestinos((prev) => ({ ...prev, [c.id]: v }))}>

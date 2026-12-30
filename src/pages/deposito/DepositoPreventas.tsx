@@ -187,7 +187,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
         <h1 className="text-2xl font-heading font-bold">{title}</h1>
         {selectedCount > 0 && (
           <Button onClick={printBulk} disabled={printing} className="gap-2">
-            <Printer className="w-4 h-4" /> Imprimir etiquetas ({selectedCount})
+            <Printer className="w-4 h-4" /> Etiquetas NIIMBOT ({selectedCount})
           </Button>
         )}
       </div>
@@ -290,7 +290,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
                 <td className="px-4 py-2">
                   <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelected(r)} title="Ver"><Eye className="w-4 h-4" /></Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => printOne(r)} disabled={printing} title="Etiqueta con QR"><QrCode className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => printOne(r)} disabled={printing} title="Etiquetas NIIMBOT" aria-label="Etiquetas NIIMBOT"><QrCode className="w-4 h-4" /></Button>
                     <Select value={r.estado} onValueChange={(v) => updateEstado(r.id, v)}>
                       <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -314,7 +314,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
           {selected && (
             <div className="space-y-4 mt-4 text-sm">
               <Button onClick={() => printOne(selected)} disabled={printing} className="w-full gap-2">
-                <QrCode className="w-4 h-4" /> Imprimir etiqueta
+                <QrCode className="w-4 h-4" /> Etiquetas NIIMBOT
               </Button>
               <div className="grid grid-cols-2 gap-3">
                 <div><span className="text-muted-foreground">Cliente:</span> <div className="font-medium">{selected.alumno_nombre || nombreAlumno(selected.alumno_id, selected)}</div></div>
@@ -392,7 +392,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
         open={labelTargets.length > 0}
         onOpenChange={(o) => !o && setLabelTargets([])}
         labels={labelTargets}
-        title={labelTargets.length === 1 ? "Etiqueta del pedido" : `Etiquetas (${labelTargets.length})`}
+        title={labelTargets.length === 1 ? `Pedido ${labelTargets[0].short_number ?? ""}`.trim() : `${labelTargets.length} pedidos`}
       />
     </div>
   );

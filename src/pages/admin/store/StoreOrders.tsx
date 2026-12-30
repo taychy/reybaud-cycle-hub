@@ -1041,7 +1041,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                       <Button size="sm" variant="ghost" title="Enviar mensaje por WhatsApp" className="text-green-500 hover:text-green-400" onClick={() => enviarWhatsApp(r)}>
                         <MessageCircle className="w-4 h-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" title="Etiqueta A4 / NIIMBOT" aria-label={`Etiqueta A4 / NIIMBOT del pedido #${r.order_number}`} disabled={loadingLabel} className="bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => imprimirEtiqueta(r)}>
+                      <Button size="sm" variant="ghost" title="Etiquetas NIIMBOT" aria-label={`Etiquetas NIIMBOT del pedido #${r.order_number}`} disabled={loadingLabel} className="bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => imprimirEtiqueta(r)}>
                         <QrCode className="w-4 h-4" />
                       </Button>
                       <Button size="sm" variant="ghost" title="Ver detalle" onClick={() => setDetail(r)}>
@@ -1420,8 +1420,8 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                     <Button onClick={() => imprimirEtiqueta(detail)} disabled={loadingLabel} variant="outline" className="h-auto min-h-11 gap-1 px-1 py-1">
                       <QrCode className="w-4 h-4" />
                       <span className="leading-tight">
-                        Etiqueta
-                        <span className="block text-[11px]">A4 / NIIMBOT</span>
+                        Etiquetas
+                        <span className="block text-[11px]">NIIMBOT</span>
                       </span>
                     </Button>
                     <Button onClick={() => enviarWhatsApp(detail)} variant="outline" className="border-green-500/30 text-green-500 hover:bg-green-500/10 col-span-2">
@@ -1440,8 +1440,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
           open
           onOpenChange={(open) => { if (!open) setLabel(null); }}
           labels={[label]}
-          initialTab="niimbot"
-          title={`Etiqueta del pedido ${label.short_number}`}
+          title={`Pedido ${label.short_number}`}
         />
       )}
 

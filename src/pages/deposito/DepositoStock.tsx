@@ -297,10 +297,10 @@ const DepositoStock = () => {
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
                 <Tag className="w-4 h-4 text-primary" />
-                <p className="font-medium">Etiqueta de cambios · Niimbot</p>
+                <p className="font-medium">Etiquetas NIIMBOT · Advertencia «Sin cambio»</p>
               </div>
               <p className="text-xs text-muted-foreground">
-                Etiqueta fija para recordar la política de cambio de indumentaria.
+                Etiqueta fija de la política de cambios. Es la misma que acompaña a cada pedido y cambio en «Etiquetas NIIMBOT».
               </p>
             </div>
 

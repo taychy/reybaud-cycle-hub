@@ -525,7 +525,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
           )}
           {selectedCount > 0 && (
             <Button onClick={printBulk} disabled={printing} className="gap-2">
-              <Printer className="w-4 h-4" /> Imprimir etiquetas ({selectedCount})
+              <Printer className="w-4 h-4" /> Etiquetas NIIMBOT ({selectedCount})
             </Button>
           )}
         </div>
@@ -699,7 +699,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
                       {r.status === "en_camioneta" && (
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-green-500 hover:text-green-400" onClick={() => avisarCamioneta([r])} title="Avisar por WhatsApp que está en la camioneta"><MessageCircle className="w-4 h-4" /></Button>
                       )}
-                      <Button variant="ghost" size="icon" className="h-8 w-8 bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => printOne(r)} disabled={printing} title="Etiqueta con QR"><QrCode className="w-4 h-4" /></Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => printOne(r)} disabled={printing} title="Etiquetas NIIMBOT" aria-label="Etiquetas NIIMBOT"><QrCode className="w-4 h-4" /></Button>
                       <Select value={r.status} onValueChange={(v) => updateStatus(r.id, v)}>
                         <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
@@ -724,7 +724,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
           {selected && (
             <div className="space-y-4 mt-4 text-sm">
               <Button onClick={() => printOne(selected)} disabled={printing} className="w-full gap-2">
-                <QrCode className="w-4 h-4" /> Imprimir etiqueta
+                <QrCode className="w-4 h-4" /> Etiquetas NIIMBOT
               </Button>
 
               {needsPhysicalReturn(selected) && (
@@ -940,7 +940,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
         open={labelTargets.length > 0}
         onOpenChange={(o) => !o && setLabelTargets([])}
         labels={labelTargets}
-        title={labelTargets.length === 1 ? "Etiqueta del pedido" : `Etiquetas (${labelTargets.length})`}
+        title={labelTargets.length === 1 ? `Pedido ${labelTargets[0].short_number ?? ""}`.trim() : `${labelTargets.length} pedidos`}
       />
     </div>
   );

@@ -1,5 +1,4 @@
 import QRCode from "qrcode";
-import { downloadFileBlob, printImageBlobs } from "@/lib/printBlob";
 
 export type CambioLabelSize = "50x40" | "50x30" | "40x30";
 
@@ -129,7 +128,7 @@ const renderCambioLabel = async (data: CambioLabelData, size: CambioLabelSize): 
 
 export const buildCambioLabelPreview = async (
   data: CambioLabelData,
-  size: CambioLabelSize = "50x40",
+  size: CambioLabelSize = "40x30",
 ): Promise<CambioLabelPreview> => {
   const blob = await renderCambioLabel(data, size);
   const num = data.order_number ? `pedido-${data.order_number}` : data.id.slice(0, 8);
@@ -141,19 +140,4 @@ export const buildCambioLabelPreview = async (
     blob,
     url: URL.createObjectURL(blob),
   };
-};
-
-export const downloadCambioLabel = (preview: CambioLabelPreview) => {
-  downloadFileBlob(preview.blob, preview.filename);
-};
-
-export const printCambioLabel = async (
-  preview: CambioLabelPreview,
-  size: CambioLabelSize,
-) => {
-  const mm = SIZE_MM[size];
-  await printImageBlobs([preview.blob], {
-    pageSize: `${mm.w}mm ${mm.h}mm`,
-    title: "Etiqueta de cambio",
-  });
 };

@@ -11,7 +11,8 @@ import { formatPrice } from "@/lib/currency";
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { printSinglePreorderLabel } from "@/lib/preorderLabels";
+import type { PreorderLabelData } from "@/lib/preorderLabels";
+import OrderLabelPrintDialog from "@/components/deposito/OrderLabelPrintDialog";
 import { ConfirmFullPaymentDialog } from "@/components/store/ConfirmFullPaymentDialog";
 import { getPaymentMethodLabel } from "@/lib/paymentMethods";
 import { DollarSign } from "lucide-react";
@@ -308,10 +309,11 @@ const StorePreorders = () => {
     }
   };
 
-  const imprimirEtiqueta = async (r: Preorder) => {
+  const [labelTarget, setLabelTarget] = useState<PreorderLabelData | null>(null);
+  const imprimirEtiqueta = (r: Preorder) => {
     const al = alumnosMap[r.alumno_id];
     const sede = r.sede_retiro_id ? sedesMap[r.sede_retiro_id] : null;
-    await printSinglePreorderLabel({
+    setLabelTarget({
       id: r.id,
       alumno_id: r.alumno_id,
       short_number: r.id.slice(0, 8).toUpperCase(),
@@ -718,7 +720,7 @@ const StorePreorders = () => {
                       <Button size="sm" variant="ghost" title="Enviar link de pago por WhatsApp" className="text-green-500 hover:text-green-400" onClick={() => enviarWhatsApp(r)}>
                         <MessageCircle className="w-4 h-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" title="Imprimir etiqueta con QR" className="bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => imprimirEtiqueta(r)}>
+                      <Button size="sm" variant="ghost" title="Etiquetas NIIMBOT" aria-label="Etiquetas NIIMBOT" className="bg-cyan/10 hover:bg-cyan/20 text-cyan" onClick={() => imprimirEtiqueta(r)}>
                         <QrCode className="w-4 h-4" />
                       </Button>
                       <Button size="sm" variant="ghost" title="Ver detalle" onClick={() => setDetail(r)}>
@@ -949,7 +951,7 @@ const StorePreorders = () => {
                       <FileText className="w-4 h-4 mr-1" /> Orden venta
                     </Button>
                     <Button onClick={() => imprimirEtiqueta(detail)} variant="outline">
-                      <QrCode className="w-4 h-4 mr-1" /> Etiqueta QR
+                      <QrCode className="w-4 h-4 mr-1" /> Etiquetas NIIMBOT
                     </Button>
                     <Button onClick={() => enviarWhatsApp(detail)} variant="outline" className="border-green-500/30 text-green-500 hover:bg-green-500/10">
                       <MessageCircle className="w-4 h-4 mr-1" /> WhatsApp
@@ -984,6 +986,12 @@ const StorePreorders = () => {
           onConfirm={(v) => registrarPagoPreorder(payDialog.row, payDialog.mode, v)}
         />
       )}
+      <OrderLabelPrintDialog
+        open={!!labelTarget}
+        onOpenChange={(o) => { if (!o) setLabelTarget(null); }}
+        labels={labelTarget ? [labelTarget] : []}
+        title={labelTarget ? `Preventa ${labelTarget.short_number}` : undefined}
+      />
     </div>
   );
 };

@@ -1,11 +1,9 @@
 import QRCode from "qrcode";
-import JSZip from "jszip";
 import { formatPrice } from "@/lib/currency";
 import {
   buildPreorderPayUrl,
   type PreorderLabelData,
 } from "@/lib/preorderLabels";
-import { downloadFileBlob, printImageBlobs } from "@/lib/printBlob";
 
 /**
  * Etiquetas de pedidos/preventas para impresora Niimbot (rollo térmico).
@@ -250,7 +248,7 @@ const renderOrderLabel = async (
 
 export const buildOrderNiimbotPreviews = async (
   orders: PreorderLabelData[],
-  size: OrderNiimbotSize = "50x40",
+  size: OrderNiimbotSize = "40x30",
 ): Promise<OrderLabelPreview[]> => {
   const out: OrderLabelPreview[] = [];
   for (const o of orders) {
@@ -265,31 +263,4 @@ export const buildOrderNiimbotPreviews = async (
     });
   }
   return out;
-};
-
-export const printOrderNiimbotPreviews = async (
-  previews: OrderLabelPreview[],
-  size: OrderNiimbotSize = "50x40",
-) => {
-  const mm = SIZE_MM[size];
-  await printImageBlobs(
-    previews.map((p) => p.blob),
-    { pageSize: `${mm.w}mm ${mm.h}mm`, title: "Etiquetas Niimbot" },
-  );
-};
-
-export const downloadOrderNiimbotPreviews = async (
-  previews: OrderLabelPreview[],
-) => {
-  if (previews.length === 1) {
-    downloadFileBlob(previews[0].blob, previews[0].filename);
-    return;
-  }
-  const zip = new JSZip();
-  previews.forEach((p, i) =>
-    zip.file(`${String(i + 1).padStart(3, "0")}_${p.filename}`, p.blob),
-  );
-  const blob = await zip.generateAsync({ type: "blob" });
-  const stamp = new Date().toISOString().slice(0, 10);
-  downloadFileBlob(blob, `etiquetas-niimbot-${stamp}-${previews.length}.zip`);
 };
