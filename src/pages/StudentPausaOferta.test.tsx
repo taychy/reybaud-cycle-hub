@@ -133,4 +133,31 @@ describe("Oferta personal de pausa (portal del alumno)", () => {
     fireEvent.click(b);
     expect(accepts()).toHaveLength(0);
   });
+
+  it("enlace atado a una baja: abrirlo solo lee y avisa del reemplazo; aceptar envía el consentimiento para esa solicitud", async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve(name === "get_my_pausa_oferta"
+      ? oferta({ oferta_estado: "disponible", reemplaza_baja: true, baja_solicitud_id: "baja-ficticia" })
+      : oferta({ oferta_estado: "pendiente_pago", creada: true, baja_reemplazada: true, suscripcion_id: "cuota-9" })));
+    show();
+    expect(await screen.findByRole("note")).toHaveTextContent("Al aceptar, reemplazás tu baja por la pausa de enero y queda una cuota de $ 36.750 para pagar.");
+    expect(screen.getByText("Si no aceptás, no cambia nada: tu baja sigue igual.")).toBeInTheDocument();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar y pagar mi pausa" }));
+    expect(await screen.findByTestId("where")).toHaveTextContent("/alumno/pagos?pagarCuota=cuota-9");
+    expect(accepts()).toHaveLength(0);
+    expect(rpc).toHaveBeenCalledWith("accept_my_pausa_oferta_baja",
+      { p_token: TOKEN, p_periodo: "2027-01-01", p_precio: 36750, p_baja_solicitud_id: "baja-ficticia", p_consiente: true });
+  });
+
+  it("enlace atado a una baja: «Ahora no» deja la baja igual y si la baja cambió el enlace ya no sirve", async () => {
+    rpc.mockResolvedValue(oferta({ oferta_estado: "disponible", reemplaza_baja: true, baja_solicitud_id: "baja-ficticia" }));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    cleanup(); rpc.mockReset();
+    rpc.mockResolvedValue({ data: { ok: true, oferta_estado: "bloqueada", bloqueo: "baja_cambio" }, error: null });
+    show();
+    expect(await screen.findByText(/Tu solicitud de baja cambió/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceptar y pagar mi pausa" })).not.toBeInTheDocument();
+  });
 });

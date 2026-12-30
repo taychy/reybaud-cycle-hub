@@ -1,5 +1,5 @@
 -- Prueba sintética (sin datos personales): SOLO en una base local descartable. Debe imprimir PAUSA_OFERTA_SQL_OK.
--- Uso: psql -v mirrors=sql/pending/pausa_programada_mensual.mirrors.sql -v mig=sql/pending/pausa_programada_mensual.sql -v mig2=sql/pending/pausa_oferta_individual.sql -v mig3=sql/pending/pausa_oferta_debito_externo.sql -f este_archivo
+-- Uso: psql -v mirrors=sql/pending/pausa_programada_mensual.mirrors.sql -v mig=sql/pending/pausa_programada_mensual.sql -v mig2=sql/pending/pausa_oferta_individual.sql -v mig3=sql/pending/pausa_oferta_debito_externo.sql -v mig4=sql/pending/pausa_alternativa_baja.sql -f este_archivo
 \set ON_ERROR_STOP on
 CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE SCHEMA auth;
@@ -38,6 +38,13 @@ ALTER TABLE public.suscripciones ADD COLUMN mp_preapproval_id text, ADD COLUMN m
 CREATE TABLE public.mp_preapprovals(preapproval_id text PRIMARY KEY, alumno_id uuid, plan_id uuid, payer_email text,
   estado text NOT NULL DEFAULT 'detectado' CHECK (estado IN ('detectado','confirmado','ignorado')), origen_alumno text);
 \i :mig3
+ALTER TABLE public.bajas_solicitudes ADD COLUMN efectiva_desde date, ADD COLUMN cobertura_hasta date, ADD COLUMN evitada_at timestamptz,
+  ADD COLUMN evitada_motivo text, ADD COLUMN evitada_por_user_id uuid, ADD COLUMN updated_at timestamptz DEFAULT now();
+CREATE TABLE public.tareas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), origen text, entidad_id text, estado text DEFAULT 'pendiente', cerrada_at timestamptz, nota_cierre text);
+-- Espejo mínimo de la cobertura paga (la real mira pagos e imputaciones).
+CREATE FUNCTION public._baja_cobertura_hasta(p_alumno_id uuid, p_hoy date) RETURNS date LANGUAGE sql STABLE AS
+$$ SELECT max(s.fecha_fin) FROM public.suscripciones s WHERE s.alumno_id = p_alumno_id AND s.cancelada_at IS NULL AND s.estado = 'activa' AND s.fecha_fin >= p_hoy $$;
+\i :mig4
 
 DO $t$
 DECLARE
@@ -303,6 +310,237 @@ BEGIN
     -- La programación manual de Administración no cambia.
     r := admin_programar_pausa_mensual(b[1], m1, 36750, false); ASSERT r->>'bloqueo' IS DISTINCT FROM 'debito_externo', r::text;
     ASSERT NOT has_function_privilege('authenticated', 'public._pausa_oferta_estado(uuid,date)', 'EXECUTE');
+  END;
+
+
+  -- Pausa de un mes como alternativa a la baja de la escuela.
+  DECLARE
+    c uuid[] := ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 12));
+    w uuid[] := ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 12));
+    bj uuid; bj2 uuid; tk text; tk2 text; sc uuid; snap text;
+  BEGIN
+    INSERT INTO alumnos(id, nombre, apellido, estado, user_id, email)
+      SELECT c[i], 'Alumno', 'Baja ' || i, 'activo', w[i], 'baja' || i || '@prueba.invalid' FROM generate_series(1, 12) i;
+    INSERT INTO suscripciones(alumno_id, plan_id, estado, fecha_inicio, fecha_fin, metodo_pago, mp_status, origen_registro, precio_base, precio_final)
+      SELECT c[i], pg, 'activa', m0, f0, 'mercadopago', 'approved', 'automatico', 80000, CASE WHEN i = 9 THEN 0 ELSE 80000 END FROM generate_series(1, 12) i;
+
+    -- Permisos: las funciones del alumno solo para sesiones; las internas y la de Administración no se abren.
+    ASSERT NOT has_function_privilege('anon', 'public.get_my_pausa_alternativa_baja(uuid)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('anon', 'public.accept_my_pausa_alternativa_baja(uuid,date,numeric,uuid,boolean)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('anon', 'public.accept_my_pausa_oferta_baja(text,date,numeric,uuid,boolean)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('anon', 'public.admin_pausa_oferta_baja_enlace(uuid)', 'EXECUTE');
+    ASSERT has_function_privilege('authenticated', 'public.accept_my_pausa_alternativa_baja(uuid,date,numeric,uuid,boolean)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('authenticated', 'public._pausa_oferta_aceptar(uuid,date,numeric,uuid,boolean)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('authenticated', 'public._pausa_oferta_estado(uuid,date,uuid)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('authenticated', 'public._pausa_oferta_estado(uuid,date)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('authenticated', 'public._pausa_alternativa_contexto(uuid)', 'EXECUTE');
+
+    -- c1: sin baja. Abrir la alternativa solo lee; otra cuenta, un admin o nadie no ven ni aceptan nada.
+    PERFORM set_config('test.uid', w[1]::text, false); PERFORM set_config('test.admin', '0', false);
+    SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) INTO snap FROM (SELECT q FROM suscripciones q WHERE q.alumno_id = ANY(c)) x;
+    r := get_my_pausa_alternativa_baja(c[1]);
+    ASSERT (r->>'ok')::boolean AND r->>'oferta_estado' = 'disponible' AND (r->>'periodo_inicio')::date = m1 AND (r->>'precio')::numeric = 36750
+       AND NOT (r ? 'reemplaza_baja') AND NOT (r ? '_plan_id'), r::text;
+    ASSERT get_my_pausa_alternativa_baja(c[2])->>'oferta_estado' = 'no_disponible';
+    r := accept_my_pausa_alternativa_baja(c[2], m1, 36750, NULL, true); ASSERT NOT (r->>'ok')::boolean AND r->>'oferta_estado' = 'no_disponible', r::text;
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    r := accept_my_pausa_alternativa_baja(c[1], m1, 36750, NULL, true); ASSERT NOT (r->>'ok')::boolean, r::text;
+    PERFORM set_config('test.uid', '', false); PERFORM set_config('test.admin', '0', false);
+    BEGIN PERFORM get_my_pausa_alternativa_baja(c[1]); RAISE EXCEPTION 'debía rechazar'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN PERFORM accept_my_pausa_alternativa_baja(c[1], m1, 36750, NULL, true); RAISE EXCEPTION 'debía rechazar'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    ASSERT (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = ANY(c)) = 0;
+    ASSERT snap = (SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM (SELECT q FROM suscripciones q WHERE q.alumno_id = ANY(c)) x);
+    -- Acepta sin haber pedido la baja: una cuota, ninguna baja registrada; importe o mes cambiado no dejan rastro.
+    PERFORM set_config('test.uid', w[1]::text, false);
+    r := accept_my_pausa_alternativa_baja(c[1], m1, 30000, NULL, false); ASSERT r->>'bloqueo' = 'precio_cambio', r::text;
+    r := accept_my_pausa_alternativa_baja(c[1], m0, 36750, NULL, false); ASSERT r->>'bloqueo' = 'periodo_cambio', r::text;
+    ASSERT (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = c[1]) = 0 AND (SELECT count(*) FROM suscripciones WHERE alumno_id = c[1]) = 1;
+    r := accept_my_pausa_alternativa_baja(c[1], m1, 36750, NULL, false);
+    ASSERT (r->>'ok')::boolean AND (r->>'creada')::boolean AND r->>'oferta_estado' = 'pendiente_pago' AND NOT (r->>'baja_reemplazada')::boolean, r::text;
+    sc := (r->>'suscripcion_id')::uuid;
+    ASSERT (SELECT estado = 'pendiente' AND metodo_pago = 'pendiente' AND NOT auto_renovacion AND NOT COALESCE(auto_cobro_activo, false)
+              AND fecha_inicio = m1 AND fecha_fin = f1 AND precio_final = 36750 FROM suscripciones WHERE id = sc);
+    ASSERT (SELECT count(*) FROM bajas_solicitudes WHERE alumno_id = c[1]) = 0;
+    ASSERT (SELECT estado = 'activa' AND cancelada_at IS NULL AND fecha_fin = f0 FROM suscripciones WHERE alumno_id = c[1] AND plan_id = pg);
+    ASSERT (SELECT estado = 'activo' FROM alumnos WHERE id = c[1]);
+    r2 := accept_my_pausa_alternativa_baja(c[1], m1, 36750, NULL, false);   -- abandono y reintento
+    ASSERT (r2->>'ok')::boolean AND NOT (r2->>'creada')::boolean AND (r2->>'suscripcion_id')::uuid = sc, r2::text;
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[1] AND plan_id = pp) = 1 AND (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = c[1]) = 1;
+
+    -- c2: solicitud en revisión. La alternativa se ve; sin consentimiento o para otra solicitud no cambia nada.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[2], 'solicitada') RETURNING id INTO bj;
+    INSERT INTO tareas(origen, entidad_id) VALUES ('baja_solicitada', bj::text);
+    PERFORM set_config('test.uid', w[2]::text, false);
+    r := get_my_pausa_alternativa_baja(c[2]);
+    ASSERT r->>'oferta_estado' = 'disponible' AND (r->>'reemplaza_baja')::boolean AND (r->>'baja_solicitud_id')::uuid = bj, r::text;
+    r := accept_my_pausa_alternativa_baja(c[2], m1, 36750, bj, false); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'consentimiento', r::text;
+    r := accept_my_pausa_alternativa_baja(c[2], m1, 36750, NULL, true); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'baja_cambio', r::text;
+    r := accept_my_pausa_alternativa_baja(c[2], m1, 36750, gen_random_uuid(), true); ASSERT r->>'bloqueo' = 'baja_cambio', r::text;
+    r := accept_my_pausa_alternativa_baja(c[2], m1, 1, bj, true); ASSERT r->>'bloqueo' = 'precio_cambio', r::text;
+    ASSERT (SELECT estado = 'solicitada' AND evitada_at IS NULL FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT estado = 'pendiente' FROM tareas WHERE entidad_id = bj::text);
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[2]) = 1 AND (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = c[2]) = 0;
+    -- Con consentimiento: baja 'evitada', tarea cerrada, auditoría y una sola cuota, en la misma operación.
+    r := accept_my_pausa_alternativa_baja(c[2], m1, 36750, bj, true);
+    ASSERT (r->>'ok')::boolean AND (r->>'creada')::boolean AND (r->>'baja_reemplazada')::boolean AND r->>'oferta_estado' = 'pendiente_pago', r::text;
+    sc := (r->>'suscripcion_id')::uuid;
+    ASSERT (SELECT estado = 'evitada' AND evitada_at IS NOT NULL AND evitada_por_user_id = w[2] AND evitada_motivo LIKE 'Reemplazada por la pausa de %' FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT estado = 'hecha' AND cerrada_at IS NOT NULL FROM tareas WHERE entidad_id = bj::text);
+    ASSERT (SELECT count(*) FROM audit_log WHERE action = 'baja_reemplazada_por_pausa' AND entity_id = c[2]::text
+              AND details->>'solicitud_id' = bj::text AND details->>'suscripcion_id' = sc::text AND (details->>'consentimiento')::boolean) = 1;
+    ASSERT (SELECT NOT auto_renovacion AND estado = 'pendiente' FROM suscripciones WHERE id = sc);
+    ASSERT (SELECT estado = 'activa' AND cancelada_at IS NULL FROM suscripciones WHERE alumno_id = c[2] AND plan_id = pg);
+    -- Reintento: misma cuota, la baja no se reactiva ni se vuelve a auditar.
+    r2 := accept_my_pausa_alternativa_baja(c[2], m1, 36750, NULL, false);
+    ASSERT (r2->>'ok')::boolean AND NOT (r2->>'creada')::boolean AND (r2->>'suscripcion_id')::uuid = sc, r2::text;
+    ASSERT (SELECT estado = 'evitada' FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT count(*) FROM bajas_solicitudes WHERE alumno_id = c[2]) = 1;
+    ASSERT (SELECT count(*) FROM audit_log WHERE action = 'baja_reemplazada_por_pausa' AND entity_id = c[2]::text) = 1;
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[2] AND plan_id = pp) = 1;
+
+    -- c3: enlace desde la fila de la solicitud (Administración). Generarlo y abrirlo no cambia la baja.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[3], 'solicitada') RETURNING id INTO bj;
+    PERFORM set_config('test.uid', w[3]::text, false);
+    BEGIN PERFORM admin_pausa_oferta_baja_enlace(bj); RAISE EXCEPTION 'debía rechazar'; EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'No autorizado' THEN RAISE; END IF; END;
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    ASSERT admin_pausa_oferta_enlace(c[3])->>'bloqueo' = 'baja';                                   -- el enlace general sigue bloqueado
+    ASSERT admin_programar_pausa_mensual(c[3], m1, 36750, false)->>'bloqueo' = 'baja';            -- y Programar pausa también
+    r := admin_pausa_oferta_baja_enlace(bj);
+    ASSERT (r->>'ok')::boolean AND length(r->>'token') = 64 AND (r->>'reemplaza_baja')::boolean AND r->>'baja_estado' = 'solicitada' AND NOT (r ? '_plan_id'), r::text;
+    tk := r->>'token';
+    ASSERT admin_pausa_oferta_baja_enlace(bj)->>'token' = tk;
+    ASSERT (SELECT estado = 'solicitada' AND evitada_at IS NULL FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[3]) = 1;
+    -- Otra cuenta con el enlace: nada. El destinatario lo abre: solo lectura, con el aviso de reemplazo.
+    PERFORM set_config('test.uid', w[4]::text, false); PERFORM set_config('test.admin', '0', false);
+    ASSERT get_my_pausa_oferta(tk)->>'oferta_estado' = 'no_disponible';
+    ASSERT accept_my_pausa_oferta_baja(tk, m1, 36750, bj, true)->>'oferta_estado' = 'no_disponible';
+    PERFORM set_config('test.uid', w[3]::text, false);
+    r := get_my_pausa_oferta(tk);
+    ASSERT r->>'oferta_estado' = 'disponible' AND (r->>'reemplaza_baja')::boolean AND (r->>'baja_solicitud_id')::uuid = bj, r::text;
+    -- La aceptación sin reemplazo (firma anterior) o sin consentimiento no sustituye la baja.
+    r := accept_my_pausa_oferta(tk, m1, 36750); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'consentimiento', r::text;
+    r := accept_my_pausa_oferta_baja(tk, m1, 36750, bj, NULL); ASSERT r->>'bloqueo' = 'consentimiento', r::text;
+    ASSERT (SELECT estado = 'solicitada' FROM bajas_solicitudes WHERE id = bj) AND (SELECT count(*) FROM suscripciones WHERE alumno_id = c[3]) = 1;
+    r := accept_my_pausa_oferta_baja(tk, m1, 36750, bj, true);
+    ASSERT (r->>'ok')::boolean AND (r->>'creada')::boolean AND (r->>'baja_reemplazada')::boolean, r::text;
+    sc := (r->>'suscripcion_id')::uuid;
+    ASSERT (SELECT estado = 'evitada' FROM bajas_solicitudes WHERE id = bj);
+    r2 := accept_my_pausa_oferta_baja(tk, m1, 36750, bj, true);   -- reintento desde el mismo enlace
+    ASSERT (r2->>'ok')::boolean AND NOT (r2->>'creada')::boolean AND (r2->>'suscripcion_id')::uuid = sc, r2::text;
+    ASSERT accept_my_pausa_oferta(tk, m1, 36750)->>'suscripcion_id' = sc::text;
+    ASSERT get_my_pausa_oferta(tk)->>'oferta_estado' = 'pendiente_pago' AND NOT (get_my_pausa_oferta(tk) ? 'reemplaza_baja');
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[3] AND plan_id = pp) = 1;
+    ASSERT (SELECT count(*) FROM audit_log WHERE action = 'baja_reemplazada_por_pausa' AND entity_id = c[3]::text) = 1;
+
+    -- c4: la baja cambia después del enlace (Administración la aprueba y queda programada): esa autorización ya no vale.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[4], 'solicitada') RETURNING id INTO bj;
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    tk := admin_pausa_oferta_baja_enlace(bj)->>'token';
+    UPDATE bajas_solicitudes SET estado = 'programada', cobertura_hasta = f0, efectiva_desde = m1 WHERE id = bj;
+    PERFORM set_config('test.uid', w[4]::text, false); PERFORM set_config('test.admin', '0', false);
+    r := get_my_pausa_oferta(tk); ASSERT r->>'oferta_estado' = 'bloqueada' AND r->>'bloqueo' = 'baja_cambio', r::text;
+    r := accept_my_pausa_oferta_baja(tk, m1, 36750, bj, true); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'baja_cambio', r::text;
+    ASSERT get_my_pausa_alternativa_baja(c[4])->>'oferta_estado' = 'no_disponible';   -- con baja aprobada no hay autoservicio
+    ASSERT (SELECT estado = 'programada' FROM bajas_solicitudes WHERE id = bj) AND (SELECT count(*) FROM suscripciones WHERE alumno_id = c[4]) = 1;
+    -- Programada con cobertura hasta fin de mes y efectiva el primer día de la pausa: enlace nuevo, y solo ese vale.
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    r := admin_pausa_oferta_baja_enlace(bj);
+    ASSERT (r->>'ok')::boolean AND r->>'baja_estado' = 'programada' AND r->>'token' <> tk, r::text;
+    tk2 := r->>'token';
+    PERFORM set_config('test.uid', w[4]::text, false); PERFORM set_config('test.admin', '0', false);
+    ASSERT get_my_pausa_oferta(tk)->>'oferta_estado' = 'no_disponible';
+    r := accept_my_pausa_oferta_baja(tk2, m1, 36750, bj, true);
+    ASSERT (r->>'ok')::boolean AND (r->>'creada')::boolean AND (r->>'baja_reemplazada')::boolean, r::text;
+    ASSERT (SELECT estado = 'evitada' FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT details->>'estado_previo' = 'programada' FROM audit_log WHERE action = 'baja_reemplazada_por_pausa' AND entity_id = c[4]::text);
+    ASSERT (SELECT NOT auto_renovacion FROM suscripciones WHERE id = (r->>'suscripcion_id')::uuid);
+    ASSERT (SELECT estado = 'activo' FROM alumnos WHERE id = c[4]);
+
+    -- c5: programada de otro mes (efectiva más adelante) y c6: programada sin cobertura hasta fin de mes → no se ofrece.
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    UPDATE suscripciones SET fecha_fin = f1 WHERE alumno_id = c[5];
+    INSERT INTO bajas_solicitudes(alumno_id, estado, cobertura_hasta, efectiva_desde) VALUES (c[5], 'programada', f1, m2) RETURNING id INTO bj;
+    r := admin_pausa_oferta_baja_enlace(bj); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'baja_no_elegible' AND NOT (r ? 'token'), r::text;
+    INSERT INTO bajas_solicitudes(alumno_id, estado, cobertura_hasta, efectiva_desde) VALUES (c[6], 'programada', f0, m1) RETURNING id INTO bj;
+    UPDATE suscripciones SET estado = 'finalizada' WHERE alumno_id = c[6];
+    r := admin_pausa_oferta_baja_enlace(bj); ASSERT r->>'bloqueo' = 'baja_no_elegible', r::text;
+    -- Baja ya cerrada o efectiva: tampoco.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[6], 'confirmada') RETURNING id INTO bj2;
+    ASSERT admin_pausa_oferta_baja_enlace(bj2)->>'bloqueo' = 'baja_no_elegible';
+    ASSERT (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id IN (c[5], c[6])) = 0;
+
+    -- c7: el alumno cancela su solicitud después del enlace; el enlace muere y la baja no se toca.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[7], 'solicitada') RETURNING id INTO bj;
+    tk := admin_pausa_oferta_baja_enlace(bj)->>'token';
+    UPDATE bajas_solicitudes SET estado = 'cancelada_por_alumno' WHERE id = bj;
+    PERFORM set_config('test.uid', w[7]::text, false); PERFORM set_config('test.admin', '0', false);
+    ASSERT accept_my_pausa_oferta_baja(tk, m1, 36750, bj, true)->>'bloqueo' = 'baja_cambio';
+    ASSERT (SELECT estado = 'cancelada_por_alumno' FROM bajas_solicitudes WHERE id = bj) AND (SELECT count(*) FROM suscripciones WHERE alumno_id = c[7]) = 1;
+    -- El enlace general posterior no reutiliza la autorización caducada.
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    r := admin_pausa_oferta_enlace(c[7]); ASSERT (r->>'ok')::boolean AND r->>'token' <> tk, r::text;
+
+    -- c8: bloqueos que protegen al alumno también con baja: débito de MP (interno y externo), otra cuota, tope, inactivo.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[8], 'solicitada') RETURNING id INTO bj;
+    INSERT INTO mp_preapprovals(preapproval_id, alumno_id, estado) VALUES ('pre-c8', c[8], 'confirmado');
+    ASSERT admin_pausa_oferta_baja_enlace(bj)->>'bloqueo' = 'debito_externo';
+    PERFORM set_config('test.uid', w[8]::text, false); PERFORM set_config('test.admin', '0', false);
+    ASSERT get_my_pausa_alternativa_baja(c[8])->>'bloqueo' = 'debito_externo';
+    r := accept_my_pausa_alternativa_baja(c[8], m1, 36750, bj, true); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'debito_externo', r::text;
+    UPDATE mp_preapprovals SET estado = 'ignorado' WHERE preapproval_id = 'pre-c8';
+    UPDATE suscripciones SET auto_cobro_activo = true WHERE alumno_id = c[8];
+    r := accept_my_pausa_alternativa_baja(c[8], m1, 36750, bj, true); ASSERT r->>'bloqueo' = 'cobro_automatico', r::text;
+    UPDATE suscripciones SET auto_cobro_activo = false WHERE alumno_id = c[8];
+    INSERT INTO suscripciones(alumno_id, plan_id, estado, fecha_inicio, fecha_fin, metodo_pago, origen_registro, precio_base, precio_final)
+      VALUES (c[8], pg, 'pendiente', m1, f1, 'pendiente', 'renovacion_pendiente', 80000, 80000);
+    r := accept_my_pausa_alternativa_baja(c[8], m1, 36750, bj, true); ASSERT r->>'bloqueo' = 'cuota_existente' AND NOT (r ? 'detalle'), r::text;
+    ASSERT (SELECT estado = 'solicitada' AND evitada_at IS NULL FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = c[8]) = 0;
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[8] AND plan_id = pp) = 0;
+
+    -- c9: plan bonificado: la alternativa no se ofrece sola (va por invitación). c10: sin plan de escuela vigente.
+    PERFORM set_config('test.uid', w[9]::text, false);
+    ASSERT get_my_pausa_alternativa_baja(c[9])->>'oferta_estado' = 'no_disponible';
+    r := accept_my_pausa_alternativa_baja(c[9], m1, 36750, NULL, true); ASSERT NOT (r->>'ok')::boolean AND r->>'oferta_estado' = 'no_disponible', r::text;
+    UPDATE suscripciones SET estado = 'finalizada' WHERE alumno_id = c[10];
+    PERFORM set_config('test.uid', w[10]::text, false);
+    ASSERT get_my_pausa_alternativa_baja(c[10])->>'oferta_estado' = 'no_disponible';
+    ASSERT (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id IN (c[9], c[10])) = 0;
+
+    -- c11: fallo al crear la cuota (conflicto de un trigger): la baja queda intacta, sin cuota ni oferta.
+    INSERT INTO bajas_solicitudes(alumno_id, estado) VALUES (c[11], 'solicitada') RETURNING id INTO bj;
+    INSERT INTO tareas(origen, entidad_id) VALUES ('baja_solicitada', bj::text);
+    CREATE FUNCTION public._t_falla() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+      IF NEW.notas LIKE 'PAUSA_PROGRAMADA%' AND current_setting('test.falla', true) = '1' THEN RAISE EXCEPTION 'fallo simulado'; END IF; RETURN NEW; END $f$;
+    CREATE TRIGGER zz_falla BEFORE INSERT ON public.suscripciones FOR EACH ROW EXECUTE FUNCTION _t_falla();
+    PERFORM set_config('test.falla', '1', false); PERFORM set_config('test.uid', w[11]::text, false);
+    r := accept_my_pausa_alternativa_baja(c[11], m1, 36750, bj, true);
+    ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'conflicto', r::text;
+    ASSERT (SELECT estado = 'solicitada' AND evitada_at IS NULL AND evitada_motivo IS NULL FROM bajas_solicitudes WHERE id = bj);
+    ASSERT (SELECT estado = 'pendiente' AND cerrada_at IS NULL FROM tareas WHERE entidad_id = bj::text);
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = c[11]) = 1 AND (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = c[11]) = 0;
+    ASSERT (SELECT count(*) FROM audit_log WHERE action = 'baja_reemplazada_por_pausa' AND entity_id = c[11]::text) = 0;
+    PERFORM set_config('test.falla', '0', false);
+    -- Vencimiento: empezado el mes, ni alternativa ni reemplazo.
+    PERFORM set_config('test.hoy', m1::text, false);
+    r := accept_my_pausa_alternativa_baja(c[11], m1, 36750, bj, true); ASSERT NOT (r->>'ok')::boolean, r::text;
+    ASSERT (SELECT estado = 'solicitada' FROM bajas_solicitudes WHERE id = bj);
+    PERFORM set_config('test.hoy', '', false);
+
+    -- Preparación de la concurrencia con baja (c12, sesiones reales fuera de este bloque).
+    UPDATE alumnos SET id = id WHERE false;
+    INSERT INTO alumnos(id, nombre, apellido, estado, user_id, email) VALUES
+      ('00000000-0000-4000-8000-0000000000c2', 'Alumno', 'Concurrente baja', 'activo', '00000000-0000-4000-8000-0000000000d2', 'c2@prueba.invalid'),
+      ('00000000-0000-4000-8000-0000000000c3', 'Alumno', 'Concurrente admin', 'activo', '00000000-0000-4000-8000-0000000000d3', 'c3@prueba.invalid');
+    INSERT INTO suscripciones(alumno_id, plan_id, estado, fecha_inicio, fecha_fin, metodo_pago, mp_status, origen_registro, precio_base, precio_final)
+      SELECT x, pg, 'activa', m0, f0, 'mercadopago', 'approved', 'automatico', 80000, 80000
+      FROM unnest(ARRAY['00000000-0000-4000-8000-0000000000c2','00000000-0000-4000-8000-0000000000c3']::uuid[]) x;
+    INSERT INTO bajas_solicitudes(id, alumno_id, estado) VALUES
+      ('00000000-0000-4000-8000-0000000000b2', '00000000-0000-4000-8000-0000000000c2', 'solicitada'),
+      ('00000000-0000-4000-8000-0000000000b3', '00000000-0000-4000-8000-0000000000c3', 'solicitada');
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
   END;
 
   -- Preparación de la prueba de concurrencia (dos sesiones reales, fuera de este bloque).

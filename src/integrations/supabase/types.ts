@@ -22471,6 +22471,11 @@ export type Database = {
         Returns: string
       }
       _liq_mes_ok: { Args: { p_mes: string }; Returns: boolean }
+      _pausa_alternativa_contexto: {
+        Args: { p_alumno_id: string }
+        Returns: Json
+      }
+      _pausa_alumno_propio: { Args: { p_alumno_id: string }; Returns: boolean }
       _pausa_aplicar_efectos: {
         Args: {
           p_alumno_id: string
@@ -22481,11 +22486,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      _pausa_baja_sustituible: {
+        Args: { p_alumno_id: string; p_baja_id: string; p_ini: string }
+        Returns: string
+      }
       _pausa_hoy: { Args: Record<PropertyKey, never>; Returns: string }
-      _pausa_oferta_estado: {
-        Args: { p_alumno_id: string; p_ini: string }
+      _pausa_oferta_aceptar: {
+        Args: {
+          p_baja_id: string
+          p_consiente: boolean
+          p_oferta_id: string
+          p_periodo: string
+          p_precio: number
+        }
         Returns: Json
       }
+      _pausa_oferta_baja: { Args: { p_oferta_id: string }; Returns: Json }
+      _pausa_oferta_estado:
+        | { Args: { p_alumno_id: string; p_ini: string }; Returns: Json }
+        | {
+            Args: { p_alumno_id: string; p_ini: string; p_omitir_baja: string }
+            Returns: Json
+          }
       _pausa_oferta_propia: { Args: { p_token: string }; Returns: string }
       _portal_access_review_snapshot: {
         Args: { p_alumno_id: string }
@@ -22891,8 +22913,28 @@ export type Database = {
         Args: { p_alumno_id: string }
         Returns: string
       }
+      accept_my_pausa_alternativa_baja: {
+        Args: {
+          p_alumno_id: string
+          p_baja_solicitud_id: string
+          p_consiente: boolean
+          p_periodo: string
+          p_precio: number
+        }
+        Returns: Json
+      }
       accept_my_pausa_oferta: {
         Args: { p_periodo: string; p_precio: number; p_token: string }
+        Returns: Json
+      }
+      accept_my_pausa_oferta_baja: {
+        Args: {
+          p_baja_solicitud_id: string
+          p_consiente: boolean
+          p_periodo: string
+          p_precio: number
+          p_token: string
+        }
         Returns: Json
       }
       accept_my_reservation_terms: {
@@ -23222,6 +23264,10 @@ export type Database = {
       }
       admin_list_trip_camp_extras: {
         Args: { p_event_id: string }
+        Returns: Json
+      }
+      admin_pausa_oferta_baja_enlace: {
+        Args: { p_solicitud_id: string }
         Returns: Json
       }
       admin_pausa_oferta_enlace: {
@@ -24851,6 +24897,10 @@ export type Database = {
         }[]
       }
       get_my_event_benefits: { Args: { p_event_id?: string }; Returns: Json }
+      get_my_pausa_alternativa_baja: {
+        Args: { p_alumno_id: string }
+        Returns: Json
+      }
       get_my_pausa_oferta: { Args: { p_token: string }; Returns: Json }
       get_my_reservation: {
         Args: { _external_token?: string; _reservation_id: string }

@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { RefreshCw, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import ConfirmBajaDialog from "@/components/admin/ConfirmBajaDialog";
 import { bajaProgramada } from "@/lib/bajaEscuela";
+import CopiarEnlacePausaButton from "@/components/admin/CopiarEnlacePausaButton";
 
 type Row = {
   id: string;
@@ -158,12 +159,16 @@ export default function BajasSolicitudesList() {
                   </TableCell>
                   <TableCell className="text-right">
                     {r.estado === "programada" && (
-                      <Button size="sm" variant="outline" className="h-7" onClick={() => { setEvitarRow(r); setEvitarMotivo(""); }}>
-                        <ShieldCheck className="w-3 h-3 mr-1" /> Dejar sin efecto
-                      </Button>
+                      <div className="flex gap-1 justify-end flex-wrap">
+                        <CopiarEnlacePausaButton alumnoId={r.alumno_id} bajaSolicitudId={r.id} />
+                        <Button size="sm" variant="outline" className="h-7" onClick={() => { setEvitarRow(r); setEvitarMotivo(""); }}>
+                          <ShieldCheck className="w-3 h-3 mr-1" /> Dejar sin efecto
+                        </Button>
+                      </div>
                     )}
                     {r.estado === "solicitada" && (
-                      <div className="flex gap-1 justify-end">
+                      <div className="flex gap-1 justify-end flex-wrap">
+                        <CopiarEnlacePausaButton alumnoId={r.alumno_id} bajaSolicitudId={r.id} />
                         <Button size="sm" variant="outline" className="h-7" onClick={() => { setEvitarRow(r); setEvitarMotivo(""); }}>
                           <ShieldCheck className="w-3 h-3 mr-1" /> Retenido
                         </Button>

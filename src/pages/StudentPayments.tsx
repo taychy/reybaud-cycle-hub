@@ -31,6 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import logo from "@/assets/logo.png";
 import BottomNav from "@/components/BottomNav";
 import RequestBajaDialog from "@/components/student/RequestBajaDialog";
+import { PausaAlternativaPendiente } from "@/components/student/PausaAlternativaBaja";
 import { bajaAvisoAlumno, bajaProgramada, type BajaSolicitudLite } from "@/lib/bajaEscuela";
 import type { Tables } from "@/integrations/supabase/types";
 import {
@@ -1386,6 +1387,7 @@ const StudentPayments = () => {
               <p className="text-xs text-muted-foreground">
                 Administración la va a revisar y se contactará con vos. Mientras tanto tus planes siguen activos.
               </p>
+              {!readOnly && <PausaAlternativaPendiente alumnoId={alumno.id} />}
               <Button
                 variant="outline"
                 size="sm"

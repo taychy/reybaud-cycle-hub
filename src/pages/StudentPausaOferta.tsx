@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, PauseCircle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
@@ -9,15 +9,9 @@ import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { formatPrice } from "@/lib/currency";
 import { formatPeriodoPausa } from "@/lib/pausaProgramada";
 import { INSTITUTIONAL_WHATSAPP_URL } from "@/lib/portalPagos";
-import { isPausaOfertaToken, pagarCuotaPath, pausaOfertaBloqueoCopy, type PausaOferta } from "@/lib/pausaOferta";
+import { isPausaOfertaToken, mesPausa, pagarCuotaPath, pausaOfertaBloqueoCopy, pausaReemplazoCopy, type PausaOferta } from "@/lib/pausaOferta";
+import PausaOfertaResumen from "@/components/student/PausaOfertaResumen";
 import logo from "@/assets/logo.png";
-
-const CONDICIONES = [
-  "Durante ese mes no tomás clases.",
-  "Conservás tu lugar y tus grupos para la vuelta.",
-  "Tu plan y tus pagos de este mes no cambian.",
-  "Pagás solo esta cuota, sin débito automático.",
-];
 
 const call = async (fn: string, args: Record<string, unknown>): Promise<PausaOferta> => {
   const { data, error } = await supabase.rpc(fn as any, args as any);
@@ -67,7 +61,11 @@ const StudentPausaOferta = () => {
     setAccepting(true);
     setNotice(null);
     try {
-      const r = await call("accept_my_pausa_oferta", { p_token: token, p_periodo: o.periodo_inicio, p_precio: o.precio });
+      // Reemplazar una baja exige el consentimiento explícito para esa solicitud exacta: el botón bajo el aviso.
+      const r = o.reemplaza_baja && o.baja_solicitud_id
+        ? await call("accept_my_pausa_oferta_baja", { p_token: token, p_periodo: o.periodo_inicio, p_precio: o.precio,
+            p_baja_solicitud_id: o.baja_solicitud_id, p_consiente: true })
+        : await call("accept_my_pausa_oferta", { p_token: token, p_periodo: o.periodo_inicio, p_precio: o.precio });
       if (r.ok && r.oferta_estado === "pendiente_pago" && r.suscripcion_id) {
         navigate(pagarCuotaPath(r.suscripcion_id));
         return;
@@ -109,23 +107,7 @@ const StudentPausaOferta = () => {
             </Box>
           ) : (
             <>
-              {periodo && (
-                <section aria-label="Tu pausa" className="rounded-xl border border-border bg-card p-4 space-y-3">
-                  <div className="flex items-center gap-2 text-foreground">
-                    <PauseCircle className="w-5 h-5 text-primary shrink-0" />
-                    <h2 className="font-heading font-semibold uppercase tracking-wider text-sm">Tu pausa</h2>
-                  </div>
-                  <dl className="space-y-1.5 text-sm">
-                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Mes</dt><dd className="text-foreground text-right">{periodo}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Precio</dt><dd className="text-foreground font-mono text-right">{importe}</dd></div>
-                  </dl>
-                  <ul className="space-y-1.5 text-sm text-muted-foreground">
-                    {CONDICIONES.map((t) => (
-                      <li key={t} className="flex gap-2 items-start"><Check className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" /><span>{t}</span></li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              {periodo && <PausaOfertaResumen periodo={periodo} importe={importe} />}
 
               {estado === "pagada" && (
                 <Box tone="ok"><p><strong>Tu pausa de ese mes ya está paga.</strong> No hay nada más que hacer y no se te cobra de nuevo.</p></Box>
@@ -143,6 +125,11 @@ const StudentPausaOferta = () => {
               {(estado === "disponible" || estado === "pendiente_pago") && (
                 <div className="space-y-3">
                   {notice && <Box tone="warn"><p>{notice}</p></Box>}
+                  {o.reemplaza_baja && o.periodo_inicio && (
+                    <p role="note" className="text-sm rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-foreground">
+                      {pausaReemplazoCopy(mesPausa(o.periodo_inicio), importe)}
+                    </p>
+                  )}
                   {isImpersonating && (
                     <p className="text-xs rounded-lg border border-border bg-card/60 px-3 py-2 text-foreground">
                       <strong>Vista previa.</strong> Solo el alumno puede aceptar su pausa.
@@ -157,6 +144,7 @@ const StudentPausaOferta = () => {
                   <p className="text-xs text-muted-foreground text-center">
                     {estado === "pendiente_pago"
                       ? "Tu cuota de pausa ya está registrada: seguís con el pago de esa misma cuota."
+                      : o.reemplaza_baja ? "Si no aceptás, no cambia nada: tu baja sigue igual."
                       : "Si no aceptás, no cambia nada: tu plan sigue como está."}
                   </p>
                 </div>

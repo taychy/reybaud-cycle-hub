@@ -22,6 +22,11 @@ export interface PausaOferta {
   plan_retorno?: string | null;
   suscripcion_id?: string;
   creada?: boolean;
+  /** La oferta reemplazaría esta solicitud de baja; solo con consentimiento explícito del alumno. */
+  baja_solicitud_id?: string | null;
+  reemplaza_baja?: boolean;
+  baja_reemplazada?: boolean;
+  baja_estado?: string;
 }
 
 export interface PausaOfertaEnlace extends PausaOferta {
@@ -44,6 +49,12 @@ export function pausaOfertaBloqueoCopy(code: string | null | undefined): string 
       return "Tenés el cobro automático activo. Escribinos para revisarlo antes de pausar, así no se te debita ese mes.";
     case "debito_externo":
       return "Antes de tomar tu pausa, Administración tiene que revisar un débito de Mercado Pago asociado a tu cuenta. Escribinos y lo vemos.";
+    case "baja_cambio":
+      return "Tu solicitud de baja cambió desde que se preparó esta pausa. No se hizo ningún cambio: escribinos y lo vemos.";
+    case "consentimiento":
+      return "Para reemplazar tu baja por la pausa necesitamos que lo aceptes expresamente. Tu baja sigue igual.";
+    case "conflicto":
+      return "No pudimos registrar la pausa. Tu baja sigue igual y no se generó ningún cobro. Escribinos y lo revisamos.";
     case "cuota_existente":
       return "Ya hay otra cuota registrada para ese mes. Escribinos y lo revisamos juntos.";
     case "tope_dos_meses":
@@ -56,3 +67,17 @@ export function pausaOfertaBloqueoCopy(code: string | null | undefined): string 
       return "No podemos tomar tu pausa desde acá en este momento. Escribinos y lo revisamos.";
   }
 }
+
+const MESES_PAUSA = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** "2027-01-01" → "enero" (fecha literal, sin zona horaria). */
+export const mesPausa = (periodoInicio: string): string => MESES_PAUSA[Number(periodoInicio.slice(5, 7)) - 1] ?? "";
+
+/** La alternativa se ofrece solo si el servidor la da por disponible (o ya hay una cuota de pausa para retomar). */
+export const pausaAlternativaElegible = (o: PausaOferta | null | undefined): o is PausaOferta =>
+  !!o && o.ok === true && (o.oferta_estado === "disponible" || o.oferta_estado === "pendiente_pago")
+  && !!o.periodo_inicio && !!o.periodo_fin && o.precio != null && !!mesPausa(o.periodo_inicio);
+
+export const pausaAlternativaCopy = (mes: string, importe: string) =>
+  `Pausá ${mes} por ${importe}. Conservás tu lugar y tus grupos, sin clases ese mes.`;
+export const pausaReemplazoCopy = (mes: string, importe: string) =>
+  `Al aceptar, reemplazás tu baja por la pausa de ${mes} y queda una cuota de ${importe} para pagar.`;

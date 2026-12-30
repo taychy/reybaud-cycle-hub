@@ -22,3 +22,24 @@ describe("Enlace de la oferta de pausa", () => {
     expect(pausaOfertaBloqueoCopy("inconsistente")).toContain("Escribinos");
   });
 });
+
+describe("Pausa como alternativa a la baja", () => {
+  it("textos exactos con mes y precio vigentes, y mes literal sin zona horaria", async () => {
+    const m = await import("./pausaOferta");
+    expect(m.mesPausa("2027-01-01")).toBe("enero");
+    expect(m.mesPausa("2026-12-01")).toBe("diciembre");
+    expect(m.pausaAlternativaCopy("enero", "$ 36.750")).toBe("Pausá enero por $ 36.750. Conservás tu lugar y tus grupos, sin clases ese mes.");
+    expect(m.pausaReemplazoCopy("enero", "$ 36.750")).toBe("Al aceptar, reemplazás tu baja por la pausa de enero y queda una cuota de $ 36.750 para pagar.");
+  });
+  it("solo se ofrece si el servidor la da por disponible", async () => {
+    const { pausaAlternativaElegible } = await import("./pausaOferta");
+    const base = { ok: true, periodo_inicio: "2027-01-01", periodo_fin: "2027-01-31", precio: 36750 };
+    expect(pausaAlternativaElegible({ ...base, oferta_estado: "disponible" })).toBe(true);
+    expect(pausaAlternativaElegible({ ...base, oferta_estado: "pendiente_pago" })).toBe(true);
+    for (const e of ["bloqueada", "vencida", "pagada", "en_verificacion", "no_disponible"] as const) {
+      expect(pausaAlternativaElegible({ ...base, oferta_estado: e })).toBe(false);
+    }
+    expect(pausaAlternativaElegible({ ok: true, oferta_estado: "disponible" })).toBe(false);
+    expect(pausaAlternativaElegible(null)).toBe(false);
+  });
+});

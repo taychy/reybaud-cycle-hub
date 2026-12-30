@@ -8,12 +8,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
+import { PausaAlternativaAviso, PausaAlternativaPanel, usePausaAlternativa } from "@/components/student/PausaAlternativaBaja";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   alumnoId: string;
   onSubmitted?: () => void;
+  /** Para pruebas: por defecto abre el pago normal de la cuota de pausa. */
+  onPausaAccepted?: (suscripcionId: string) => void;
 }
 
 const MOTIVOS: { value: string; label: string }[] = [
@@ -26,8 +29,10 @@ const MOTIVOS: { value: string; label: string }[] = [
   { value: "otro", label: "Otro" },
 ];
 
-export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubmitted }: Props) {
-  const [step, setStep] = useState<1 | 2>(1);
+export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubmitted, onPausaAccepted }: Props) {
+  const [step, setStep] = useState<1 | 2 | "pausa">(1);
+  // Alternativa opcional: solo lectura. Si no carga o no es elegible, la baja sigue igual que siempre.
+  const { oferta: pausa } = usePausaAlternativa(alumnoId, open);
   const [motivo, setMotivo] = useState("");
   const [comentario, setComentario] = useState("");
   const [confirma, setConfirma] = useState(false);
@@ -83,10 +88,29 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
                 <li>Sin un período cubierto, la baja rige al aprobarse.</li>
                 <li>Se conservan tu historial y los saldos pendientes. Enviar la solicitud no genera cobros.</li>
               </ul>
+              {pausa && <PausaAlternativaAviso oferta={pausa} onPausar={() => setStep("pausa")} />}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => handleClose(false)}>Cancelar</Button>
-              <Button onClick={() => setStep(2)}>Continuar</Button>
+              <Button onClick={() => setStep(2)}>{pausa ? "Seguir con la baja" : "Continuar"}</Button>
+            </DialogFooter>
+          </>
+        ) : step === "pausa" && pausa ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Pausar un mes</DialogTitle>
+              <DialogDescription>Revisá las condiciones antes de aceptar. No se registra ninguna baja.</DialogDescription>
+            </DialogHeader>
+            <PausaAlternativaPanel alumnoId={alumnoId} oferta={pausa} onBack={() => setStep(1)} onAccepted={onPausaAccepted} />
+          </>
+        ) : step === "pausa" ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Pausar un mes</DialogTitle>
+              <DialogDescription>La pausa ya no está disponible. No se hizo ningún cambio.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setStep(1)}>Atrás</Button>
             </DialogFooter>
           </>
         ) : (

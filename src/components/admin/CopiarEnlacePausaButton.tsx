@@ -7,11 +7,19 @@ import { formatPrice } from "@/lib/currency";
 import { formatPeriodoPausa, pausaBloqueoCopy } from "@/lib/pausaProgramada";
 import { pausaOfertaUrl, type PausaOfertaEnlace } from "@/lib/pausaOferta";
 
+const rpcEnlace = async (fn: string, args: Record<string, unknown>) => {
+  const { data, error } = await supabase.rpc(fn as any, args as any);
+  if (error) throw new Error(error.message);
+  return data as unknown as PausaOfertaEnlace | null;
+};
+
 /**
  * Crea o reutiliza el enlace personal de pausa del próximo mes y lo copia. No genera ninguna cuota ni envía nada:
  * la cuota recién se crea cuando el propio alumno acepta desde su cuenta.
+ * Con `bajaSolicitudId` (fila de la solicitud), o si el alumno tiene una baja abierta (ficha), el enlace queda atado a
+ * esa solicitud exacta: generarlo no cambia la baja; solo el alumno, al aceptar, la reemplaza por la pausa.
  */
-export default function CopiarEnlacePausaButton({ alumnoId }: { alumnoId: string }) {
+export default function CopiarEnlacePausaButton({ alumnoId, bajaSolicitudId }: { alumnoId: string; bajaSolicitudId?: string }) {
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState<string | null>(null);
   const inflight = useRef(false);
@@ -22,9 +30,17 @@ export default function CopiarEnlacePausaButton({ alumnoId }: { alumnoId: string
     setBusy(true);
     setManual(null);
     try {
-      const { data, error } = await supabase.rpc("admin_pausa_oferta_enlace" as any, { p_alumno_id: alumnoId } as any);
-      if (error) throw new Error(error.message);
-      const r = data as unknown as PausaOfertaEnlace | null;
+      let r = bajaSolicitudId
+        ? await rpcEnlace("admin_pausa_oferta_baja_enlace", { p_solicitud_id: bajaSolicitudId })
+        : await rpcEnlace("admin_pausa_oferta_enlace", { p_alumno_id: alumnoId });
+      if (!bajaSolicitudId && r && !r.ok && r.bloqueo === "baja") {
+        // Ficha: hay una baja abierta. El enlace se ata a esa solicitud exacta de este alumno.
+        const found = await supabase.from("bajas_solicitudes").select("id")
+          .eq("alumno_id", alumnoId).in("estado", ["solicitada", "programada"])
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        const bajaId = found?.data?.id;
+        if (bajaId) r = await rpcEnlace("admin_pausa_oferta_baja_enlace", { p_solicitud_id: bajaId });
+      }
       if (!r || !r.ok || !r.token) {
         toast.error("No se generó el enlace de pausa", {
           description: r?.oferta_estado === "bloqueada" && r.bloqueo !== "inconsistente"
@@ -35,7 +51,8 @@ export default function CopiarEnlacePausaButton({ alumnoId }: { alumnoId: string
       }
       const url = pausaOfertaUrl(r.token);
       const resumen = `${formatPeriodoPausa(r.periodo_inicio!, r.periodo_fin!)} · ${formatPrice(Number(r.precio), r.moneda || "ARS")}`;
-      const nota = r.oferta_estado === "pagada" ? "La pausa de ese mes ya está paga."
+      const nota = r.reemplaza_baja ? "La baja no cambia: solo se reemplaza por la pausa si el alumno acepta desde su cuenta."
+        : r.oferta_estado === "pagada" ? "La pausa de ese mes ya está paga."
         : r.oferta_estado === "disponible" ? "Todavía no se generó ninguna cuota: se crea cuando el alumno acepta."
         : "Ya hay una cuota de pausa para ese mes: el alumno la paga desde el enlace.";
       try {

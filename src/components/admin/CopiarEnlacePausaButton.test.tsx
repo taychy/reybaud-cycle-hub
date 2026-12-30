@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CopiarEnlacePausaButton from "./CopiarEnlacePausaButton";
 
 const rpc = vi.hoisted(() => vi.fn());
+const bajaLookup = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), message: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+vi.mock("@/integrations/supabase/client", () => {
+  const chain: any = { select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain, maybeSingle: () => bajaLookup() };
+  return { supabase: { rpc, from: () => chain } };
+});
 vi.mock("sonner", () => ({ toast }));
 
 const token = "b".repeat(64);
@@ -16,7 +20,7 @@ beforeEach(() => {
   writeText.mockReset(); writeText.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 });
-afterEach(() => { cleanup(); rpc.mockReset(); Object.values(toast).forEach((f) => f.mockReset()); });
+afterEach(() => { cleanup(); rpc.mockReset(); bajaLookup.mockReset(); Object.values(toast).forEach((f) => f.mockReset()); });
 
 describe("Copiar enlace de pausa (ficha de Administración)", () => {
   it("copia el enlace personal del dominio de la app y solo pide el enlace de ese alumno", async () => {
@@ -66,5 +70,28 @@ describe("Copiar enlace de pausa (ficha de Administración)", () => {
     render(<CopiarEnlacePausaButton alumnoId="alumno-ficticio" />);
     fireEvent.click(screen.getByRole("button"));
     expect(await screen.findByLabelText("Enlace de pausa")).toHaveValue(`https://reybaud-app.com/alumno/pausa/${token}`);
+  });
+
+  it("desde la fila de la solicitud: el enlace queda atado a esa baja exacta y avisa que la baja no cambia", async () => {
+    rpc.mockResolvedValue({ data: { ...oferta, reemplaza_baja: true, baja_solicitud_id: "baja-ficticia", baja_estado: "solicitada" }, error: null });
+    render(<CopiarEnlacePausaButton alumnoId="alumno-ficticio" bajaSolicitudId="baja-ficticia" />);
+    fireEvent.click(screen.getByRole("button", { name: "Copiar enlace de pausa" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`https://reybaud-app.com/alumno/pausa/${token}`));
+    expect(rpc.mock.calls).toEqual([["admin_pausa_oferta_baja_enlace", { p_solicitud_id: "baja-ficticia" }]]);
+    expect(toast.success.mock.calls[0][1].description).toContain("La baja no cambia");
+    expect(writeText.mock.calls[0][0]).not.toContain("baja-ficticia");
+  });
+
+  it("desde la ficha con una baja abierta: usa la solicitud de ese alumno; si no es elegible, no copia nada", async () => {
+    rpc.mockImplementation((name: string) => Promise.resolve(name === "admin_pausa_oferta_enlace"
+      ? { data: { ok: false, oferta_estado: "bloqueada", bloqueo: "baja" }, error: null }
+      : { data: { ok: false, oferta_estado: "bloqueada", bloqueo: "baja_no_elegible" }, error: null }));
+    bajaLookup.mockResolvedValue({ data: { id: "baja-de-la-ficha" }, error: null });
+    render(<CopiarEnlacePausaButton alumnoId="alumno-ficticio" />);
+    fireEvent.click(screen.getByRole("button", { name: "Copiar enlace de pausa" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(rpc.mock.calls[1]).toEqual(["admin_pausa_oferta_baja_enlace", { p_solicitud_id: "baja-de-la-ficha" }]);
+    expect(toast.error.mock.calls[0][1].description).toContain("no admite la pausa como alternativa");
+    expect(writeText).not.toHaveBeenCalled();
   });
 });
