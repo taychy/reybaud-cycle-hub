@@ -1,5 +1,5 @@
 -- Prueba sintética (sin datos personales): SOLO en una base local descartable. Debe imprimir PAUSA_OFERTA_SQL_OK.
--- Uso: psql -v mirrors=sql/pending/pausa_programada_mensual.mirrors.sql -v mig=sql/pending/pausa_programada_mensual.sql -v mig2=sql/pending/pausa_oferta_individual.sql -f este_archivo
+-- Uso: psql -v mirrors=sql/pending/pausa_programada_mensual.mirrors.sql -v mig=sql/pending/pausa_programada_mensual.sql -v mig2=sql/pending/pausa_oferta_individual.sql -v mig3=sql/pending/pausa_oferta_debito_externo.sql -f este_archivo
 \set ON_ERROR_STOP on
 CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE SCHEMA auth;
@@ -34,6 +34,10 @@ $$ SELECT COALESCE(nullif(current_setting('test.hoy', true), '')::date, (now() A
 CREATE SCHEMA private;
 CREATE FUNCTION auth.email() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.email', true), '') $$;
 \i :mig2
+ALTER TABLE public.suscripciones ADD COLUMN mp_preapproval_id text, ADD COLUMN mp_preapproval_status text;
+CREATE TABLE public.mp_preapprovals(preapproval_id text PRIMARY KEY, alumno_id uuid, plan_id uuid, payer_email text,
+  estado text NOT NULL DEFAULT 'detectado' CHECK (estado IN ('detectado','confirmado','ignorado')), origen_alumno text);
+\i :mig3
 
 DO $t$
 DECLARE
@@ -228,6 +232,78 @@ BEGIN
   r2 := admin_pausa_oferta_enlace(a[2]); ASSERT r2->>'periodo_inicio' = '2028-02-01' AND r2->>'periodo_fin' = '2028-02-29' AND r2->>'token' <> r->>'token', r2::text;
   ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = a[2]) = 1;
   PERFORM set_config('test.hoy', '', false);
+
+  -- Débito recurrente externo de Mercado Pago (mp_preapprovals): indicio sin baja verificada → revisión de Administración.
+  DECLARE
+    b uuid[] := ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 6));
+    v uuid[] := ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 6));
+    tk text; sb uuid;
+  BEGIN
+    INSERT INTO alumnos(id, nombre, apellido, estado, user_id, email)
+      SELECT b[i], 'Alumno', 'Debito ' || i, 'activo', v[i], 'debito' || i || '@prueba.invalid' FROM generate_series(1, 6) i;
+    INSERT INTO suscripciones(alumno_id, plan_id, estado, fecha_inicio, fecha_fin, metodo_pago, mp_status, origen_registro, precio_base, precio_final)
+      SELECT b[i], pg, 'activa', m0, f0, 'mercadopago', 'approved', 'automatico', 80000, 80000 FROM generate_series(1, 6) i;
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+
+    -- b1: recurrencia confirmada y vinculada antes del enlace: no se genera (auto_cobro_activo no la refleja).
+    INSERT INTO mp_preapprovals(preapproval_id, alumno_id, plan_id, estado, origen_alumno) VALUES ('pre-b1', b[1], pg, 'confirmado', 'confirmado_admin');
+    ASSERT (SELECT NOT COALESCE(bool_or(auto_cobro_activo), false) FROM suscripciones WHERE alumno_id = b[1]);
+    r := admin_pausa_oferta_enlace(b[1]);
+    ASSERT NOT (r->>'ok')::boolean AND r->>'oferta_estado' = 'bloqueada' AND r->>'bloqueo' = 'debito_externo' AND NOT (r ? 'token'), r::text;
+    ASSERT (SELECT count(*) FROM private.pausa_ofertas WHERE alumno_id = b[1]) = 0;
+
+    -- b3: recurrencia no vinculada a ningún alumno (aunque el correo coincida) y b4: vinculada pero ignorada → no bloquean.
+    INSERT INTO mp_preapprovals(preapproval_id, alumno_id, payer_email, estado) VALUES ('pre-b3', NULL, 'debito3@prueba.invalid', 'detectado');
+    INSERT INTO mp_preapprovals(preapproval_id, alumno_id, estado) VALUES ('pre-b4', b[4], 'ignorado');
+    r := admin_pausa_oferta_enlace(b[3]); ASSERT (r->>'ok')::boolean AND r->>'oferta_estado' = 'disponible', r::text;
+    r := admin_pausa_oferta_enlace(b[4]); ASSERT (r->>'ok')::boolean AND r->>'oferta_estado' = 'disponible', r::text;
+    PERFORM set_config('test.uid', v[4]::text, false); PERFORM set_config('test.admin', '0', false);
+    r := accept_my_pausa_oferta(r->>'token', m1, 36750); ASSERT (r->>'ok')::boolean AND (r->>'creada')::boolean, r::text;
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = b[4] AND plan_id = pp) = 1;
+
+    -- b2: recurrencia detectada y vinculada después del enlace: ni leer como disponible ni aceptar; nada se crea.
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    tk := admin_pausa_oferta_enlace(b[2])->>'token'; ASSERT tk IS NOT NULL;
+    INSERT INTO mp_preapprovals(preapproval_id, alumno_id, estado, origen_alumno) VALUES ('pre-b2', b[2], 'detectado', 'sugerido_sync');
+    ASSERT admin_pausa_oferta_enlace(b[2])->>'bloqueo' = 'debito_externo';
+    PERFORM set_config('test.uid', v[2]::text, false); PERFORM set_config('test.admin', '0', false);
+    r := get_my_pausa_oferta(tk); ASSERT r->>'oferta_estado' = 'bloqueada' AND r->>'bloqueo' = 'debito_externo', r::text;
+    r := accept_my_pausa_oferta(tk, m1, 36750); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'debito_externo', r::text;
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = b[2]) = 1;
+    ASSERT (SELECT accepted_at IS NULL AND suscripcion_id IS NULL FROM private.pausa_ofertas WHERE alumno_id = b[2]);
+    -- Administración la revisa y la ignora: el mismo enlace vuelve a servir; aceptación = una sola cuota.
+    UPDATE mp_preapprovals SET estado = 'ignorado' WHERE preapproval_id = 'pre-b2';
+    ASSERT get_my_pausa_oferta(tk)->>'oferta_estado' = 'disponible';
+    r := accept_my_pausa_oferta(tk, m1, 36750);
+    ASSERT (r->>'ok')::boolean AND (r->>'creada')::boolean AND r->>'oferta_estado' = 'pendiente_pago', r::text;
+    sb := (r->>'suscripcion_id')::uuid;
+    -- Reintento con un indicio que reaparece: bloqueado, sin otra cuota y sin tocar la existente.
+    UPDATE mp_preapprovals SET estado = 'confirmado' WHERE preapproval_id = 'pre-b2';
+    r := accept_my_pausa_oferta(tk, m1, 36750); ASSERT NOT (r->>'ok')::boolean AND r->>'bloqueo' = 'debito_externo', r::text;
+    ASSERT get_my_pausa_oferta(tk)->>'bloqueo' = 'debito_externo';
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = b[2] AND plan_id = pp) = 1;
+    ASSERT (SELECT estado = 'pendiente' AND cancelada_at IS NULL AND precio_final = 36750 FROM suscripciones WHERE id = sb);
+    -- Resuelto: el reintento recupera la misma cuota.
+    UPDATE mp_preapprovals SET estado = 'ignorado' WHERE preapproval_id = 'pre-b2';
+    r := accept_my_pausa_oferta(tk, m1, 36750);
+    ASSERT (r->>'ok')::boolean AND NOT (r->>'creada')::boolean AND (r->>'suscripcion_id')::uuid = sb, r::text;
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = b[2] AND plan_id = pp) = 1;
+    -- Ya pagada: se informa pagada sin cobrar, aunque reaparezca el indicio.
+    UPDATE suscripciones SET estado = 'activa', metodo_pago = 'mercadopago', mp_status = 'approved' WHERE id = sb;
+    UPDATE mp_preapprovals SET estado = 'confirmado' WHERE preapproval_id = 'pre-b2';
+    ASSERT accept_my_pausa_oferta(tk, m1, 36750)->>'oferta_estado' = 'pagada';
+    ASSERT (SELECT count(*) FROM suscripciones WHERE alumno_id = b[2]) = 2;
+
+    -- b5: preapproval activo en una suscripción (autorizado) bloquea; b6: dado de baja en Mercado Pago, no.
+    UPDATE suscripciones SET mp_preapproval_id = 'pre-b5', mp_preapproval_status = 'Authorized' WHERE alumno_id = b[5];
+    UPDATE suscripciones SET mp_preapproval_id = 'pre-b6', mp_preapproval_status = 'cancelled' WHERE alumno_id = b[6];
+    PERFORM set_config('test.uid', adm::text, false); PERFORM set_config('test.admin', '1', false);
+    ASSERT admin_pausa_oferta_enlace(b[5])->>'bloqueo' = 'debito_externo';
+    r := admin_pausa_oferta_enlace(b[6]); ASSERT (r->>'ok')::boolean AND r->>'oferta_estado' = 'disponible', r::text;
+    -- La programación manual de Administración no cambia.
+    r := admin_programar_pausa_mensual(b[1], m1, 36750, false); ASSERT r->>'bloqueo' IS DISTINCT FROM 'debito_externo', r::text;
+    ASSERT NOT has_function_privilege('authenticated', 'public._pausa_oferta_estado(uuid,date)', 'EXECUTE');
+  END;
 
   -- Preparación de la prueba de concurrencia (dos sesiones reales, fuera de este bloque).
   PERFORM admin_pausa_oferta_enlace('00000000-0000-4000-8000-0000000000c1');

@@ -42,6 +42,8 @@ export function pausaOfertaBloqueoCopy(code: string | null | undefined): string 
       return "Tenés una baja en trámite. La pausa no la reemplaza sola: escribinos y lo revisamos con vos antes de hacer cualquier cambio.";
     case "cobro_automatico":
       return "Tenés el cobro automático activo. Escribinos para revisarlo antes de pausar, así no se te debita ese mes.";
+    case "debito_externo":
+      return "Antes de tomar tu pausa, Administración tiene que revisar un débito de Mercado Pago asociado a tu cuenta. Escribinos y lo vemos.";
     case "cuota_existente":
       return "Ya hay otra cuota registrada para ese mes. Escribinos y lo revisamos juntos.";
     case "tope_dos_meses":

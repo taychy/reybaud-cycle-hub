@@ -45,6 +45,8 @@ export function pausaBloqueoCopy(code: string | null | undefined, detalle?: stri
       return "El alumno está inactivo. Reactivalo antes de programar una pausa.";
     case "cobro_automatico":
       return "El alumno tiene cobro automático activo. Desactivalo primero para que no se debite el mes pausado.";
+    case "debito_externo":
+      return "Hay un débito recurrente de Mercado Pago vinculado a este alumno sin baja verificada. Revisalo en Pagos > Recurrentes MP antes de ofrecer la pausa.";
     case "tope_dos_meses":
       return "Ya lleva dos meses seguidos de pausa, que es el máximo.";
     case "periodo_cambio":

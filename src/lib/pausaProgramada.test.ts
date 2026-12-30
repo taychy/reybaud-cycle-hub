@@ -13,6 +13,7 @@ describe("pausaProgramada", () => {
     expect(pausaBloqueoCopy("cuota_existente", "Grupal 2x")).toContain("Grupal 2x");
     expect(pausaBloqueoCopy("baja")).toContain("baja");
     expect(pausaBloqueoCopy("cobro_automatico")).toContain("cobro automático");
+    expect(pausaBloqueoCopy("debito_externo")).toContain("sin baja verificada");
     expect(pausaBloqueoCopy("tope_dos_meses")).toContain("dos meses");
     expect(pausaBloqueoCopy("otro")).toContain("No se puede programar");
   });

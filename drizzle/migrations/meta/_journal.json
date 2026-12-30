@@ -1443,6 +1443,13 @@
       "when": 1798647550796,
       "tag": "0205_pausa_oferta_individual",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798648020659,
+      "tag": "0206_pausa_oferta_debito_externo",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@ describe("Enlace de la oferta de pausa", () => {
   it("la baja y el débito automático piden revisión, nunca una sustitución automática", () => {
     expect(pausaOfertaBloqueoCopy("baja")).toContain("baja en trámite");
     expect(pausaOfertaBloqueoCopy("cobro_automatico")).toContain("cobro automático");
+    expect(pausaOfertaBloqueoCopy("debito_externo")).toContain("Administración tiene que revisar");
     expect(pausaOfertaBloqueoCopy("inconsistente")).toContain("Escribinos");
   });
 });
