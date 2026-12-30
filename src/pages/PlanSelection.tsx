@@ -1151,7 +1151,7 @@ const PlanSelection = () => {
             otherDetail={otherMethodDetail}
             upgradeFromSubId={isUpgradeFlow ? upgradeFromSubId : null}
             overrideFechaFin={selectedPlan.categoria === "pausa" ? pausaFechaRegreso : null}
-            periodo={selectedPlan.categoria === "pausa" ? null : purchasePeriod}
+            periodo={selectedPlan.categoria === "pausa" && !advance?.subId ? null : purchasePeriod}
             periodoExplicito={!!advance || !!chosenPeriod}
             onProcessing={setProcessing}
           />
@@ -1679,12 +1679,12 @@ const PlanSelection = () => {
               discountValue={selectedDiscount.discount?.valor}
               discountType={selectedDiscount.discount?.tipo}
               periodoLabel={
-                selectedPlan.categoria === "pausa" || (!advance && selectedPlan.frecuencia !== "mensual")
+                (selectedPlan.categoria === "pausa" && !advance?.subId) || (!advance && selectedPlan.frecuencia !== "mensual")
                   ? null
                   : monthLabel(purchasePeriod.fechaInicio)
               }
-              periodoInicio={selectedPlan.categoria === "pausa" ? null : purchasePeriod.fechaInicio}
-              periodoFin={selectedPlan.categoria === "pausa" ? null : purchasePeriod.fechaFin}
+              periodoInicio={selectedPlan.categoria === "pausa" && !advance?.subId ? null : purchasePeriod.fechaInicio}
+              periodoFin={selectedPlan.categoria === "pausa" && !advance?.subId ? null : purchasePeriod.fechaFin}
               processing={processing || !paymentReady}
               onConfirm={handleConfirm}
               onBack={() => setStep("select-method")}

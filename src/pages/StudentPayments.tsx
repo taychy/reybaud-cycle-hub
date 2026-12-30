@@ -1,3 +1,4 @@
+import { PAUSA_COVER_ESTADOS } from "../../supabase/functions/renew-monthly-subscriptions/pausa-cover";
 import { advanceState } from "@/lib/advanceCheckout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@/lib/currency";
@@ -731,7 +732,7 @@ const StudentPayments = () => {
       const { data: taken, error: takenErr } = await supabase.from("suscripciones")
         .select("id, plan_id, planes(categoria)")
         .eq("alumno_id", alumno.id).is("cancelada_at", null)
-        .in("estado", ["activa", "pendiente", "pendiente_verificacion", "pago_pendiente", "acceso_pausado"])
+        .in("estado", PAUSA_COVER_ESTADOS)
         .lte("fecha_inicio", row.fechaFin).gte("fecha_fin", row.fechaInicio);
       if (takenErr) { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY.incierta }); return; }
       const clash = ((taken as any[]) ?? []).some((t) => t.planes?.categoria === "pausa" || activityKey({ plan_id: t.plan_id, plan: t.planes }) === row.activity);
@@ -1050,7 +1051,7 @@ const StudentPayments = () => {
                       const dLeft = daysUntil(sub.fecha_fin);
                       if (dLeft === null || dLeft < 0 || dLeft > EARLY_RENEWAL_WINDOW_DAYS) return null;
                       // El mes siguiente de esta actividad ya está en «Próximos meses»: una sola acción, sin renovar otro plan encima.
-                      const nextRow = upcoming.rows.find((r) => r.activity === activityKey(sub));
+                      const nextRow = upcoming.rows.find((r) => r.activity === activityKey(sub) || (r.subId && subscriptions.some((s) => s.id === r.subId && s.plan?.categoria === "pausa")));
                       if (isMensualidad(sub) && nextRow && (nextRow.kind === "existente" || !hasRealAutoCharge(sub))) return null;
                       const startEarlyRenewal = () => goToCheckout(false);
                       return hasRealAutoCharge(sub) ? (

@@ -153,3 +153,50 @@ describe("guardas compartidas", () => {
     expect(isFuturePeriod(null, today)).toBe(false);
   });
 });
+
+describe("Pausas mensuales en el portal", () => {
+  const pausa = sub({
+    id: "pa-ene", plan_id: "reducido", effective: "pendiente",
+    plan: { nombre: "Plan reducido 50%", categoria: "pausa", moneda: "ARS" },
+    fecha_inicio: "2027-01-01", fecha_fin: "2027-01-31", precio_base: 36750, precio_final: 36750,
+  });
+  const saldo = pend({ suscripcion_id: pausa.id, plan_id: pausa.plan_id, importe: 36750, saldo: 36750 });
+  const lista = (subs: UpcomingSub[], pendientes: PendienteMensualidad[] | null = [saldo]) =>
+    buildUpcomingMonths({ subs, pendientes, today, months: 3, tarifa });
+
+  it("paga enero con el ID e importe de la pausa y mantiene febrero en espera", () => {
+    const rows = lista([dic, pausa]);
+    expect(rows[0]).toMatchObject({
+      kind: "existente", subId: pausa.id, planId: pausa.plan_id, sourceSubId: null, amount: 36750,
+      fechaInicio: pausa.fecha_inicio, fechaFin: pausa.fecha_fin, estado: "pendiente", action: { type: "pay" },
+    });
+    expect(rows[1]).toMatchObject({ planId: PL, action: { type: "anterior", label: "enero 2027" } });
+    expect(rows.filter(r => r.action.type === "pay")).toHaveLength(1);
+    expect(lista([pausa])).toHaveLength(1);
+  });
+
+  it("dos pausas conciliadas cubren enero y febrero sin ofrecer pago ni plan grupal", () => {
+    const jan = { ...pausa, effective: "conciliado" };
+    const feb = { ...jan, id: "pa-feb", fecha_inicio: "2027-02-01", fecha_fin: "2027-02-28" };
+    const rows = lista([dic, jan, feb], []);
+    expect(rows.slice(0, 2).map(r => [r.subId, r.estado, r.action.type])).toEqual([
+      [jan.id, "pausa", "none"], [feb.id, "pausa", "none"],
+    ]);
+    expect(rows[2]).toMatchObject({ planId: PL, fechaInicio: "2027-03-01", action: { type: "pay" } });
+    expect(lista([dic, ene, jan], [pend({})])[0].action.type).toBe("none");
+    expect(lista([dic, { ...jan, cancelada_at: today }], [])[0]).toMatchObject({ planId: PL, action: { type: "pay" } });
+  });
+
+  it("la pausa no se duplica con dos actividades, ni se paga sin saldo confirmado o con conflicto", () => {
+    const pista = sub({ id: "pista", plan_id: "pista", plan: { nombre: "Pista", categoria: "pista" } });
+    const rows = lista([pista, dic, pausa]);
+    expect(rows.filter(r => r.fechaInicio === pausa.fecha_inicio)).toHaveLength(1);
+    expect(rows.filter(r => r.action.type === "pay").map(r => r.subId)).toEqual([pausa.id]);
+    for (const pendientes of [null, [], [{ ...saldo, saldo: 20000 }], [{ ...saldo, importe: 40000, saldo: 40000 }]]) {
+      expect(lista([dic, pausa], pendientes)[0].action.type).toBe("coordinar");
+    }
+    expect(lista([dic, pausa, ene])[0].action.type).toBe("coordinar");
+    expect(lista([dic, { ...pausa, effective: "pendiente_verificacion" }])[0].action.type).toBe("none");
+    expect(lista([{ ...dic, autoCharge: true }, pausa])[0].action.type).toBe("none");
+  });
+});
