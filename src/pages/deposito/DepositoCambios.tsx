@@ -4,14 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger, useNavigationTab } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, ScanLine, Plus, Package, Undo2 } from "lucide-react";
-import ScanCambioDialog from "@/components/deposito/ScanCambioDialog";
+import { Loader2, Plus, Package, Undo2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { esPruebaParaPreparar } from "@/lib/pruebasPreparacion";
 import CambiosPreparacionSection from "@/components/deposito/CambiosPreparacionSection";
 import RegistrarCambioPresencialDialog from "@/components/deposito/RegistrarCambioPresencialDialog";
 import { formatVariante } from "@/lib/productQr";
 import { estadoCambioClass, estadoCambioLabel } from "@/lib/cambios";
 import {
-  alertaAntiguedad, diasAfuera, esPrueba, esPruebaActiva,
+  alertaAntiguedad, diasAfuera, esPrueba,
   resultadoClass, resultadoLabel, tipoRegistro,
 } from "@/lib/pruebas";
 import { esSustitucionFaltaStock } from "@/lib/faltaStock";
@@ -24,21 +25,25 @@ const DepositoCambios = () => {
   const [detail, setDetail] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useNavigationTab<"pendientes" | "esperando" | "listos" | "pruebas" | "cerrados">("tab", "pendientes", ["pendientes","esperando","listos","pruebas","cerrados"]);
-  const [scanFor, setScanFor] = useState<any | null>(null);
-  const [defineFor, setDefineFor] = useState<any | null>(null);
   const [presencialOpen, setPresencialOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const { toast } = useToast();
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     // Misma fuente que Admin: traemos todos los estados y separamos por bucket
     // para que Depósito no parezca que "le faltan casos".
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("store_cambios" as any)
       .select("*, producto:store_products!store_cambios_producto_id_fkey(name, image_url), alumnos(nombre, apellido)")
       .order("created_at", { ascending: false });
-    setItems((data as any[]) || []);
+    if (error) {
+      toast({ title: "No se pudo actualizar el seguimiento", description: error.message, variant: "destructive" });
+    } else {
+      const rows = (data as any[]) || [];
+      setItems(rows);
+      setDetail((current: any) => current ? rows.find((c) => c.id === current.id) || null : null);
+    }
     setLoading(false);
   };
 
@@ -46,30 +51,22 @@ const DepositoCambios = () => {
 
   const buckets = useMemo(() => {
     const cambios = items.filter((c) => tipoRegistro(c) !== "prueba");
-    const abiertos = cambios.filter((c) => ["aprobado", "en_deposito", "listo_retiro"].includes(c.estado));
-    const preparo = (c: any) => !!c.preparado_at || ["enviado", "entregado"].includes(c.reemplazo_estado);
+    const abiertos = cambios.filter((c) => !c.cerrado_at && ["aprobado", "en_deposito", "listo_retiro"].includes(c.estado));
+    const preparo = (c: any) => !!c.preparado_at || !!c.reemplazo_entregado_at || ["preparado", "enviado", "entregado"].includes(c.reemplazo_estado);
     const devolvio = (c: any) => esSustitucionFaltaStock(c) || !!c.recibido_en;
     return {
       pendientes: abiertos.filter((c) => !esSustitucionFaltaStock(c) && !devolvio(c)),
       sustituciones: abiertos.filter((c) => esSustitucionFaltaStock(c) && !preparo(c)),
       esperando: abiertos.filter((c) => devolvio(c) && !preparo(c) && !esSustitucionFaltaStock(c)),
       listoRetiro: abiertos.filter((c) => devolvio(c) && preparo(c)),
-      cerrados: cambios.filter((c) => ["entregado", "rechazado", "cancelado"].includes(c.estado)),
-      pruebasActivas: items.filter(esPruebaActiva),
-      pruebasCerradas: items.filter((c) => esPrueba(c) && !esPruebaActiva(c)),
+      cerrados: cambios.filter((c) => c.cerrado_at || ["entregado", "rechazado", "cancelado"].includes(c.estado)),
+      pruebasActivas: items.filter(esPruebaParaPreparar),
+      pruebasCerradas: items.filter((c) => esPrueba(c) && !esPruebaParaPreparar(c)),
     };
   }, [items]);
 
-  const marcarEntregado = async (id: string) => {
-    const { error } = await supabase.rpc("transition_cambio_estado" as any, {
-      p_id: id, p_nuevo_estado: "entregado", p_nota: "Entregado al alumno desde depósito",
-    });
-    if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
-    toast({ title: "Cambio entregado" });
-    load();
-  };
-
   const recibirPrueba = async (id: string) => {
+    if (!window.confirm("Confirmás que recibiste físicamente la prenda de prueba?")) return;
     setBusy(id);
     const { error } = await supabase.rpc("prueba_devolver" as any, { p_cambio_id: id, p_nota: null });
     setBusy(null);
@@ -81,7 +78,7 @@ const DepositoCambios = () => {
   const renderItem = (c: any) => {
     const esSust = esSustitucionFaltaStock(c);
     const devuelta = esSust || !!c.recibido_en;
-    const preparado = !!c.preparado_at || ["enviado","entregado"].includes(c.reemplazo_estado);
+    const preparado = !!c.preparado_at || !!c.reemplazo_entregado_at || ["preparado","enviado","entregado"].includes(c.reemplazo_estado);
     return (
     <div key={c.id} className="rounded-xl border border-border bg-card p-3 space-y-2">
       <div className="flex items-start justify-between gap-2">
@@ -118,7 +115,7 @@ const DepositoCambios = () => {
           {esSust ? "No requiere devolución" : devuelta ? "Devolución recibida" : "Devolución pendiente"}
         </Badge>
         <Badge variant="outline" className={preparado ? "text-green-400 border-green-500/40" : "text-amber-400 border-amber-500/40"}>
-          {preparado ? "Reemplazo preparado" : "Reemplazo pendiente"}
+          {c.reemplazo_entregado_at || c.reemplazo_estado === "entregado" ? "Reemplazo entregado" : preparado ? "Reemplazo preparado" : "Reemplazo pendiente"}
         </Badge>
         {!devuelta && c.stock_devuelto_at && !esSust && (
           <Badge variant="destructive">Verificar stock: ingreso sin recepción</Badge>
@@ -132,7 +129,7 @@ const DepositoCambios = () => {
 
 
   const renderPrueba = (c: any) => {
-    const activa = esPruebaActiva(c);
+    const activa = esPruebaParaPreparar(c);
     const dias = diasAfuera(c);
     const alerta = alertaAntiguedad(dias);
     return (
@@ -144,8 +141,8 @@ const DepositoCambios = () => {
               {c.alumnos?.nombre} {c.alumnos?.apellido} · {formatVariante(c.variante_origen)}
             </p>
             <p className="text-[11px] text-muted-foreground">
-              Salió el {new Date(c.prueba_salida_at || c.created_at).toLocaleDateString("es-AR")}
-              {activa && (
+              {c.prueba_salida_at ? "Salida" : "Registro"} · {new Date(c.prueba_salida_at || c.created_at).toLocaleDateString("es-AR")}
+              {activa && c.prueba_salida_at && (
                 <span className={alerta === "critico" ? " text-destructive font-semibold" : alerta === "atencion" ? " text-amber-400" : ""}>
                   {" "}· {dias}d afuera
                 </span>
@@ -172,23 +169,26 @@ const DepositoCambios = () => {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-heading font-bold uppercase tracking-wider">Cambios</h1>
-          <p className="text-sm text-muted-foreground">Seguimiento e historial. La preparación operativa de cambios y sustituciones se gestiona desde Ventas → Pedidos.</p>
+          <p className="text-sm text-muted-foreground">Seguimiento, devoluciones e historial.</p>
         </div>
         <Button size="sm" onClick={() => setPresencialOpen(true)}>
           <Plus className="w-4 h-4 mr-1" /> Recibir presencial
         </Button>
       </div>
 
-      <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
-        Gestioná el cambio desde acá: prepará el reemplazo, imprimí su etiqueta QR y cargalo en camioneta. La devolución original queda pendiente hasta que la recibas.
+      <div className="flex flex-wrap gap-3 items-center justify-between rounded-lg border border-primary/30 bg-primary/5 p-3">
+        <p className="text-sm flex-1 min-w-[195px]">
+          Abrí el detalle para recibir una devolución. En Pendientes podés preparar los reemplazos junto con las ventas y las pruebas.
+        </p>
+        <Button asChild variant="outline">
+          <Link to="/deposito/ventas?tab=pendientes"><Package className="w-4 h-4 mr-2" /> Ver pendientes</Link>
+        </Button>
       </div>
 
-      <CambiosPreparacionSection />
-
       <Tabs navigation={{ param: "tab", defaultValue: "pendientes" }} value={tab} onValueChange={(v) => setTab(v as any)}>
-        <TabsList className="grid grid-cols-5 w-full">
+        <TabsList className="flex flex-wrap justify-start h-auto w-full gap-1">
           <TabsTrigger value="pendientes" className="text-[11px]">
-            A recibir <span className="ml-1 opacity-70">({buckets.pendientes.length})</span>
+            A recibir <span className="ml-1 opacity-70">({buckets.pendientes.length + buckets.sustituciones.length})</span>
           </TabsTrigger>
           <TabsTrigger value="esperando" className="text-[11px]">
             En depósito <span className="ml-1 opacity-70">({buckets.esperando.length})</span>
@@ -223,7 +223,7 @@ const DepositoCambios = () => {
         </TabsContent>
         <TabsContent value="pruebas" className="mt-3 space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            Mercadería que está afuera para probar. No es venta: se registra desde el pedido, acá sólo se hace seguimiento.
+            Las pruebas se preparan desde Pendientes. Registrá la devolución solo al recibir físicamente la prenda.
           </p>
           {buckets.pruebasActivas.length === 0 ? vacio("No hay prendas en prueba") : buckets.pruebasActivas.map(renderPrueba)}
         </TabsContent>
@@ -243,6 +243,9 @@ const DepositoCambios = () => {
       <Sheet open={!!detail} onOpenChange={v => { if (!v) setDetail(null); }}><SheetContent className="overflow-y-auto">
         {detail && <><SheetHeader><SheetTitle>Cambio #{detail.id.slice(0, 8)}</SheetTitle></SheetHeader><div className="space-y-4 mt-4 text-sm">
           <p>{detail.alumnos?.nombre} {detail.alumnos?.apellido} · {estadoCambioLabel(detail.estado)}</p>
+          {!detail.cerrado_at && ["aprobado","en_deposito","listo_retiro"].includes(detail.estado) && ["cambio","sustitucion_falta_stock"].includes(detail.tipo) && (
+            <CambiosPreparacionSection focusId={detail.id} onUpdated={() => void load(true)} />
+          )}
           <p>Original histórico: {detail.producto?.name} · {formatVariante(detail.variante_origen)}</p>
           <p>Reemplazo histórico: {formatVariante(detail.variante_destino)}</p>
           <p>Pedido: {detail.order_id || detail.compra_id || "Sin referencia"}</p>
@@ -253,37 +256,10 @@ const DepositoCambios = () => {
         </div></>}
       </SheetContent></Sheet>
 
-      {scanFor && (
-        <ScanCambioDialog
-          mode="return"
-          open={!!scanFor}
-          onOpenChange={(v) => !v && setScanFor(null)}
-          title={`Recibir cambio · ${scanFor.producto?.name || ""}`}
-          expectedReturnProductId={scanFor.producto_id}
-          expectedReturnVariante={scanFor.variante_origen}
-          expectedDeliverProductId={scanFor.producto_reemplazo_id || scanFor.producto_id}
-          expectedDeliverVariante={scanFor.variante_destino}
-          onConfirm={() => { throw new Error("Recibí la devolución desde Ventas → Pedidos"); }}
-        />
-      )}
-
-      {defineFor && (
-        <ScanCambioDialog
-          mode="replacement"
-          open={!!defineFor}
-          onOpenChange={(v) => !v && setDefineFor(null)}
-          title={`Definir reemplazo · ${defineFor.producto?.name || ""}`}
-          expectedReturnProductId={defineFor.producto_id}
-          expectedReturnVariante={defineFor.variante_origen}
-          requireReemplazo
-          onConfirm={() => { throw new Error("Prepará el reemplazo desde Ventas → Pedidos"); }}
-        />
-      )}
-
       <RegistrarCambioPresencialDialog
         open={presencialOpen}
         onOpenChange={setPresencialOpen}
-        onCreated={load}
+        onCreated={() => void load()}
       />
     </div>
   );

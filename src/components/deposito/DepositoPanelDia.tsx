@@ -1,3 +1,5 @@
+import { cargarPendientes } from "@/hooks/useDepositoPendientes";
+import { tipos, type Tipo } from "@/lib/depositoPendientes";
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import DayNavigatorBar from "@/components/admin/DayNavigatorBar";
 import {
-  AlertTriangle, Truck, RefreshCw, ShoppingBag, CalendarDays,
+  AlertTriangle, Truck, RefreshCw, ShoppingBag, CalendarDays, Shirt,
   CheckCircle2, ClipboardList, ChevronRight,
 } from "lucide-react";
 
@@ -78,18 +80,15 @@ const DepositoPanelDia = ({ procesosEnCurso = [] }: Props) => {
     const esHoy = dia === todayStr();
     const fin = addDays(hoy, 7);
 
-    const [ordersRes, deliveriesRes, cambiosRes, supplierRes, vanRes, stockRes] = await Promise.all([
-      sb.from("store_orders").select("id, order_number, customer_name, status, created_at").eq("status", "pagado"),
+    const [pendientes, deliveriesRes, supplierRes, vanRes, stockRes] = await Promise.all([
+      esHoy ? cargarPendientes().catch(()=>null) : Promise.resolve([]),
       sb.from("delivery_lists").select("id, titulo, fecha_entrega, estado").eq("estado", "abierta"),
-      sb.from("store_cambios").select("id, estado").in("estado", ["aprobado", "en_deposito", "listo_retiro"]),
       sb.from("supplier_orders").select("id, numero, proveedor_nombre, estado, fecha_estimada_entrega").not("estado", "in", "(cerrado,cancelado)"),
       sb.from("vehiculo_cargas").select("id, fecha_salida, estado").order("fecha_salida", { ascending: false }).limit(5),
       sb.from("store_products").select("id, stock, min_stock").eq("status", "active"),
     ]);
 
-    const orders = ordersRes.data || [];
     const deliveries = deliveriesRes.data || [];
-    const cambios = cambiosRes.data || [];
     const supplier = supplierRes.data || [];
     const vans = vanRes.data || [];
     const productos = (stockRes.data || []).filter((p: any) => (p.stock ?? 0) <= (p.min_stock ?? 0));
@@ -103,17 +102,22 @@ const DepositoPanelDia = ({ procesosEnCurso = [] }: Props) => {
 
     const cards: AlertCard[] = [];
 
-    if (esHoy && orders.length > 0) {
-      cards.push({
-        key: "preparar",
-        icon: ShoppingBag,
-        count: orders.length,
-        title: "Pedidos por preparar",
-        desc: "Ventas pagadas esperando armado del paquete.",
-        cta: "Preparar pedidos",
-        to: "/deposito/ventas?tab=pedidos",
-        tone: "info",
-      });
+    if (!pendientes) {
+      cards.push({key:"reintentar",icon:AlertTriangle,count:0,title:"Pendientes sin verificar",
+        desc:"No se pudo consultar la lista completa.",cta:"Reintentar en Ventas",to:"/deposito/ventas",tone:"warn"});
+    } else if (esHoy && pendientes.length) {
+      const icons = {venta: ShoppingBag, cambio: RefreshCw, prueba: Shirt, preventa: ClipboardList};
+      for (const tipo of Object.keys(tipos) as Tipo[]) {
+        const casos = pendientes.filter(p=>p.tipo===tipo);
+        if(!casos.length) continue;
+        const stock = casos.filter(p=>p.fase==="stock").length;
+        const revisar = casos.filter(p=>p.fase==="revisar").length;
+        cards.push({ key:tipo, icon:icons[tipo], count:casos.length, title:tipos[tipo]+" pendientes",
+          desc:[stock && (stock+" sin stock"), revisar && (revisar+" a confirmar")].filter(Boolean).join(" · ")
+            || (tipo==="cambio" ? "Devoluciones y reemplazos en seguimiento." : "Revisá el estado de cada prenda."),
+          cta:"Ver "+tipos[tipo].toLowerCase(), to:"/deposito/ventas?tab=pendientes&tipo="+tipo,
+          tone: stock || revisar ? "warn" : "info" });
+      }
     }
     if (entregasHoy.length > 0 || (esHoy && vanHoy)) {
       cards.push({
@@ -128,18 +132,6 @@ const DepositoPanelDia = ({ procesosEnCurso = [] }: Props) => {
         cta: "Abrir camioneta",
         to: "/deposito/camioneta",
         tone: entregasHoy.length > 0 ? "warn" : "info",
-      });
-    }
-    if (esHoy && cambios.length > 0) {
-      cards.push({
-        key: "cambios",
-        icon: RefreshCw,
-        count: cambios.length,
-        title: "Cambios pendientes",
-        desc: "Cambios aprobados esperando recepción o entrega.",
-        cta: "Ver cambios",
-        to: "/deposito/cambios",
-        tone: "info",
       });
     }
     if (esHoy && supplier.length > 0) {
@@ -256,7 +248,7 @@ const DepositoPanelDia = ({ procesosEnCurso = [] }: Props) => {
                         <a.icon className={`w-4 h-4 ${toneText[a.tone]}`} />
                         <p className="font-heading font-bold text-sm uppercase tracking-wide">{a.title}</p>
                       </div>
-                      <Badge variant="secondary" className="shrink-0">{a.count}</Badge>
+                      {a.key!=="reintentar" && <Badge variant="secondary" className="shrink-0">{a.count}</Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground line-clamp-2">{a.desc}</p>
                     <Button size="sm" className="w-full" onClick={() => navigate(a.to)}>

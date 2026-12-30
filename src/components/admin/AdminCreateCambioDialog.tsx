@@ -10,16 +10,22 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Search, ShoppingBag } from "lucide-react";
 import { sortVariantSpecs, parseVariant } from "@/lib/variantSort";
 import { formatVariante } from "@/lib/productQr";
+import { bloqueaCambio, CAMBIO_SALE_STATES, useOrderCambios } from "./useOrderCambios";
+import { ESTADOS_CERRADOS } from "@/lib/cambios";
+import { stockDestino } from "@/lib/depositoPendientes";
 
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onCreated?: () => void;
+  initialOrderId?: string;
+  initialItemId?: string;
 }
 interface Producto {
   id: string; name: string; price: number; currency: string | null;
   variants: {name: string; options: string[]}[] | null;
   variant_stock: Record<string, number> | null;
+  stock: number | null;
 }
 type Venta = {
   id: string; order_number?: number | null; created_at: string;
@@ -41,13 +47,13 @@ const MOTIVOS = [
   {value:"otro", label:"Otro motivo"},
 ];
 
-const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
+const AdminCreateCambioDialog = ({open,onOpenChange,onCreated,initialOrderId,initialItemId}: Props) => {
   const {toast}=useToast();
   const [origen,setOrigen]=useState<"compra"|"preorder">("compra");
   const [ventas,setVentas]=useState<Venta[]>([]);
   const [productos,setProductos]=useState<Producto[]>([]);
   const [items,setItems]=useState<Item[]>([]);
-  const [ventaId,setVentaId]=useState("");
+  const [ventaId,setVentaId]=useState(initialOrderId || "");
   const [itemId,setItemId]=useState("");
   const [query,setQuery]=useState("");
   const [productoNuevo,setProductoNuevo]=useState("");
@@ -57,32 +63,43 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
   const [motivoAdmin,setMotivoAdmin]=useState("");
   const [loading,setLoading]=useState(false);
   const [saving,setSaving]=useState(false);
+  const [loadingItems,setLoadingItems]=useState(false);
+  const cambios=useOrderCambios(origen, open ? ventaId : null);
+  const queryNumber = !initialOrderId && !ventaId && origen==="compra"
+    ? query.trim().match(/^#?\s*(\d{1,9})$/)?.[1] : undefined;
 
   useEffect(()=>{
     if(!open) return;
-    setOrigen("compra");setVentas([]);setVentaId("");setItemId("");setItems([]);
+    let stale=false;
+    setOrigen("compra");setProductos([]);setVentas([]);setVentaId(initialOrderId||"");setItemId("");setItems([]);
     setQuery("");setProductoNuevo("");setDestino({});setMotivo("talle");
     setComentario("");setMotivoAdmin("");
     supabase.from("store_products")
-      .select("id,name,price,currency,variants,variant_stock")
+      .select("id,name,price,currency,variants,variant_stock,stock")
       .eq("status","active").order("name")
       .then(({data,error})=>{
+        if(stale)return;
         if(error) toast({title:"No se pudo cargar el catálogo",description:error.message,variant:"destructive"});
         setProductos((data as any[]) || []);
       });
-  },[open]);
+    return () => { stale=true; };
+  },[open,initialOrderId]);
 
   useEffect(()=>{
     if(!open) return;
     let current=true;
+    if(ventaId && !initialOrderId)return;
     setLoading(true);
+    setVentas([]);
     (async()=>{
-      const res=origen==="compra"
-        ? await supabase.from("store_orders")
+      let sales=supabase.from("store_orders")
             .select("id,order_number,alumno_id,customer_name,status,created_at,alumnos(nombre,apellido)")
-            .in("status",["pagado","pendiente_pago_efectivo","preparando","en_camioneta","enviado","listo_retiro","entregado"])
-            .not("alumno_id","is",null)
-            .order("created_at",{ascending:false}).limit(350)
+            .in("status",CAMBIO_SALE_STATES)
+            .not("alumno_id","is",null);
+      if(initialOrderId)sales=sales.eq("id",initialOrderId);
+      else if(queryNumber)sales=sales.eq("order_number",Number(queryNumber));
+      const res=origen==="compra"
+        ? await sales.order("created_at",{ascending:false}).limit(350)
         : await supabase.from("store_preorders")
             .select("id,alumno_id,producto_nombre,product_id,variante,precio_unitario,estado,created_at")
             .in("estado",["entregada","lista_para_retirar"])
@@ -103,11 +120,11 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
       if(current)setLoading(false);
     })();
     return ()=>{current=false;};
-  },[open,origen]);
+  },[open,origen,initialOrderId,queryNumber,ventaId]);
 
   const venta=ventas.find(v=>v.id===ventaId)||null;
   const filtered=useMemo(()=>{
-    const q=query.trim().toLocaleLowerCase("es-AR");
+    const q=query.trim().replace(/^#\s*(?=\d)/,"").toLocaleLowerCase("es-AR");
     return ventas.filter(v=>!q||[
       v.order_number?.toString(),v.customer_name,v.alumnos?.nombre,
       v.alumnos?.apellido,v.producto_nombre,v.id
@@ -121,38 +138,52 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
   const productoElegido=productos.find(p=>p.id===productoNuevo)||null;
   const specs=useMemo(()=>sortVariantSpecs(productoElegido?.variants||[]),[productoElegido]);
   const varianteCompleta=specs.every(spec=>!!destino[spec.name]);
-  const key=specs.map(spec=>spec.name+":"+destino[spec.name]).join("|");
-  const disponible=specs.length?(productoElegido?.variant_stock?.[key]??0):null;
+  const disponible=productoElegido && varianteCompleta ? stockDestino(productoElegido,destino) : null;
+  const activeChange=cambios.rows.find(c=>origen==="preorder"
+    ? !ESTADOS_CERRADOS.includes(c.estado)
+    : item && bloqueaCambio(c,item.id,item.product_id,item.variant_selection));
   const mismoProducto=productoNuevo===productoOriginalId;
   const mismaVariante=JSON.stringify(Object.entries(destino).sort())===JSON.stringify(Object.entries(varianteOriginal).sort());
-  const valid=!!venta&&!!productoOriginalId&&!!productoNuevo&&varianteCompleta&&!(mismoProducto&&mismaVariante)&&motivoAdmin.trim().length>=3;
+  const valid=!loadingItems&&!cambios.loading&&!cambios.failed&&!activeChange&&!!venta&&!!productoOriginalId&&!!productoElegido&&varianteCompleta&&!(mismoProducto&&mismaVariante)&&motivoAdmin.trim().length>=3;
 
-  const selectVenta=async(v: Venta)=>{
-    setVentaId(v.id);setItemId("");setProductoNuevo("");setDestino({});
-    setQuery("");
-    if(origen==="compra"){
-      const res=await supabase.from("store_order_items")
-        .select("id,product_id,product_name,quantity,variant_selection,unit_price,precio_cobrado")
-        .eq("order_id",v.id).order("created_at",{ascending:true});
-      if(res.error) toast({title:"Error al cargar las prendas de la venta",description:res.error.message,variant:"destructive"});
-      const eligible=((res.data as any[])||[]).filter(i=>i.product_id);
-      setItems(eligible);
-      if(eligible.length===1) seleccionarItem(eligible[0]);
-    } else {
-      setItems([]);
-      if(v.product_id){setProductoNuevo(v.product_id);setDestino(parseVariant(v.variante));}
-    }
-  };
   const seleccionarItem=(it: Item)=>{
     setItemId(it.id);
     setProductoNuevo(it.product_id||"");
     setDestino(parseVariant(it.variant_selection));
+  };
+  useEffect(()=>{
+    setItems([]);setItemId("");setProductoNuevo("");setDestino({});
+    if (!open || !venta) { setLoadingItems(false); return; }
+    if(origen==="preorder") {
+      setLoadingItems(false);
+      if(venta.product_id){setProductoNuevo(venta.product_id);setDestino(parseVariant(venta.variante));}
+      return;
+    }
+    let stale=false;
+    setLoadingItems(true);
+    supabase.from("store_order_items")
+      .select("id,product_id,product_name,quantity,variant_selection,unit_price,precio_cobrado")
+      .eq("order_id",venta.id).order("created_at",{ascending:true})
+      .then(({data,error})=>{
+        if(stale)return;
+        setLoadingItems(false);
+        if(error)toast({title:"Error al cargar las prendas de la venta",description:error.message,variant:"destructive"});
+        const eligible=((data||[]) as unknown as Item[]).filter(i=>i.product_id);
+        setItems(eligible);
+        const chosen=initialItemId?eligible.find(i=>i.id===initialItemId):eligible.length===1?eligible[0]:null;
+        if(chosen)seleccionarItem(chosen);
+      });
+    return ()=>{stale=true;};
+  },[open,venta,origen,initialItemId]);
+  const selectVenta=(v: Venta)=>{
+    setVentaId(v.id);setQuery("");
   };
   const cambiarOrigen=(v:"compra"|"preorder")=>{
     setOrigen(v);setVentaId("");setItemId("");setItems([]);
     setQuery("");setProductoNuevo("");setDestino({});
   };
   const submit=async()=>{
+    if(saving)return;
     if(!valid){
       toast({title:"Faltan datos del cambio",description:"Seleccioná la venta, su prenda, un reemplazo diferente y el motivo administrativo.",variant:"destructive"});
       return;
@@ -169,7 +200,7 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
       p_motivo_admin:motivoAdmin.trim(),
     });
     setSaving(false);
-    if(error){toast({title:"No se pudo crear el cambio",description:error.message,variant:"destructive"});return;}
+    if(error){cambios.refresh();toast({title:"No se pudo crear el cambio",description:error.message,variant:"destructive"});return;}
     toast({title:"Cambio aprobado",description:"Vinculado a la venta original. La devolución física sigue pendiente."});
     onOpenChange(false);onCreated?.();
   };
@@ -185,7 +216,7 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
         <div className="space-y-4">
           <div className="space-y-2">
             <Label>Origen de la venta</Label>
-            <Select value={origen} onValueChange={v=>cambiarOrigen(v as "compra"|"preorder")}>
+            <Select disabled={!!initialOrderId} value={origen} onValueChange={v=>cambiarOrigen(v as "compra"|"preorder")}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="compra">Venta de tienda</SelectItem>
@@ -194,8 +225,8 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Buscar venta por alumno o número de pedido</Label>
-            {!venta ? <>
+            <Label>{initialOrderId ? "Venta seleccionada" : "Buscar venta por alumno o número de pedido"}</Label>
+            {!venta && initialOrderId ? <p className="text-sm">{loading ? "Cargando venta…" : "La venta no está disponible para un cambio."}</p> : !venta ? <>
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground"/>
                 <Input className="pl-9" placeholder="Alumno o número de pedido" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -218,19 +249,20 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
                 <p className="font-semibold">{origen==="compra"?"Pedido #"+venta.order_number:"Preventa"}</p>
                 <p className="text-xs text-muted-foreground">{venta.alumnos?.nombre} {venta.alumnos?.apellido}</p>
               </div>
-              <Button size="sm" variant="outline" onClick={()=>{setVentaId("");setItemId("");setItems([]);setProductoNuevo("");setDestino({});}}>Cambiar</Button>
+              {!initialOrderId && <Button size="sm" variant="outline" onClick={()=>{setVentaId("");setItemId("");setItems([]);setProductoNuevo("");setDestino({});}}>Cambiar</Button>}
             </div>}
           </div>
 
           {origen==="compra"&&venta&&<div className="space-y-2">
             <Label>Prenda que compró (obligatorio)</Label>
-            <Select value={itemId} onValueChange={v=>{const it=items.find(i=>i.id===v);if(it)seleccionarItem(it);}}>
+            <Select disabled={!!initialItemId || loadingItems} value={itemId} onValueChange={v=>{const it=items.find(i=>i.id===v);if(it)seleccionarItem(it);}}>
               <SelectTrigger><SelectValue placeholder="Elegí la prenda original" /></SelectTrigger>
               <SelectContent>{items.map(i=><SelectItem key={i.id} value={i.id}>
                 {i.product_name} · {formatVariante(i.variant_selection)} · ×{i.quantity}
               </SelectItem>)}</SelectContent>
             </Select>
-            {!items.length&&<p className="text-xs text-amber-400">Esta venta no contiene prendas con producto identificado.</p>}
+            {loadingItems ? <p className="text-sm">Cargando prendas…</p> :
+              (!items.length || (initialItemId && !item)) && <p className="text-sm text-amber-400">No se encontró la prenda en esta venta.</p>}
           </div>}
 
           {productoOriginalId&&<div className="rounded-lg bg-muted/35 p-3 text-sm">
@@ -240,7 +272,12 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
             <p className="text-xs text-muted-foreground mt-1">Devolución pendiente hasta que Depósito la reciba y escanee.</p>
           </div>}
 
-          {productoOriginalId&&<>
+          {venta && cambios.loading && <p className="text-sm">Verificando cambios…</p>}
+          {cambios.failed && <Button variant="outline" onClick={cambios.refresh}>Reintentar consulta de cambios</Button>}
+          {activeChange && <div role="status" className="rounded-lg border border-amber-500/50 p-3 text-amber-300">
+            Esta prenda ya tiene un cambio abierto. Revisá el registro existente en Ventas · Cambios.
+          </div>}
+          {productoOriginalId&&!activeChange&&!cambios.loading&&!cambios.failed&&<>
             <div className="space-y-2">
               <Label>Producto que recibirá como reemplazo</Label>
               <Select value={productoNuevo} onValueChange={v=>{setProductoNuevo(v);setDestino(v===productoOriginalId?varianteOriginal:{});}}>
@@ -259,12 +296,13 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
             {mismoProducto&&mismaVariante&&<p className="text-xs text-amber-400">Elegí un talle o color diferente del que compró.</p>}
             {disponible!==null&&<p className="text-xs text-muted-foreground">
               Stock registrado del reemplazo: {disponible} unidades
-              {disponible<=0&&<span className="text-amber-400"> · sin disponibilidad (no se puede preparar)</span>}
+              {disponible<=0&&<span className="text-amber-400"> · podés aprobarlo, pero quedará pendiente de stock</span>}
             </p>}
             {productoNuevo!==productoOriginalId&&
-              <p className="text-xs text-muted-foreground">Si cambia de producto, la diferencia de precio quedará registrada para revisión administrativa; no se cobra automáticamente.</p>}
+              <p className="text-xs text-muted-foreground">Si cambia de producto, la diferencia de precio quedará registrada para revisión administrativa. No se cobra automáticamente.</p>}
           </>}
 
+          {!activeChange && <>
           <div className="space-y-1">
             <Label>Motivo del cambio</Label>
             <Select value={motivo} onValueChange={setMotivo}>
@@ -281,6 +319,7 @@ const AdminCreateCambioDialog = ({open,onOpenChange,onCreated}: Props) => {
             <Textarea rows={2} value={motivoAdmin} onChange={e=>setMotivoAdmin(e.target.value)}
               placeholder="Ej.: solicitado por WhatsApp, verificado por Administración."/>
           </div>
+          </>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={()=>onOpenChange(false)}>Cancelar</Button>

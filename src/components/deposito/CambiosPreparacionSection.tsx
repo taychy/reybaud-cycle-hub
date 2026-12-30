@@ -9,16 +9,25 @@ import CambioAvisoDialog from "@/components/deposito/CambioAvisoDialog";
 import ScanCambioDialog from "@/components/deposito/ScanCambioDialog";
 import CambioLabelDialog from "@/components/deposito/CambioLabelDialog";
 import { formatVariante } from "@/lib/productQr";
-import { esSustitucionFaltaStock } from "@/lib/faltaStock";
+import { esSustitucionFaltaStock, type ProductoStockLike } from "@/lib/faltaStock";
+import { estadosDeCambio, normalizar, resolverDestino, seleccion, stockDestino } from "@/lib/depositoPendientes";
+import { resolveSedeNombreEtiqueta } from "@/lib/camionetaSync";
 
 type Cambio = any;
+type Props = { focusId?: string; search?: string; onUpdated?: () => void };
+type Producto = ProductoStockLike & { id: string; name: string };
+const idDestino = (c: Cambio) => c.producto_reemplazo_id || c.producto_id;
+const nombreCliente = (c: Cambio, order?: { customer_name?: string | null }) =>
+  [c.alumnos?.nombre, c.alumnos?.apellido].filter(Boolean).join(" ") || order?.customer_name || "Alumno";
+const yaPreparado = (c: Cambio) => Boolean(c.preparado_at || c.reemplazo_entregado_at ||
+  c.reemplazo_despachado_at || ["preparado","enviado","entregado"].includes(c.reemplazo_estado));
 
 const estadoTexto = (c: Cambio) => {
   const sust = esSustitucionFaltaStock(c);
   const devuelta = sust || Boolean(c.recibido_en);
-  const preparado = Boolean(c.preparado_at) || ["enviado", "entregado"].includes(c.reemplazo_estado || "");
-  if (c.reemplazo_entregado_at && !devuelta) return "Reemplazo entregado · falta devolución";
-  if (c.reemplazo_entregado_at && devuelta) return "Cambio completado";
+  const preparado = yaPreparado(c);
+  if ((c.reemplazo_entregado_at || c.reemplazo_estado === "entregado") && !devuelta) return "Reemplazo entregado · falta devolución";
+  if ((c.reemplazo_entregado_at || c.reemplazo_estado === "entregado") && devuelta) return "Cambio completado";
   if (c.reemplazo_canal_entrega === "moto" && c.reemplazo_despachado_at) return "Reemplazo enviado por moto" + (!devuelta ? " · falta devolución" : "");
   if (c.estado === "entregado") return "Entregado";
   if (preparado && !devuelta) return "Reemplazo separado · falta devolución";
@@ -27,16 +36,18 @@ const estadoTexto = (c: Cambio) => {
   return sust ? "Reemplazo pendiente" : "Pendiente de recepción y preparación";
 };
 
-const CambiosPreparacionSection = () => {
+const CambiosPreparacionSection = ({ focusId, search = "", onUpdated }: Props) => {
   const [items, setItems] = useState<Cambio[]>([]);
-  const [products, setProducts] = useState<Record<string, string>>({});
+  const [products, setProducts] = useState<Record<string, Producto>>({});
   const [orders, setOrders] = useState<Record<string, any>>({});
+  const [sedeSugerida, setSedeSugerida] = useState<string | null>(null);
   const [sedeNames, setSedeNames] = useState<Record<string, string>>({});
   const [sedesCamioneta, setSedesCamioneta] = useState<{id: string; nombre: string}[]>([]);
   const [destinos, setDestinos] = useState<Record<string,string>>({});
   const [cambiosEnCamioneta, setCambiosEnCamioneta] = useState<Set<string>>(new Set());
   const [labelFor, setLabelFor] = useState<Cambio | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [scanFor, setScanFor] = useState<Cambio | null>(null);
   const [defineFor, setDefineFor] = useState<Cambio | null>(null);
   const [avisoFor, setAvisoFor] = useState<{cambio: Cambio; tipo: "estado" | "recordatorio_devolucion"} | null>(null);
@@ -45,31 +56,40 @@ const CambiosPreparacionSection = () => {
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    setFailed(false);
+    const query = supabase
       .from("store_cambios" as any)
       .select("*, producto:store_products!store_cambios_producto_id_fkey(name, image_url), alumnos(nombre, apellido, telefono)")
-      .in("estado", ["aprobado", "en_deposito", "listo_retiro"])
+      .in("estado", estadosDeCambio)
+      .is("cerrado_at", null)
       .in("tipo", ["cambio", "sustitucion_falta_stock"])
       .order("created_at", { ascending: true });
 
+    const { data, error } = await (focusId ? query.eq("id", focusId) : query);
     if (error) {
+      setFailed(true);
       setLoading(false);
       toast({ title: "No se pudieron cargar los cambios", description: error.message, variant: "destructive" });
       return;
     }
 
     const list = ((data as any[]) || []).map(c => {
-      const agreed = c.correccion_administrativa;
-      if (!agreed?.producto_reemplazo_id || c.preparado_at || c.stock_descontado_at || c.reemplazo_entregado_at || ["enviado", "entregado"].includes(c.reemplazo_estado)) return c;
-      return { ...c, producto_reemplazo_id: agreed.producto_reemplazo_id, variante_destino: agreed.variante_destino ?? c.variante_destino };
+      const destino = resolverDestino(c);
+      return {
+        ...c,
+        producto_reemplazo_id: destino.id,
+        variante_origen: seleccion(c.variante_origen),
+        variante_destino: seleccion(destino.variante),
+      };
     });
     setItems(list);
 
-    const replacementIds = Array.from(new Set(list.map((c) => c.producto_reemplazo_id).filter(Boolean)));
+    const replacementIds = Array.from(new Set(list.map(idDestino).filter(Boolean) as string[]));
     if (replacementIds.length) {
-      const { data: prodRows } = await supabase.from("store_products").select("id, name").in("id", replacementIds);
-      const map: Record<string, string> = {};
-      (prodRows || []).forEach((p: any) => { map[p.id] = p.name; });
+      const { data: prodRows } = await supabase.from("store_products")
+        .select("id, name, variants, variant_stock, stock").in("id", replacementIds);
+      const map: Record<string, Producto> = {};
+      (prodRows || []).forEach((p) => { map[p.id] = p as unknown as Producto; });
       setProducts(map);
     } else {
       setProducts({});
@@ -77,7 +97,7 @@ const CambiosPreparacionSection = () => {
 
     const orderIds = Array.from(new Set(list.map((c) => c.order_id || c.compra_id).filter(Boolean)));
     if (orderIds.length) {
-      const { data: orderRows } = await supabase.from("store_orders").select("id, order_number, sede_retiro_id").in("id", orderIds);
+      const { data: orderRows } = await supabase.from("store_orders").select("id, order_number, sede_retiro_id, customer_name").in("id", orderIds);
       const map: Record<string, any> = {};
       (orderRows || []).forEach((o: any) => { map[o.id] = o; });
       setOrders(map);
@@ -94,6 +114,10 @@ const CambiosPreparacionSection = () => {
     } else {
       setOrders({});
       setSedeNames({});
+    }
+
+    if (focusId && list[0]?.alumno_id) {
+      setSedeSugerida(await resolveSedeNombreEtiqueta({ alumno_id: list[0].alumno_id }));
     }
 
     const { data: cajasActivas } = await (supabase as any).from("vehiculo_cargas")
@@ -122,10 +146,22 @@ const CambiosPreparacionSection = () => {
 
   useEffect(() => { load(); }, []);
 
-  const pendientes = useMemo(
-    () => items.filter((c) => ["aprobado", "en_deposito", "listo_retiro"].includes(c.estado)),
-    [items],
-  );
+  const refresh = async () => {
+    await load();
+    onUpdated?.();
+  };
+
+  const pendientes = useMemo(() => {
+    const term = normalizar(search);
+    return items.filter((c) => {
+      if (focusId) return c.id === focusId;
+      if (!term) return true;
+      const order = orders[c.order_id || c.compra_id];
+      if (/^\d+$/.test(term)) return String(order?.order_number) === term;
+      return normalizar([nombreCliente(c, order), c.producto?.name, products[idDestino(c)]?.name,
+        formatVariante(c.variante_origen), formatVariante(c.variante_destino), c.id].join(" ")).includes(term);
+    });
+  }, [items, focusId, search, products, orders]);
 
   const recibirDevolucion = async (cambio: Cambio, devuelto: any) => {
     if (!devuelto) throw new Error("Falta identificar la prenda devuelta");
@@ -139,11 +175,16 @@ const CambiosPreparacionSection = () => {
     });
     if (error) throw error;
     toast({ title: (data as { ya_recibido?: boolean })?.ya_recibido ? "Esta devolución ya estaba recibida. Sin nuevo ingreso." : "Devolución recibida. Stock registrado según corresponda." });
-    await load();
+    await refresh();
   };
 
   const prepararReemplazo = async (cambio: Cambio, recibido: any) => {
     if (!recibido) throw new Error("Falta identificar la prenda de reemplazo");
+    const producto = products[idDestino(cambio)];
+    const stock = producto ? stockDestino(producto, cambio.variante_destino) : null;
+    if (stock == null || stock < 1 || yaPreparado(cambio) || cambio.stock_descontado_at || cambiosEnCamioneta.has(cambio.id)) {
+      throw new Error("Revisá el estado del cambio, el talle y el stock antes de preparar.");
+    }
     const { error } = await supabase.rpc("deposito_preparar_reemplazo" as any, {
       p_cambio_id: cambio.id,
       p_metodo: recibido.metodo,
@@ -152,7 +193,7 @@ const CambiosPreparacionSection = () => {
     });
     if (error) throw error;
     toast({ title: "Reemplazo preparado", description: "Descargá las Etiquetas NIIMBOT para identificar la bolsa antes de cargarla." });
-    await load();
+    await refresh();
     // Se abre la etiqueta del cambio/pedido inmediatamente después de identificar el producto.
     // No depende de la devolución física de la prenda anterior.
     setLabelFor({ ...cambio, producto_reemplazo_id: null,
@@ -178,11 +219,11 @@ const CambiosPreparacionSection = () => {
       toast({title:"Este reemplazo ya fue enviado por moto",variant:"destructive"});
       return;
     }
-    if (cambio.reemplazo_entregado_at) {
+    if (cambio.reemplazo_entregado_at || cambio.reemplazo_estado === "entregado") {
       toast({title:"El reemplazo ya se entregó",variant:"destructive"});
       return;
     }
-    if (!cambio.preparado_at && !["enviado","entregado"].includes(cambio.reemplazo_estado || "")) {
+    if (!yaPreparado(cambio)) {
       toast({ title: "Primero prepará el reemplazo", variant: "destructive" });
       return;
     }
@@ -216,14 +257,13 @@ const CambiosPreparacionSection = () => {
     if (existing?.id) {
       setBusy(null);
       setCambiosEnCamioneta((prev) => new Set([...prev, cambio.id]));
+      onUpdated?.();
       toast({ title: "Este cambio ya está en camioneta" });
       return;
     }
 
-    const nombre = [cambio.alumnos?.nombre, cambio.alumnos?.apellido].filter(Boolean).join(" ") || "Alumno";
-    const replacementName = cambio.producto_reemplazo_id
-      ? products[cambio.producto_reemplazo_id]
-      : cambio.producto?.name;
+    const nombre = nombreCliente(cambio, order);
+    const replacementName = products[idDestino(cambio)]?.name || cambio.producto?.name;
 
     const { error } = await (supabase as any).from("vehiculo_carga_items").insert({
       carga_id: carga.id,
@@ -245,6 +285,7 @@ const CambiosPreparacionSection = () => {
     }
 
     setCambiosEnCamioneta((prev) => new Set([...prev, cambio.id]));
+    onUpdated?.();
     toast({
       title: "Reemplazo cargado en camioneta · devolución pendiente si corresponde",
       description: sedeNames[sedeId] ? `Caja ${sedeNames[sedeId]}` : undefined,
@@ -265,7 +306,7 @@ const CambiosPreparacionSection = () => {
       return;
     }
     toast({title:"Reemplazo enviado por moto",description:"Aguardando confirmación de entrega. La devolución sigue pendiente si todavía no la recibimos."});
-    await load();
+    await refresh();
   };
 
   /** Una entrega física no es el cierre del cambio hasta recibir la prenda original. */
@@ -287,7 +328,7 @@ const CambiosPreparacionSection = () => {
     toast({title:"Reemplazo entregado",description:pendiente
       ?"La devolución del alumno sigue PENDIENTE. El cambio continúa abierto."
       :"Ambas partes están resueltas. Cambio cerrado."});
-    await load();
+    await refresh();
   };
 
   if (loading) {
@@ -298,57 +339,73 @@ const CambiosPreparacionSection = () => {
     );
   }
 
-  if (!pendientes.length) return null;
+  if (failed) return <Button variant="outline" onClick={() => void load()}>Volver a cargar cambios</Button>;
+  if (!pendientes.length) return focusId
+    ? <p className="p-3 text-sm text-muted-foreground">Este cambio ya no está pendiente.</p>
+    : null;
 
   return (
     <>
       <section className="rounded-xl border border-primary/30 bg-primary/5 overflow-hidden">
-        <div className="p-4 border-b border-border flex items-start justify-between gap-3">
+        {!focusId && <div className="p-4 border-b border-border flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h2 className="font-heading font-bold uppercase tracking-wider">Cambios y sustituciones para preparar</h2>
             <p className="text-xs text-muted-foreground mt-1">
-              Se preparan acá junto con los pedidos de tienda. “Cambios” queda como seguimiento e historial.
+              Recibí la devolución y prepará el reemplazo por separado. La etiqueta no confirma ninguno de los dos pasos.
             </p>
           </div>
           <Badge variant="outline">{pendientes.length} pendiente{pendientes.length === 1 ? "" : "s"}</Badge>
-        </div>
+        </div>}
 
         <div className="divide-y divide-border">
           {pendientes.map((c) => {
             const sust = esSustitucionFaltaStock(c);
             const devuelta = sust || Boolean(c.recibido_en);
-            const preparado = Boolean(c.preparado_at) || ["enviado","entregado"].includes(c.reemplazo_estado || "");
-            const listo = devuelta && preparado;
-            const reemplazoEntregado = !!c.reemplazo_entregado_at;
+            const preparado = yaPreparado(c);
+            const reemplazoEntregado = !!c.reemplazo_entregado_at || c.reemplazo_estado === "entregado";
             const enviadoMoto = c.reemplazo_canal_entrega === "moto" && !!c.reemplazo_despachado_at;
             const enCamioneta = cambiosEnCamioneta.has(c.id);
             const canalEntrega: "camioneta"|"moto"|"mano" = enCamioneta ? "camioneta" : enviadoMoto ? "moto" : "mano";
             const orderId = c.order_id || c.compra_id;
             const order = orderId ? orders[orderId] : null;
-            const replacementName = c.producto_reemplazo_id ? products[c.producto_reemplazo_id] : null;
-            const nombre = [c.alumnos?.nombre, c.alumnos?.apellido].filter(Boolean).join(" ") || "Alumno";
+            const producto = products[idDestino(c)];
+            const replacementName = producto?.name;
+            const sede = order?.sede_retiro_id ? sedeNames[order.sede_retiro_id] : sedeSugerida;
+            const stock = producto ? stockDestino(producto, c.variante_destino) : null;
+            const revisarSalida = !preparado && (Boolean(c.stock_descontado_at) || enCamioneta);
+            const nombre = nombreCliente(c, order);
 
             return (
               <div key={c.id} className="p-4 bg-background/40">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                <div className={focusId ? "space-y-3" : "flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"}>
+                  <div className="min-w-0 flex-1 break-words">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge className={sust ? "bg-amber-500/15 text-amber-400 border border-amber-500/30" : "bg-cyan/15 text-cyan border border-cyan/30"}>
                         {sust ? "SUSTITUCIÓN" : "CAMBIO"}
                       </Badge>
-                      {order?.order_number && <span className="text-xs text-muted-foreground">Pedido #{order.order_number}</span>}
+                      {order?.order_number && <span className="text-sm text-muted-foreground">Pedido #{order.order_number}</span>}
+                      {sede && <span className="text-sm text-muted-foreground">{order?.sede_retiro_id ? sede : "Sede del alumno · " + sede}</span>}
                     </div>
                     <p className="font-semibold mt-2">{nombre}</p>
                     <p className="text-sm">
                       {sust ? "Original no entregado: " : "Original: "}
                       <span className="font-medium">{c.producto?.name || "Producto"}</span>
-                      {c.variante_origen && <span className="text-muted-foreground"> · {formatVariante(c.variante_origen)}</span>}
+                      {Object.keys(c.variante_origen).length > 0 && <span className="text-muted-foreground"> · {formatVariante(c.variante_origen)}</span>}
                     </p>
                     <p className="text-sm">
                       Preparar: <span className="font-medium">{replacementName || c.producto?.name || "Reemplazo"}</span>
-                      {c.variante_destino && <span className="text-muted-foreground"> · {formatVariante(c.variante_destino)}</span>}
+                      {Object.keys(c.variante_destino).length > 0 && <span className="text-muted-foreground"> · {formatVariante(c.variante_destino)}</span>}
                     </p>
-                    <p className="text-xs text-muted-foreground mt-1">
+                    {!preparado && (
+                      <p className={revisarSalida || stock == null || stock < 1 ? "mt-2 text-sm text-amber-400" : "mt-2 text-sm text-green-400"}>
+                        {revisarSalida ? "Ya hay una salida registrada. Revisá el armado para evitar duplicados."
+                          : !producto ? "No se pudo verificar el stock. Actualizá antes de preparar."
+                          : stock == null ? "Falta confirmar el producto o la variante de destino."
+                          : stock < 1 ? "Sin stock registrado para el reemplazo."
+                          : "Stock del reemplazo · " + stock + (stock === 1 ? " unidad" : " unidades")}
+                      </p>
+                    )}
+                    <p className="text-sm text-muted-foreground mt-1">
                       Estado: {estadoTexto(c)}
                       {sust && " · no requiere devolución física"}
                     </p>
@@ -363,24 +420,25 @@ const CambiosPreparacionSection = () => {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2 items-center sm:justify-end sm:max-w-[340px]">
+                  <div className={"flex flex-wrap gap-2 items-center [&>button]:min-h-10 [&>button]:h-auto [&>button]:whitespace-normal [&>button]:w-full " +
+                    (focusId ? "" : "lg:justify-end lg:max-w-[340px] sm:[&>button]:w-auto")}>
                     {!sust && !devuelta && (
                       <Button size="sm" onClick={() => setScanFor(c)}>
                         <ScanLine className="w-4 h-4 mr-1" /> Recibir devolución
                       </Button>
                     )}
                     {!preparado && (
-                      <Button size="sm" onClick={() => setDefineFor(c)}>
+                      <Button size="sm" disabled={revisarSalida || stock == null || stock < 1} onClick={() => setDefineFor(c)}>
                         <Package className="w-4 h-4 mr-1" /> Preparar reemplazo
                       </Button>
                     )}
-                    {!preparado && !!c.variante_destino && Object.keys(c.variante_destino).length > 0 && (
-                      <Button size="sm" variant="outline" onClick={() => setLabelFor(c)}>
+                    {!preparado && stock != null && (
+                      <Button size="sm" className="bg-cyan text-black hover:bg-cyan/90" onClick={() => setLabelFor(c)}>
                         <Tag className="w-4 h-4 mr-1" /> Etiquetas NIIMBOT
                       </Button>
                     )}
                     {preparado && <>
-                      <Button size="sm" variant="outline" onClick={() => setLabelFor(c)}>
+                      <Button size="sm" className="bg-cyan text-black hover:bg-cyan/90" onClick={() => setLabelFor(c)}>
                         <Tag className="w-4 h-4 mr-1" /> Etiquetas NIIMBOT
                       </Button>
                       {!reemplazoEntregado && !enviadoMoto && !enCamioneta && (
@@ -436,14 +494,14 @@ const CambiosPreparacionSection = () => {
           const orderId = labelFor.order_id || labelFor.compra_id;
           const order = orderId ? orders[orderId] : null;
           const replacementName = labelFor.producto_reemplazo_id
-            ? products[labelFor.producto_reemplazo_id]
+            ? products[labelFor.producto_reemplazo_id]?.name || labelFor.producto?.name
             : labelFor._nombre_etiqueta || labelFor.producto?.name;
           return {
             id: labelFor.id,
-            alumno_nombre: [labelFor.alumnos?.nombre, labelFor.alumnos?.apellido].filter(Boolean).join(" ") || "Alumno",
+            alumno_nombre: nombreCliente(labelFor, order),
             producto: replacementName || "Reemplazo",
             variante: formatVariante(labelFor.variante_destino) || null,
-            sede: order?.sede_retiro_id ? sedeNames[order.sede_retiro_id] || null : null,
+            sede: order?.sede_retiro_id ? sedeNames[order.sede_retiro_id] || null : sedeSugerida,
             order_number: order?.order_number || null,
           };
         })() : null}
@@ -494,10 +552,13 @@ const CambiosPreparacionSection = () => {
         onOpenChange={(v) => { if (!v) setAvisoFor(null); }}
         cambio={avisoFor.cambio}
         tipo={avisoFor.tipo}
-        onRegistered={load}
+        onRegistered={refresh}
       />}
     </>
   );
 };
 
-export default CambiosPreparacionSection;
+// Al pasar de un caso a otro, descartar también cualquier diálogo del caso anterior.
+export default function CambiosPreparacion(props: Props) {
+  return <CambiosPreparacionSection key={props.focusId || "all"} {...props} />;
+}

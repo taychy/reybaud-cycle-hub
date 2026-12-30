@@ -36,11 +36,13 @@ const estadoColor = (e: string) => {
 const labelEstado = (e: string) => e.replace(/_/g, " ");
 
 interface Props {
+  focusId?: string;
+  onUpdated?: () => void;
   restrictEstados?: string[];
   title?: string;
 }
 
-const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {}) => {
+const DepositoPreventas = ({ focusId, onUpdated, restrictEstados, title = "Preventas" }: Props = {}) => {
   const [rows, setRows] = useState<any[]>([]);
   const [alumnos, setAlumnos] = useState<Record<string, any>>({});
   const [sedes, setSedes] = useState<Record<string, any>>({});
@@ -55,10 +57,11 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    const query = supabase
       .from("store_preorders")
       .select("*")
       .order("created_at", { ascending: false });
+    const { data, error } = await (focusId ? query.eq("id",focusId) : query);
     if (error) {
       toast({ title: "Error cargando preventas", description: error.message, variant: "destructive" });
       setLoading(false);
@@ -95,6 +98,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
       return;
     }
     toast({ title: "Estado actualizado" });
+    onUpdated?.();
     setRows((prev) => prev.map((r: any) => (r.id === id ? { ...r, estado } : r)));
     if (selected?.id === id) setSelected((s: any) => ({ ...s, estado }));
   };
@@ -183,6 +187,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
 
   return (
     <div className="space-y-4">
+      {!focusId && <>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-2xl font-heading font-bold">{title}</h1>
         {selectedCount > 0 && (
@@ -206,9 +211,10 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
         </Select>
       </div>
 
+      </>}
       {/* Mobile cards */}
-      <div className="md:hidden space-y-2">
-        {filtered.length > 0 && (
+      <div className={focusId ? "space-y-2" : "md:hidden space-y-2"}>
+        {!focusId && filtered.length > 0 && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground px-1">
             <Checkbox checked={allFilteredSelected} onCheckedChange={toggleAll} />
             Seleccionar todas ({filtered.length})
@@ -255,7 +261,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
         )}
       </div>
 
-      <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto">
+      {!focusId && <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-muted-foreground">
@@ -275,7 +281,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
             {filtered.map((r) => (
               <tr key={r.id} className="hover:bg-muted/30">
                 <td className="px-3 py-2">
-                  <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleId(r.id)} />
+                  {!focusId && <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleId(r.id)} />}
                 </td>
                 <td className="px-4 py-2">{r.producto_nombre}</td>
                 <td className="px-4 py-2 text-foreground">{nombreAlumno(r.alumno_id, r)}</td>
@@ -304,7 +310,7 @@ const DepositoPreventas = ({ restrictEstados, title = "Preventas" }: Props = {})
           </tbody>
         </table>
         {filtered.length === 0 && <div className="p-8 text-center text-muted-foreground">No hay preventas</div>}
-      </div>
+      </div>}
 
       <Sheet open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
         <SheetContent className="w-full sm:max-w-md overflow-y-auto">

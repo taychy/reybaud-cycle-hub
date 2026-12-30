@@ -1,24 +1,29 @@
-import { Outlet, useNavigate, NavLink } from "react-router-dom";
-import { Package, History, LogOut, AlertTriangle, RefreshCw, ShoppingBag, Truck, Camera, ClipboardList } from "lucide-react";
+import { Outlet, useLocation, useNavigate, NavLink } from "react-router-dom";
+import { Package, History, LogOut, TriangleAlert, RefreshCw, ShoppingBag, Truck, Camera, ClipboardList, Ellipsis, ListChecks, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import SwitchPortalButton from "@/components/SwitchPortalButton";
 
 const DepositoLayout = () => {
   const navigate = useNavigate();
 
+  const { pathname } = useLocation();
   const navItems = [
-    { to: "/deposito/alertas", icon: AlertTriangle, label: "Alertas" },
+    { to: "/deposito/alertas", icon: TriangleAlert, label: "Alertas" },
     { to: "/deposito/ventas", icon: ShoppingBag, label: "Ventas" },
     { to: "/deposito/entregas", icon: Truck, label: "Entregas" },
     { to: "/deposito/camioneta", icon: Truck, label: "Camioneta" },
-    { to: "/deposito/externos", icon: Camera, label: "Externos" },
-    { to: "/deposito/pedidos-proveedor", icon: Package, label: "Prov." },
+    { to: "/deposito/externos", icon: Camera, label: "Externos", more: "Externos" },
+    { to: "/deposito/pedidos-proveedor", icon: Package, label: "Prov.", more: "Proveedores" },
     { to: "/deposito/cambios", icon: RefreshCw, label: "Cambios" },
-    { to: "/deposito/movimientos", icon: History, label: "Movim." },
-    { to: "/deposito/conteos", icon: ClipboardList, label: "Conteos" },
-    { to: "/deposito/stock", icon: Package, label: "Stock" },
+    { to: "/deposito/movimientos", icon: History, label: "Movim.", more: "Movimientos" },
+    { to: "/deposito/conteos", icon: ClipboardList, label: "Conteos", more: "Conteos" },
+    { to: "/deposito/stock", icon: Package, label: "Stock", more: "Stock" },
   ];
+  const moreItems = navItems.filter(item => item.more);
+  const inMore = moreItems.some(({ to }) => pathname === to || pathname.startsWith(to + "/"));
+  const mobileLink = "flex flex-col items-center justify-center min-h-[62px] gap-1 tracking-tight text-[clamp(10px,2.9vw,12px)] transition-colors";
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -77,30 +82,49 @@ const DepositoLayout = () => {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 p-3 md:p-6 pb-20 md:pb-6 overflow-y-auto">
+      <main className="flex-1 min-w-0 p-3 md:p-6 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-6 overflow-y-auto">
         <Outlet />
       </main>
 
       {/* Mobile bottom nav */}
       <nav
+        aria-label="Navegación de Depósito"
         className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/70"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="grid grid-cols-7">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] transition-colors ${
-                  isActive ? "text-primary" : "text-muted-foreground"
-                }`
-              }
-            >
-              <item.icon className="w-4 h-4" />
-              <span className="leading-none truncate max-w-full px-1">{item.label}</span>
-            </NavLink>
-          ))}
+        <div className="grid grid-cols-[1fr_1fr_1.15fr_1.32fr_1.15fr_0.88fr]">
+          {navItems.filter(item => !item.more).map(item => {
+            const Icon = item.to === "/deposito/entregas" ? ListChecks : item.icon;
+            return (
+              <NavLink key={item.to} to={item.to}
+                className={({ isActive }) => `${mobileLink} ${isActive ? "text-primary font-semibold" : "text-foreground/75"}`}>
+                <Icon className="size-[22px]" aria-hidden />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+          <Sheet key={pathname}>
+            <SheetTrigger type="button" className={`${mobileLink} data-[state=open]:text-primary ${inMore ? "text-primary font-semibold" : "text-foreground/75"}`}>
+              <Ellipsis className="size-[22px]" aria-hidden />
+              <span>Más</span>
+            </SheetTrigger>
+            <SheetContent side="bottom" className="rounded-t-2xl max-h-[90dvh] overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <SheetHeader className="text-left mb-3">
+                <SheetTitle>Más opciones</SheetTitle>
+                <SheetDescription className="sr-only">Otras secciones de Depósito</SheetDescription>
+              </SheetHeader>
+              {moreItems.map(item => (
+                <SheetClose key={item.to} asChild>
+                  <NavLink to={item.to} className={({ isActive }) =>
+                    `flex items-center gap-3 py-3.5 px-2 border-t border-border ${isActive ? "text-primary font-semibold" : ""}`}>
+                    <item.icon className="size-5 text-primary" aria-hidden />
+                    {item.more}
+                    <ChevronRight className="size-4 ml-auto text-muted-foreground" aria-hidden />
+                  </NavLink>
+                </SheetClose>
+              ))}
+            </SheetContent>
+          </Sheet>
         </div>
       </nav>
     </div>

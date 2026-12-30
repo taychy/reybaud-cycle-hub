@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ShoppingCart, ClipboardList, Inbox, RefreshCw, PackagePlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { LEGACY_INITIAL_STATUSES } from "@/lib/storeOrderStatus";
 import StoreOrders from "./StoreOrders";
 import StorePreorders from "./StorePreorders";
 import StoreCambios from "./StoreCambios";
@@ -10,7 +11,7 @@ import StorePorPedir from "./StorePorPedir";
 
 type Tab = "nuevos" | "pedidos" | "por-pedir" | "preventas" | "cambios";
 
-const NUEVOS_STATUSES = ["pendiente", "pagado", "preparando"];
+const NUEVOS_STATUSES = [...LEGACY_INITIAL_STATUSES, "preparando"];
 
 
 const StoreVentas = () => {
@@ -32,6 +33,7 @@ const StoreVentas = () => {
       .from("store_orders")
       .select("id", { count: "exact", head: true })
       .in("status", NUEVOS_STATUSES)
+      .is("delivered_at", null)
       .then(({ count }) => {
         if (!cancel) setNuevosCount(count ?? 0);
       });

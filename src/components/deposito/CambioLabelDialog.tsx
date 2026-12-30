@@ -26,15 +26,17 @@ interface Props {
 const CambioLabelDialog = ({ open, onOpenChange, data }: Props) => {
   const { toast } = useToast();
   const [preview, setPreview] = useState<CambioLabelPreview | null>(null);
+  const [texto, setTexto] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => { if (!open) setTexto(false); }, [open]);
   useEffect(() => {
     setPreview(null);
     if (!open || !data) { setLoading(false); return; }
     let cancelled = false;
     let made: CambioLabelPreview | null = null;
     setLoading(true);
-    buildCambioLabelPreview(data, NIIMBOT_KIT_SIZE)
+    buildCambioLabelPreview(data, NIIMBOT_KIT_SIZE, texto)
       .then((p) => {
         if (cancelled) { URL.revokeObjectURL(p.url); return; }
         made = p;
@@ -49,7 +51,7 @@ const CambioLabelDialog = ({ open, onOpenChange, data }: Props) => {
       if (made) URL.revokeObjectURL(made.url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, data?.id, data?.producto, data?.variante, data?.sede]);
+  }, [open, texto, data?.id, data?.order_number, data?.alumno_nombre, data?.producto, data?.variante, data?.sede]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -63,11 +65,18 @@ const CambioLabelDialog = ({ open, onOpenChange, data }: Props) => {
           </DialogDescription>
         </DialogHeader>
 
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          {["QR para camioneta", "Letra grande"].map((label,i) =>
+            <button key={label} type="button" aria-pressed={texto === (i === 1)}
+              className={"py-2 rounded-md text-sm " + (texto === (i===1) ? "bg-background font-semibold text-primary" : "text-foreground")}
+              onClick={() => { if (texto !== (i===1)) { setPreview(null); setTexto(i===1); } }}>{label}</button>)}
+        </div>
+        {texto && <p className="text-sm text-amber-300">Vista sin QR. Para escanear el cambio elegí QR para camioneta.</p>}
         {open && <NiimbotLabelKit idLabels={preview ? [preview] : []} loading={loading} kind="cambio" />}
 
-        <p className="text-[11px] text-muted-foreground">
+        {!texto && <p className="text-xs text-muted-foreground">
           El QR identifica este cambio para los controles de camioneta. No reemplaza la etiqueta QR del producto.
-        </p>
+        </p>}
       </DialogContent>
     </Dialog>
   );

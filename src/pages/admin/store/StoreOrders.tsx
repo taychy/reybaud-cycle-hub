@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import AdminCreateCambioDialog from "@/components/admin/AdminCreateCambioDialog";
+import AdminOrderCambios from "@/components/admin/AdminOrderCambios";
+import { bloqueaCambio, CAMBIO_SALE_STATES, useOrderCambios } from "@/components/admin/useOrderCambios";
+import { getAvailablePortals } from "@/lib/portalPreference";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -188,6 +192,18 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
   const [soloDeudores, setSoloDeudores] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<Order | null>(null);
+  const [cambioItem, setCambioItem] = useState<{orderId: string; itemId: string} | null>(null);
+  const cambios = useOrderCambios("compra", detail?.id);
+  const [access, setAccess] = useState({admin: false, deposito: false});
+  useEffect(() => {
+    let stale = false;
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) return;
+      const roles = await getAvailablePortals(session.user.id);
+      if (!stale) setAccess({admin: roles.includes("admin"), deposito: roles.includes("deposito")});
+    });
+    return () => { stale = true; };
+  }, []);
   const [label, setLabel] = useState<PreorderLabelData | null>(null);
   const [loadingLabel, setLoadingLabel] = useState(false);
   const [supplier, setSupplier] = useState<{ id: string; nombre: string; email: string | null; email_cc: string | null } | null>(null);
@@ -235,9 +251,13 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
     );
   };
 
+  const tieneCambio = (it: OrderItem) =>
+    cambios.rows.some(c => bloqueaCambio(c, it.id, it.product_id, it.variante));
+
   const puedeResolverFaltaStock = (o: Order) =>
+    !cambios.loading && !cambios.failed && !isEntregado(o) &&
     !["cancelado", "cancelada", "entregado"].includes(o.status) &&
-    (o.items || []).some((it) => !!it.product_id && !sustituciones[it.id]);
+    (o.items || []).some((it) => !!it.product_id && !sustituciones[it.id] && !tieneCambio(it));
 
 
   // Reembolso de un pedido cancelado que sí tuvo pago (pagado_at manda).
@@ -443,7 +463,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
   }, [rows]);
 
   const filtered = rows.filter((r) => {
-    if (restrictStatuses && !restrictStatuses.includes(r.status)) return false;
+    if (restrictStatuses && (!restrictStatuses.includes(r.status) || !!r.delivered_at)) return false;
     if (filterEstado === "activos" && r.status === "cancelado") return false;
     if (filterEstado === "cancelados" && r.status !== "cancelado") return false;
     if (!["all", "activos", "cancelados"].includes(filterEstado) && r.status !== filterEstado) return false;
@@ -454,14 +474,14 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
       if (s !== "deuda_entregada" && s !== "pendiente") return false;
     }
     if (search) {
-      const s = search.toLowerCase();
+      const s = search.trim().toLowerCase().replace(/^#\s*(?=\d)/, "#");
       const al = r.alumno_id ? alumnosMap[r.alumno_id] : null;
       const nombre = al ? `${al.nombre || ""} ${al.apellido || ""}` : r.customer_name;
       const email = al?.email || r.customer_email || "";
       const documento = al?.documento || "";
       const productos = (r.items || []).map((i) => i.producto_nombre).join(" ");
       const haystack = `${nombre} ${email} ${documento} ${productos} #${r.order_number}`.toLowerCase();
-      if (!haystack.includes(s)) return false;
+      if (/^#?\d{1,6}$/.test(s) ? String(r.order_number) !== s.replace(/^#/, "") : !haystack.includes(s)) return false;
     }
     return true;
   });
@@ -1175,7 +1195,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                           return items.map((it, i) => {
                             const sus = sustituciones[it.id];
                             return (
-                            <li key={i} className="py-2 space-y-1">
+                            <li key={it.id} className="py-2 space-y-1">
                               <div className="flex justify-between gap-2">
                                 <div className="font-medium">{it.producto_nombre} <span className="text-muted-foreground">x{it.cantidad}</span></div>
                                 <div className="text-xs text-muted-foreground">{formatPrice(amounts[i] ?? 0, detail.currency)}</div>
@@ -1183,7 +1203,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                               {Object.keys(it.variante || {}).length > 0 && (
                                 <div className="text-[11px] text-muted-foreground">{varianteToKey(it.variante)}</div>
                               )}
-                              {itemSinStock(it) && !sus && (
+                              {!isEntregado(detail) && itemSinStock(it) && !sus && (
                                 <div className="text-[11px] text-amber-400 flex items-center gap-1">
                                   <AlertTriangle className="w-3 h-3" /> Sin stock real · original no entregado
                                 </div>
@@ -1198,12 +1218,20 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                                   {" · "}reemplazo: {sus.reemplazo_estado}
                                 </div>
                               )}
+                              {access.admin && detail.alumno_id && CAMBIO_SALE_STATES.includes(detail.status) &&
+                                it.product_id && !cambios.loading && !cambios.failed && !tieneCambio(it) && (
+                                <Button size="sm" variant="outline" className="w-full mt-2 h-10" onClick={() => setCambioItem({orderId: detail.id, itemId: it.id})}>
+                                  <RotateCcw className="w-4 h-4 mr-2"/> Agregar cambio
+                                </Button>
+                              )}
                             </li>
                             );
                           });
                         })()}
                       </ul>
                     )}
+                    {cambios.loading && <p className="text-sm text-muted-foreground">Verificando cambios…</p>}
+                    {cambios.failed && <Button variant="outline" onClick={cambios.refresh}>Reintentar consulta de cambios</Button>}
                     {puedeResolverFaltaStock(detail) && (
                       <Button size="sm" variant="ghost" className="text-amber-400 px-0" onClick={() => setFaltaStockOrder(detail)}>
                         Resolver falta de stock
@@ -1212,6 +1240,11 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
                   </section>
 
 
+
+                  <AdminOrderCambios key={detail.id} changes={cambios.rows} order={detail}
+                    customer={`${al?.nombre || ""} ${al?.apellido || ""}`.trim() || detail.customer_name}
+                    canOpenDeposit={access.deposito}
+                  />
 
                   {/* Entrega */}
                   <section className="rounded-lg border border-border p-3 space-y-2">
@@ -1473,6 +1506,12 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
         />
       ) : null}
 
+      {access.admin && cambioItem && detail?.id === cambioItem.orderId && (
+        <AdminCreateCambioDialog open initialOrderId={cambioItem.orderId} initialItemId={cambioItem.itemId}
+          onOpenChange={v => { if (!v) { setCambioItem(null); cambios.refresh(); } }}
+        />
+      )}
+
       {/* Sustitución por falta de stock */}
       {faltaStockOrder && (
         <ResolverFaltaStockDialog
@@ -1481,7 +1520,7 @@ const StoreOrders = ({ restrictStatuses, title = "Pedidos", subtitle }: StoreOrd
           orderNumber={faltaStockOrder.order_number}
           currency={faltaStockOrder.currency || "ARS"}
           items={(faltaStockOrder.items || [])
-            .filter((it) => !!it.product_id && !sustituciones[it.id])
+            .filter((it) => !!it.product_id && !sustituciones[it.id] && !tieneCambio(it))
             .map((it) => ({
               id: it.id,
               product_id: it.product_id,

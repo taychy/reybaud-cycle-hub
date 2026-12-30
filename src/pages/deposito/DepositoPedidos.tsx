@@ -1,3 +1,4 @@
+import { normalizar } from "@/lib/depositoPendientes";
 import { DeliveryCaseList } from "@/components/store/DeliveryCases";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -70,11 +71,13 @@ const variantText = (v: any): string => {
 };
 
 interface Props {
+  focusId?: string;
+  onUpdated?: () => void;
   restrictStatuses?: string[];
   title?: string;
 }
 
-const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: Props = {}) => {
+const DepositoPedidos = ({ focusId, onUpdated, restrictStatuses, title = "Pedidos para preparar" }: Props = {}) => {
   const [rows, setRows] = useState<any[]>([]);
   const [itemsByOrder, setItemsByOrder] = useState<Record<string, any[]>>({});
   const [alumnosMap, setAlumnosMap] = useState<Record<string, any>>({});
@@ -86,7 +89,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
   const [showFinalizados, setShowFinalizados] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<any>(null);
-  const [orderItems, setOrderItems] = useState<any[]>([]);
+  const orderItems = useMemo(() => selected ? itemsByOrder[selected.id] || [] : [], [itemsByOrder, selected]);
   const [trackingInput, setTrackingInput] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [printing, setPrinting] = useState(false);
@@ -104,23 +107,29 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    const query = supabase
       .from("store_orders")
       .select("*")
       .order("created_at", { ascending: false });
+    const { data, error } = await (focusId ? query.eq("id",focusId) : query);
     if (error) {
       toast({ title: "Error cargando pedidos", description: error.message, variant: "destructive" });
       setLoading(false);
       return;
     }
     const list = data || [];
+    setItemsByOrder({});
     setRows(list);
     const ids = list.map((r: any) => r.id);
     if (ids.length) {
-      const { data: its } = await supabase
+      const { data: its, error: itemsError } = await supabase
         .from("store_order_items")
         .select("*")
         .in("order_id", ids);
+      if (itemsError) {
+        toast({ title:"No se pudieron verificar los productos. Volvé a cargar Pedidos.", variant:"destructive" });
+        setRows([]);setLoading(false);return;
+      }
       const map: Record<string, any[]> = {};
       (its || []).forEach((it: any) => {
         if (!map[it.order_id]) map[it.order_id] = [];
@@ -148,11 +157,10 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
 
   useEffect(() => { load(); }, []);
 
-  const openOrder = async (order: any) => {
+  const openOrder = (order: any) => {
     setSelected(order);
     setTrackingInput(order.shipping_tracking || "");
-    const { data } = await supabase.from("store_order_items").select("*").eq("order_id", order.id);
-    setOrderItems(data || []);
+
   };
 
   const updateStatus = async (id: string, status: string, cargaId?: string) => {
@@ -177,6 +185,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     }
     if (status === "entregado") { setHandoffOrder(null); await markOrderItemsEntregados(id); }
     toast({ title: "Estado actualizado" });
+    onUpdated?.();
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
     if (selected?.id === id) setSelected((s: any) => ({ ...s, status }));
   };
@@ -200,6 +209,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
       aviso_camioneta_enviado_por_email: auth?.user?.email || null,
     };
     await supabase.from("store_orders").update(patch as any).in("id", ids);
+    onUpdated?.();
     setRows((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, ...patch } : r)));
     if (selected && ids.includes(selected.id)) setSelected((s: any) => ({ ...s, ...patch }));
   };
@@ -266,7 +276,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     if (!patch) return;
     setCobrando(order.id);
     // Condición de carrera: sólo cobra si sigue siendo efectivo sin cobrar y no está anulado.
-    const { data, error } = await supabase
+    const query = supabase
       .from("store_orders")
       .update(patch as any)
       .eq("id", order.id)
@@ -282,9 +292,11 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     if (!data || data.length === 0) {
       toast({ title: "Sin cambios", description: "El cobro ya había sido registrado.", variant: "destructive" });
       await load();
+    onUpdated?.();
       return;
     }
     toast({ title: "Pago en efectivo registrado" });
+    onUpdated?.();
     setRows((prev) => prev.map((r) => (r.id === order.id ? { ...r, ...patch } : r)));
     if (selected?.id === order.id) setSelected((s: any) => ({ ...s, ...patch }));
   };
@@ -323,6 +335,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     setCancelReason("");
     setSelected(null);
     await load();
+    onUpdated?.();
   };
 
   const confirmarRetorno = async (order: any) => {
@@ -338,6 +351,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     toast({ title: "Retorno confirmado", description: "La mercadería volvió al depósito y el stock quedó repuesto." });
     setSelected(null);
     await load();
+    onUpdated?.();
   };
 
   const cambiarSedeRetiro = async (order: any, sedeId: string) => {
@@ -354,6 +368,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     }
     const sedeNombre = sedesMap[sedeId]?.nombre || sedesList.find((s: any) => s.id === sedeId)?.nombre || "la nueva sede";
     const res: any = Array.isArray(data) ? data[0] : data;
+    onUpdated?.();
     setRows((prev) => prev.map((r) => (r.id === order.id ? { ...r, sede_retiro_id: sedeId } : r)));
     if (selected?.id === order.id) setSelected((prev: any) => ({ ...prev, sede_retiro_id: sedeId }));
     toast({
@@ -446,11 +461,12 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
     if (filterStatus !== "all" && filterStatus !== "nuevos" && r.status !== filterStatus) return false;
     if (filterStatus === "all" && !restrictStatuses && !showFinalizados && CLOSED_STATUSES.includes(r.status)) return false;
     if (search) {
-      const s = search.toLowerCase();
+      const s = normalizar(search);
+      if (/^\d+$/.test(s)) return String(r.order_number ?? "") === s;
       const nom = nombreCliente(r).toLowerCase();
       const num = String(r.order_number || "");
       const prods = (itemsByOrder[r.id] || []).map((it) => (it.product_name || "").toLowerCase()).join(" ");
-      if (!nom.includes(s) && !num.includes(s) && !prods.includes(s)) return false;
+      if (!normalizar(nom).includes(s) && !num.includes(s) && !normalizar(prods).includes(s)) return false;
     }
     return true;
   }), [rows, itemsByOrder, alumnosMap, search, filterStatus, restrictStatuses, showFinalizados]);
@@ -515,6 +531,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
 
   return (
     <div className="space-y-4">
+      {!focusId && <>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-2xl font-heading font-bold">{title}</h1>
         <div className="flex items-center gap-2 flex-wrap">
@@ -532,13 +549,6 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
       </div>
 
       <DeliveryCaseList />
-      {!restrictStatuses && (filterStatus === "all" || filterStatus === "preparando") && (
-        <>
-          <CambiosPreparacionSection />
-          <PruebasPreparacionSection search={search} />
-        </>
-      )}
-
       <div className="flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -559,9 +569,17 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
         )}
       </div>
 
+      {!restrictStatuses && (filterStatus === "all" || filterStatus === "preparando" || filterStatus === "nuevos") && (
+        <>
+          <CambiosPreparacionSection search={search} />
+          <PruebasPreparacionSection search={search} />
+        </>
+      )}
+
+      </>}
       {/* Mobile cards */}
-      <div className="md:hidden space-y-2">
-        {filtered.length > 0 && (
+      <div className={focusId ? "space-y-2" : "md:hidden space-y-2"}>
+        {!focusId && filtered.length > 0 && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground px-1">
             <Checkbox checked={allFilteredSelected} onCheckedChange={toggleAll} />
             Seleccionar todos ({filtered.length})
@@ -572,7 +590,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
           return (
             <div key={r.id} className="rounded-xl border border-border bg-card p-3 space-y-2">
               <div className="flex items-start gap-2">
-                <Checkbox className="mt-1" checked={selectedIds.has(r.id)} onCheckedChange={() => toggleId(r.id)} />
+                {!focusId && <Checkbox className="mt-1" checked={selectedIds.has(r.id)} onCheckedChange={() => toggleId(r.id)} />}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className="text-[9px]">VENTA</Badge>
@@ -582,7 +600,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
                   <div className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleDateString("es-AR")}</div>
                 </div>
                 <div className="text-right shrink-0 space-y-1">
-                  <div className="font-heading font-bold text-sm">${Number(r.total || 0).toLocaleString("es-AR")}</div>
+                  <div className="font-heading font-bold text-sm">{formatPrice(Number(r.total || 0), r.currency || "ARS")}</div>
                   <div><PagoBadge o={r} /></div>
                   <div><EstadoBadge o={r} /></div>
                   {r.status === "en_camioneta" && r.aviso_camioneta_enviado_at && (
@@ -634,11 +652,11 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
           );
         })}
         {filtered.length === 0 && (
-          <div className="rounded-xl border border-border bg-card p-8 text-center text-muted-foreground text-sm">No hay pedidos</div>
+          <div className="rounded-xl border border-border bg-card p-8 text-center text-muted-foreground text-sm">No hay ventas con estos filtros</div>
         )}
       </div>
 
-      <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto">
+      {!focusId && <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-muted-foreground">
@@ -672,7 +690,7 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
                   </td>
                   <td className="px-4 py-2 text-foreground">{nombreCliente(r)}</td>
                   <td className="px-4 py-2 text-center">{res.cantidad || "—"}</td>
-                  <td className="px-4 py-2 text-right font-heading font-bold">${Number(r.total || 0).toLocaleString("es-AR")}</td>
+                  <td className="px-4 py-2 text-right font-heading font-bold">{formatPrice(Number(r.total || 0), r.currency || "ARS")}</td>
                   <td className="px-4 py-2 text-center"><PagoBadge o={r} /></td>
                   <td className="px-4 py-2 text-center">
                     <EstadoBadge o={r} />
@@ -713,8 +731,8 @@ const DepositoPedidos = ({ restrictStatuses, title = "Pedidos para preparar" }: 
             })}
           </tbody>
         </table>
-        {filtered.length === 0 && <div className="p-8 text-center text-muted-foreground">No hay pedidos</div>}
-      </div>
+        {filtered.length === 0 && <div className="p-8 text-center text-muted-foreground">No hay ventas con estos filtros</div>}
+      </div>}
 
       <Sheet open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
         <SheetContent className="w-full sm:max-w-md overflow-y-auto">
