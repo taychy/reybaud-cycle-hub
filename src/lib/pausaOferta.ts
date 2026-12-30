@@ -1,3 +1,5 @@
+import { businessToday } from "./businessTime";
+
 // Oferta individual de pausa para el próximo mes (enlace personal). El mes, el precio, el destinatario y
 // los bloqueos los resuelve el servidor: admin_pausa_oferta_enlace, get_my_pausa_oferta y accept_my_pausa_oferta.
 // El enlace solo identifica la oferta: no autoriza a nadie. Autoriza la sesión del propio alumno.
@@ -81,3 +83,14 @@ export const pausaAlternativaCopy = (mes: string, importe: string) =>
   `Pausá ${mes} por ${importe}. Conservás tu lugar y tus grupos, sin clases ese mes.`;
 export const pausaReemplazoCopy = (mes: string, importe: string) =>
   `Al aceptar, reemplazás tu baja por la pausa de ${mes} y queda una cuota de ${importe} para pagar.`;
+
+/** Una baja antigua puede ser anterior a un reingreso o tener una excepción.
+ * Para esos casos, Administración puede compartir la oferta individual tras revisar la solicitud.
+ */
+export function mostrarPausaEnBajaEnRevision(creada: string | null | undefined, hoy: string): boolean {
+  if (!creada) return false;
+  const instante = new Date(creada);
+  if (!Number.isFinite(instante.getTime())) return false;
+  const dia = businessToday(instante);
+  return dia <= hoy && dia.slice(0, 7) === hoy.slice(0, 7);
+}

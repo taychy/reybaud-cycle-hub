@@ -42,7 +42,7 @@ import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { todayAR } from "@/lib/scheduledTariff";
 import { activityKey, UPCOMING_STEP, type UpcomingRow } from "@/lib/proximosMeses";
 import { useProximosMeses } from "@/hooks/useProximosMeses";
-import { PAGAR_CUOTA_PARAM } from "@/lib/pausaOferta";
+import { PAGAR_CUOTA_PARAM, mostrarPausaEnBajaEnRevision } from "@/lib/pausaOferta";
 import ProximosMesesSection from "@/components/alumno/ProximosMesesSection";
 
 type Alumno = Tables<"alumnos">;
@@ -1387,7 +1387,8 @@ const StudentPayments = () => {
               <p className="text-xs text-muted-foreground">
                 Administración la va a revisar y se contactará con vos. Mientras tanto tus planes siguen activos.
               </p>
-              {!readOnly && <PausaAlternativaPendiente alumnoId={alumno.id} />}
+              {/* Las solicitudes de meses anteriores se revisan desde Administración antes de ofrecer una pausa. */}
+              {!readOnly && mostrarPausaEnBajaEnRevision(pendingBaja.created_at, hoyAR) && <PausaAlternativaPendiente alumnoId={alumno.id} />}
               <Button
                 variant="outline"
                 size="sm"

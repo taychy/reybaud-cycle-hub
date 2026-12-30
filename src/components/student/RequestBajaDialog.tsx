@@ -76,18 +76,16 @@ export default function RequestBajaDialog({ open, onOpenChange, alumnoId, onSubm
                 <AlertTriangle className="w-5 h-5 text-amber-500" />
                 Solicitar baja de la escuela
               </DialogTitle>
-              <DialogDescription>Antes de continuar, revisá qué implica este proceso.</DialogDescription>
+              <DialogDescription>La baja abarca todos tus planes de la escuela. Podés cancelar el pedido mientras lo revisamos.</DialogDescription>
             </DialogHeader>
             <div className="space-y-3 text-sm">
               <p className="text-muted-foreground">
-                Esto pide la baja de la escuela completa, no de un plan puntual. Enviarla no cambia nada todavía.
+                Al aprobarla, dejamos de renovar tus planes. Conservás el acceso hasta el último día pago o bonificado.
+                Si no tenés cobertura, la baja es inmediata al aprobarse.
               </p>
-              <ul className="list-disc list-inside space-y-1.5 text-muted-foreground">
-                <li>Mientras revisamos tu solicitud, conservás el acceso y podés cancelarla.</li>
-                <li>Al aprobarla, frenamos la renovación. Si tu plan está pago o bonificado, mantenés tu grupo, la comunidad y los entrenamientos hasta el último día cubierto inclusive. La baja rige desde el día siguiente.</li>
-                <li>Sin un período cubierto, la baja rige al aprobarse.</li>
-                <li>Se conservan tu historial y los saldos pendientes. Enviar la solicitud no genera cobros.</li>
-              </ul>
+              <p className="text-muted-foreground">
+                Pedir la baja no genera cargos. Tu historial y los saldos pendientes se mantienen.
+              </p>
               {pausa && <PausaAlternativaAviso oferta={pausa} onPausar={() => setStep("pausa")} />}
             </div>
             <DialogFooter>

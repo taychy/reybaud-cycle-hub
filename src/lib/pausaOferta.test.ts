@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPausaOfertaToken, pagarCuotaPath, pausaOfertaBloqueoCopy, pausaOfertaUrl } from "./pausaOferta";
+import { mostrarPausaEnBajaEnRevision, isPausaOfertaToken, pagarCuotaPath, pausaOfertaBloqueoCopy, pausaOfertaUrl } from "./pausaOferta";
 
 describe("Enlace de la oferta de pausa", () => {
   const token = "a".repeat(64);
@@ -41,5 +41,18 @@ describe("Pausa como alternativa a la baja", () => {
     }
     expect(pausaAlternativaElegible({ ok: true, oferta_estado: "disponible" })).toBe(false);
     expect(pausaAlternativaElegible(null)).toBe(false);
+  });
+});
+
+describe("Pausa en solicitudes en revisión", () => {
+  it("no presenta cobro en solicitudes viejas o sin fecha", () => {
+    for (const fecha of ["2026-07-25T12:00:00Z", undefined, "sin fecha", "2027-01-03T10:00:00Z"]) {
+      expect(mostrarPausaEnBajaEnRevision(fecha, "2026-12-30")).toBe(false);
+    }
+  });
+  it("toma el mes de la escuela al cruzar de año", () => {
+    expect(mostrarPausaEnBajaEnRevision("2027-01-01T02:00:00Z", "2026-12-31")).toBe(true);
+    expect(mostrarPausaEnBajaEnRevision("2027-01-01T02:00:00Z", "2027-01-01")).toBe(false);
+    expect(mostrarPausaEnBajaEnRevision("2027-01-01T03:00:00Z", "2027-01-01")).toBe(true);
   });
 });
