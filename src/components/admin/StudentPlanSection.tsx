@@ -14,6 +14,9 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { CreditCard, Play, Pause, XCircle, CalendarCheck, ArrowRightLeft, AlertTriangle, Plus, Bell, Eye, Tag, DollarSign, PauseCircle, RefreshCw, CheckCircle } from "lucide-react";
 import PausaConfirmDialog from "@/components/PausaConfirmDialog";
+import ProgramarPausaDialog from "@/components/admin/ProgramarPausaDialog";
+import { isPausaProgramada } from "@/lib/pausaProgramada";
+import { todayAR } from "@/lib/scheduledTariff";
 import { toast } from "sonner";
 import { logStudentActivity } from "@/lib/logStudentActivity";
 import { formatPrice } from "@/lib/currency";
@@ -50,7 +53,7 @@ interface SuscripcionData {
   clases_totales?: number | null;
   clases_consumidas?: number | null;
   clases_vencimiento?: string | null;
-  planes: { id: string; nombre: string; precio: number; moneda: string; tipo_consumo?: string | null } | null;
+  planes: { id: string; nombre: string; precio: number; moneda: string; categoria?: string | null; tipo_consumo?: string | null } | null;
   descuentos: { id: string; nombre: string; valor: number; tipo: string } | null;
 }
 
@@ -162,6 +165,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   const [availableDiscounts, setAvailableDiscounts] = useState<{ id: string; nombre: string; valor: number; tipo: string }[]>([]);
   // Remove plan confirm
   const [showRemovePlan, setShowRemovePlan] = useState(false);
+  const [scheduleFor, setScheduleFor] = useState<string | null>(null);
   // Pausar alumno sin plan (crea suscripción de categoría "pausa")
   const [showPausaDialog, setShowPausaDialog] = useState(false);
   const [pausaPlan, setPausaPlan] = useState<Plan | null>(null);
@@ -226,7 +230,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   const fetchData = async () => {
     setLoading(true);
     const [subsRes, planesRes, discountsRes, priceChangesRes] = await Promise.all([
-      supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, metodo_pago, origen_registro, created_at, descuento_id, precio_base, precio_final, auto_cobro_activo, mp_preapproval_id, clases_totales, clases_consumidas, clases_vencimiento, planes(id, nombre, precio, moneda, tipo_consumo), descuentos(id, nombre, valor, tipo)")
+      supabase.from("suscripciones").select("id, alumno_id, plan_id, estado, fecha_inicio, fecha_fin, cancelada_at, cancelada_motivo, mp_status, metodo_pago, origen_registro, created_at, descuento_id, precio_base, precio_final, auto_cobro_activo, mp_preapproval_id, clases_totales, clases_consumidas, clases_vencimiento, planes(id, nombre, precio, moneda, categoria, tipo_consumo), descuentos(id, nombre, valor, tipo)")
         .eq("alumno_id", alumno.id)
         .order("created_at", { ascending: false }),
       supabase.from("planes").select("*").eq("activo", true).order("nombre"),
@@ -270,9 +274,16 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   // Categorize subscriptions: active operational vs history
   // Orden: la suscripción del período actual (vigente hoy) primero,
   // luego próximos períodos por fecha_inicio asc, luego el resto por fecha_inicio desc.
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = todayAR();
+  const reducedPlan = planes.find(p => p.categoria === "pausa");
+  const scheduled = subs.filter(s => isPausaProgramada(s, todayISO)
+    && (s.estado === "conciliado" || ACTIVE_STATES.has(getEffStatus(s))))
+    .sort((a, b) => (a.fecha_inicio || "").localeCompare(b.fecha_inicio || ""));
+  const currentSettledPausas = subs.filter(s => s.planes?.categoria === "pausa" && s.estado === "conciliado"
+    && !s.cancelada_at && !!s.fecha_inicio && s.fecha_inicio <= todayISO && !!s.fecha_fin && s.fecha_fin >= todayISO);
+  const canPauseNow = !!reducedPlan && !scheduled.length && !currentSettledPausas.length;
   const activeSubs = subs
-    .filter((s) => ACTIVE_STATES.has(getEffStatus(s)))
+    .filter((s) => !scheduled.includes(s) && (currentSettledPausas.includes(s) || ACTIVE_STATES.has(getEffStatus(s))))
     .sort((a, b) => {
       const ai = (a.fecha_inicio || "").slice(0, 10);
       const bi = (b.fecha_inicio || "").slice(0, 10);
@@ -290,7 +301,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
       if (aFuture && bFuture) return ai.localeCompare(bi);
       return bi.localeCompare(ai);
     });
-  const historicSubs = subs.filter((s) => !activeSubs.includes(s));
+  const historicSubs = subs.filter((s) => !activeSubs.includes(s) && !scheduled.includes(s));
 
 
   // --- Actions ---
@@ -766,7 +777,9 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   const renderSubCard = (sub: SuscripcionData, index: number, isHistoric: boolean) => {
     const effectiveEstado = getEffStatus(sub);
     const badgeCfg = SUB_STATUS_BADGE[effectiveEstado] || SUB_STATUS_BADGE.cancelada || { className: "text-muted-foreground border-dashed" };
-    const statusLabel = SUB_STATUS_LABELS[effectiveEstado] || effectiveEstado;
+    const statusLabel = sub.estado === "conciliado" ? "Conciliado"
+      : scheduled.includes(sub) && sub.estado === "pendiente" ? "Pendiente de pago"
+      : SUB_STATUS_LABELS[effectiveEstado] || effectiveEstado;
     const isActive = ACTIVE_STATES.has(effectiveEstado);
 
     // Discount logic — usa helper unificado (modalidad-aware, excluye pausa)
@@ -778,7 +791,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
     // Si no hay precio guardado, recién ahí caemos al precio actual del plan.
     const subBase = sub.precio_base ?? planPrice;
     const subFinal = sub.precio_final ?? subBase;
-    const liveDiscount = !hasSavedDiscount ? applyDiscount(subBase, "planes", isSecondary) : null;
+    const liveDiscount = !hasSavedDiscount && sub.planes?.categoria !== "pausa" ? applyDiscount(subBase, "planes", isSecondary) : null;
     const hasLiveDiscount = liveDiscount && liveDiscount.discount;
     const hasAnyDiscount = hasSavedDiscount || hasLiveDiscount;
 
@@ -811,7 +824,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
       if (fiISO <= todayISO && ffISO >= todayISO) {
         periodTag = { label: "Período actual", className: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" };
       } else if (fiISO > todayISO) {
-        periodTag = { label: "Próximo período", className: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30" };
+        periodTag = { label: scheduled.includes(sub) ? "Pausa programada" : "Próximo período", className: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30" };
       } else if (ffISO < todayISO) {
         periodTag = { label: "Período vencido", className: "bg-destructive/15 text-destructive border-destructive/30" };
       }
@@ -946,12 +959,14 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
                 <DollarSign className="w-3 h-3 mr-0.5" /> Registrar pago
               </Button>
             )}
-            <Button variant="outline" size="sm" className="text-[10px] h-6 px-2" onClick={() => openChangePlan(sub.id)}>
-              <ArrowRightLeft className="w-3 h-3 mr-0.5" /> Cambiar / Renovar
-            </Button>
-            {(sub.estado === "activa" || effectiveEstado === "activa") && !sub.cancelada_at && (
+            {!scheduled.includes(sub) && (
+              <Button variant="outline" size="sm" className="text-[10px] h-6 px-2" onClick={() => openChangePlan(sub.id)}>
+                <ArrowRightLeft className="w-3 h-3 mr-0.5" /> Cambiar / Renovar
+              </Button>
+            )}
+            {(sub.estado === "activa" || effectiveEstado === "activa") && !sub.cancelada_at && canPauseNow && sub.planes?.categoria !== "pausa" && (
               <Button variant="outline" size="sm" className="text-[10px] h-6 px-2" onClick={() => openPauseSub(sub)}>
-                <Pause className="w-3 h-3 mr-0.5" /> Pausar este plan
+                <Pause className="w-3 h-3 mr-0.5" /> Pausar desde hoy
               </Button>
             )}
             {sub.estado === "pausa" && (
@@ -1009,7 +1024,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
         )}
 
         {/* Overdue actions — only for active subs, NOT history */}
-        {!isHistoric && isAdminPayableSubscription(sub) && (
+        {!isHistoric && !scheduled.includes(sub) && isAdminPayableSubscription(sub) && (
           <div className="pt-1 space-y-1">
             <Button
               variant="outline"
@@ -1041,7 +1056,7 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
   return (
     <>
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
             <CreditCard className="w-4 h-4" /> Planes y Suscripciones
             {activeSubs.length > 0 && (
@@ -1050,10 +1065,15 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
               </Badge>
             )}
           </h3>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" className="text-[10px] h-6 px-2 border-amber-500/40 text-amber-400 hover:bg-amber-500/10" onClick={openAssignPausa} disabled={assigningPausa}>
-              <PauseCircle className="w-3 h-3 mr-0.5" /> {assigningPausa ? "Asignando..." : "Pausar alumno sin plan"}
+          <div className="flex flex-wrap items-center gap-1">
+            <Button type="button" variant="outline" size="sm" className="text-xs h-8 px-2" onClick={() => setScheduleFor(alumno.id)}>
+              <CalendarCheck className="w-3.5 h-3.5 mr-1" /> Programar pausa
             </Button>
+            {canPauseNow && !activeSubs.length && (
+              <Button type="button" variant="outline" size="sm" className="text-[10px] h-6 px-2" onClick={openAssignPausa} disabled={assigningPausa}>
+                <PauseCircle className="w-3 h-3 mr-0.5" /> {assigningPausa ? "Asignando..." : "Pausar desde hoy"}
+              </Button>
+            )}
             <Button variant="gold" size="sm" className="text-[10px] h-6 px-2" onClick={openAddPlan}>
               <Plus className="w-3 h-3 mr-0.5" /> Agregar plan
             </Button>
@@ -1116,6 +1136,8 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
         ) : (
           <p className="text-xs text-muted-foreground">Sin planes activos</p>
         )}
+
+        {scheduled.map((sub, i) => renderSubCard(sub, activeSubs.length + i, false))}
 
         {/* Historic subscriptions (collapsed) */}
         {historicSubs.length > 0 && (
@@ -1483,12 +1505,23 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
         onSuccess={() => { fetchData(); onRefresh(); }}
       />
 
+      {scheduleFor === alumno.id && (
+        <ProgramarPausaDialog
+          key={alumno.id}
+          open
+          alumnoId={alumno.id}
+          onClose={() => setScheduleFor(null)}
+          onDone={() => { setScheduleFor(null); void fetchData(); onRefresh(); }}
+        />
+      )}
+
       {/* Asignar Pausa Dialog */}
       {pausaPlan && (
         <PausaConfirmDialog
           open={showPausaDialog}
           alumnoId={alumno.id}
           planNombre={pausaPlan.nombre}
+          importeInmediato={formatPrice(pausaPlan.precio, pausaPlan.moneda || "ARS")}
           onCancel={() => { setShowPausaDialog(false); setPausaPlan(null); }}
           onConfirm={handleAssignPausa}
         />
@@ -1499,7 +1532,8 @@ export function StudentPlanSection({ alumno, isSuperAdmin, onRefresh, onAlumnoUp
         <PausaConfirmDialog
           open={showPauseSubDialog}
           alumnoId={alumno.id}
-          planNombre={pauseSubTarget.planNombre}
+          planNombre={reducedPlan?.nombre || "Plan reducido"}
+          importeInmediato={reducedPlan && formatPrice(reducedPlan.precio, reducedPlan.moneda || "ARS")}
           onCancel={() => { setShowPauseSubDialog(false); setPauseSubTarget(null); }}
           onConfirm={handlePauseSub}
         />

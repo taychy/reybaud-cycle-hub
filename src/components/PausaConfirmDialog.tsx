@@ -20,6 +20,7 @@ interface PausaConfirmDialogProps {
   open: boolean;
   alumnoId: string;
   planNombre: string;
+  importeInmediato?: string;
   onCancel: () => void;
   /** Recibe la fecha de regreso confirmada, el tipo y el motivo (opcional). */
   onConfirm: (data: PausaConfirmData) => void;
@@ -57,7 +58,7 @@ const CATEGORIA_LABEL: Record<string, string> = {
   asesoria: "Asesoría",
 };
 
-const PausaConfirmDialog = ({ open, alumnoId, planNombre, onCancel, onConfirm }: PausaConfirmDialogProps) => {
+const PausaConfirmDialog = ({ open, alumnoId, planNombre, importeInmediato, onCancel, onConfirm }: PausaConfirmDialogProps) => {
   const today = todayStr();
   const minDate = addDays(today, 7);
   const maxDate = addDays(today, 60);
@@ -205,7 +206,7 @@ const PausaConfirmDialog = ({ open, alumnoId, planNombre, onCancel, onConfirm }:
                     <Palmtree className="w-5 h-5 text-sky-400" />
                   )}
                 </div>
-                <DialogTitle>Activar {planNombre}</DialogTitle>
+                <DialogTitle>{importeInmediato ? "Pausar desde hoy · " : "Activar "}{planNombre}</DialogTitle>
               </div>
               <DialogDescription className="pt-2">
                 {tipo === "lesion"
@@ -215,6 +216,11 @@ const PausaConfirmDialog = ({ open, alumnoId, planNombre, onCancel, onConfirm }:
             </DialogHeader>
 
             <div className="space-y-4">
+              {importeInmediato && (
+                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  La pausa empieza hoy. Se cancelan los planes vigentes, se registra {importeInmediato} con medio de pago efectivo y se envía un aviso. Para el próximo mes, volvé a la ficha y elegí «Programar pausa».
+                </p>
+              )}
               {/* Qué pasa cuando se activa */}
               <div className="rounded-lg border border-border bg-card/60 p-3 space-y-2 text-sm">
                 <p className="font-medium text-foreground">Mientras estés en pausa:</p>
@@ -244,7 +250,7 @@ const PausaConfirmDialog = ({ open, alumnoId, planNombre, onCancel, onConfirm }:
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
                     <p className="text-foreground">
-                      Se van a cancelar estos planes (mantenés acceso hasta su fecha de vencimiento):
+                      {importeInmediato ? "Planes afectados" : "Se van a cancelar estos planes (mantenés acceso hasta su fecha de vencimiento):"}
                     </p>
                   </div>
                   <ul className="space-y-1 pl-6">
@@ -307,7 +313,7 @@ const PausaConfirmDialog = ({ open, alumnoId, planNombre, onCancel, onConfirm }:
                 onClick={handleConfirm}
                 disabled={!!fechaRegreso && (fechaRegreso < minDate || fechaRegreso > maxDate)}
               >
-                Continuar
+                {importeInmediato ? "Confirmar pausa inmediata" : "Continuar"}
               </Button>
             </DialogFooter>
           </>

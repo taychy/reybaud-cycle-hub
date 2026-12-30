@@ -102,7 +102,7 @@ const ProgramarPausaDialog = ({ open, alumnoId, onClose, onDone }: Props) => {
             <DialogTitle>Programar pausa del próximo mes</DialogTitle>
           </div>
           <DialogDescription className="pt-2">
-            Deja programada la pausa para el mes calendario completo que viene. Es distinta de la pausa inmediata: hoy no cambia nada.
+            Programá el próximo mes completo. El plan actual sigue vigente hasta su vencimiento.
           </DialogDescription>
         </DialogHeader>
 
@@ -119,7 +119,7 @@ const ProgramarPausaDialog = ({ open, alumnoId, onClose, onDone }: Props) => {
               <Row label="Alumno">{p.alumno || "—"}</Row>
               <Row label="Período">{periodo} <span className="text-muted-foreground">(mes completo)</span></Row>
               <Row label="Plan">{p.plan_pausa}</Row>
-              <Row label="Importe"><span className="font-mono">{importe}</span> <span className="text-muted-foreground">· pendiente de pago</span></Row>
+              <Row label="Importe"><span className="font-mono">{importe}</span> <span className="text-muted-foreground">· {p.ya_programada ? SUB_ESTADO[p.estado || ""] || p.estado : "pendiente de pago"}</span></Row>
               <Row label="Plan de retorno">{p.plan_retorno?.nombre || "Sin plan anterior registrado"}</Row>
             </div>
 
@@ -135,8 +135,8 @@ const ProgramarPausaDialog = ({ open, alumnoId, onClose, onDone }: Props) => {
               <>
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
                   {[
-                    "El mes actual queda intacto: no se cancela ni se modifica el plan vigente, sus pagos ni el acceso.",
-                    "No se registra ningún pago ni débito: la pausa queda pendiente de pago.",
+                    "Se mantienen el plan, los pagos y el acceso del mes actual.",
+                    "La cuota queda pendiente de pago, sin débito automático.",
                     "No se envía ningún aviso al alumno.",
                     `La pausa empieza a regir el ${formatDiaPausa(p.periodo_inicio)} y ese mes no se genera la cuota normal.`,
                   ].map((t) => (
