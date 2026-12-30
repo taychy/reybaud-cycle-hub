@@ -4,16 +4,14 @@
  * como el caso Natalia: pagó junio pendiente → se generó un mes de julio).
  *
  * Flujo:
- *   - StudentPayments.goToCheckout guarda en localStorage el id de la sub
- *     del período actual que el alumno quiere regularizar.
- *   - Los checkouts (MP, manual, tarjeta) leen ese id; si coincide alumno+plan
- *     y la sub está en un estado pagable y todavía corresponde al período
- *     actual, hacen UPDATE en lugar de INSERT.
+ *   - Mis pagos guarda el id de la cuota elegida, incluso si es futura.
+ *   - Los tres medios de pago deben respetar esa selección y su período.
  */
 
 import { supabase } from "@/integrations/supabase/client";
 import { getPendingSubscriptionQuote } from "@/lib/pendingSubscriptionQuote";
 import { businessToday } from "@/lib/businessTime";
+import { calendarMonthPeriod } from "@/lib/subscriptionPeriod";
 
 export const REUSE_SUB_KEY = "alumno_pay_existing_sub_id";
 
@@ -69,25 +67,31 @@ interface ReuseUpdate {
 }
 
 /**
- * Si hay una sub a reutilizar válida para este alumno+plan, la actualiza vía RPC
- * `reuse_pending_subscription` (SECURITY DEFINER que valida ownership y estado
- * pagable) y devuelve su id. Si no, devuelve null para que el caller siga con
- * su INSERT normal.
+ * Solo devolvemos null si no se eligió una cuota y no hay una para reutilizar.
+ * Un error o una selección inconsistente deben interrumpir el pago: los callers
+ * interpretan un null como permiso para insertar.
  */
 export async function tryReuseExistingSubscription(
   alumnoId: string,
   planId: string,
   update: ReuseUpdate,
 ): Promise<{ id: string } | null> {
-  let existingId = getReuseSubId();
-
-  // Automatic reuse must be of the presented period, never another month.
-  if (!existingId) {
-    if (!update.fecha_inicio) return null;
-    const quote = await getPendingSubscriptionQuote(alumnoId, planId, null, update.fecha_inicio);
-    existingId = quote?.id ?? null;
+  const selectedId = getReuseSubId();
+  if (!update.fecha_inicio) {
+    if (selectedId) throw new Error("No se pudo verificar el período elegido. Volvé a Mis pagos.");
+    return null;
   }
-  if (!existingId) return null;
+
+  // La RPC comprueba el titular y el plan. Cuando hay id explícito no filtra
+  // por fecha: contrastarla con el período presentado antes de modificar nada.
+  const quote = await getPendingSubscriptionQuote(alumnoId, planId, selectedId, update.fecha_inicio);
+  if (getReuseSubId() !== selectedId) throw new Error("Cambió la cuota elegida. Volvé a Mis pagos.");
+  if (!quote && !selectedId) return null;
+  if (!quote || (selectedId && quote.id !== selectedId) || quote.plan_id !== planId ||
+      quote.fecha_inicio !== update.fecha_inicio || quote.precio_final !== update.precio_final) {
+    throw new Error("La cuota, el período o el importe cambiaron. Volvé a Mis pagos.");
+  }
+  const existingId = quote.id;
 
   const { data, error } = await supabase.rpc("reuse_pending_subscription" as any, {
     p_sub_id: existingId,
@@ -103,57 +107,86 @@ export async function tryReuseExistingSubscription(
   });
 
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("No se pudo confirmar la mensualidad. No se creó otra obligación.");
+  if (data !== existingId) throw new Error("No se pudo confirmar la cuota seleccionada. Volvé a Mis pagos.");
   return { id: existingId };
 }
 
 /**
- * Tras un pago exitoso de un plan, cierra las subs "pendientes" huérfanas del
- * mismo alumno cuyo plan_id sea DISTINTO al recién pagado y cuyo período aún
- * esté vigente (fecha_fin >= hoy o null). Evita el patrón "sub fantasma": si el
- * cron generó pendiente del Plan A pero el alumno pagó el Plan B desde /planes,
- * la pendiente de A quedaba viva ensuciando cuenta corriente.
- *
- * Nunca lanza — el pago ya se aplicó, esto es best-effort.
+ * Solo una mensualidad confirmada puede reemplazar la renovación automática
+ * impaga de la misma actividad y del mismo mes en curso. El checkout puede
+ * llegar acá antes de que el proveedor confirme el pago.
  */
 export async function closeOrphanPendingSubs(
   alumnoId: string,
   paidPlanId: string,
   paidSubId?: string,
 ): Promise<void> {
+  if (!paidSubId) return;
   try {
-    const today = businessToday();
-    // Pago de un mes futuro: no reemplaza nada del período en curso, así que no se cierra ningún otro pendiente.
-    if (paidSubId) {
-      const { data: paid } = await supabase.from("suscripciones").select("fecha_inicio").eq("id", paidSubId).maybeSingle();
-      const ini = (paid as { fecha_inicio?: string | null } | null)?.fecha_inicio?.substring(0, 10);
-      if (isFuturePeriod(ini, today)) return;
-    }
-    const { data: orphans } = await supabase
+    const { fechaInicio, fechaFin } = calendarMonthPeriod(businessToday());
+    const { data: paid, error: readError } = await supabase
       .from("suscripciones")
-      .select("id, plan_id, planes:plan_id(nombre)")
+      .select("estado, mp_status, pago_confirmado_at, planes!inner(categoria, tipo, tipo_consumo, frecuencia, es_programa_cerrado)")
+      .eq("id", paidSubId)
       .eq("alumno_id", alumnoId)
+      .eq("plan_id", paidPlanId)
+      .eq("fecha_inicio", fechaInicio)
+      .eq("fecha_fin", fechaFin)
+      .is("cancelada_at", null)
+      .maybeSingle();
+    if (readError || !paid || paid.estado !== "activa" || (!paid.pago_confirmado_at && paid.mp_status !== "approved")) return;
+    const plan = paid.planes;
+    if (!plan || (plan.categoria !== "grupal" && plan.categoria !== "pista") ||
+        plan.tipo !== "suscripcion" || plan.tipo_consumo !== "mensual" || plan.frecuencia === "unico" || plan.es_programa_cerrado) return;
+
+    const { data: orphans, error } = await supabase
+      .from("suscripciones")
+      .select("id, plan_id, updated_at, planes!inner(categoria, tipo, tipo_consumo, frecuencia, es_programa_cerrado)")
+      .eq("alumno_id", alumnoId)
+      .eq("fecha_inicio", fechaInicio)
+      .eq("fecha_fin", fechaFin)
       .eq("estado", "pendiente")
+      .eq("origen_registro", "renovacion_pendiente")
+      .is("cancelada_at", null)
+      .is("pago_confirmado_at", null)
+      .is("mp_payment_id", null)
+      .is("mp_preference_id", null)
+      .is("mp_preapproval_id", null)
+      .eq("auto_cobro_activo", false)
       .neq("plan_id", paidPlanId)
-      .or(`fecha_fin.is.null,fecha_fin.gte.${today}`);
+      .eq("planes.categoria", plan.categoria)
+      .eq("planes.tipo", "suscripcion")
+      .eq("planes.tipo_consumo", "mensual")
+      .eq("planes.es_programa_cerrado", false)
+      .neq("planes.frecuencia", "unico");
+    if (error || !orphans || orphans.length !== 1) return;
+    const orphan = orphans[0];
 
-    if (!orphans || orphans.length === 0) return;
+    // Un aporte parcial puede existir sin referencia de Mercado Pago.
+    const { data: balances, error: balanceError } = await supabase.rpc("alumno_mensualidades_pendientes", { p_alumno_id: alumnoId });
+    if (balanceError || !balances) return;
+    const row = balances.find((r) => r.suscripcion_id === orphan.id);
+    if (!row || row.saldo <= 0 || row.saldo !== row.importe) return;
 
-    for (const o of orphans as any[]) {
-      if (paidSubId && o.id === paidSubId) continue;
-      await supabase
-        .from("suscripciones")
-        .update({
-          estado: "cancelada",
-          cancelada_at: new Date().toISOString(),
-          cancelada_motivo: `Reemplazada por pago de otro plan`,
-          auto_renovacion: false,
-        } as any)
-        .eq("id", o.id);
-    }
-    clearReuseSubId();
+    await supabase
+      .from("suscripciones")
+      .update({
+        estado: "cancelada",
+        cancelada_at: new Date().toISOString(),
+        cancelada_motivo: "Reemplazada por pago de otro plan",
+        auto_renovacion: false,
+      })
+      .eq("id", orphan.id)
+      .eq("alumno_id", alumnoId)
+      .eq("plan_id", orphan.plan_id)
+      .eq("fecha_inicio", fechaInicio)
+      .eq("fecha_fin", fechaFin)
+      .eq("estado", "pendiente")
+      .eq("updated_at", orphan.updated_at)
+      .is("cancelada_at", null)
+      .is("pago_confirmado_at", null)
+      .is("mp_payment_id", null);
   } catch (e) {
     console.warn("[closeOrphanPendingSubs] failed (non-fatal)", e);
   }
 }
-

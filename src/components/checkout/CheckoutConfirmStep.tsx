@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { businessToday } from "@/lib/businessTime";
 import { ArrowLeft, ArrowRight, Clock, Zap } from "lucide-react";
 import CheckoutSummaryCard from "./CheckoutSummaryCard";
 import type { DeclaredPaymentMethod } from "./CheckoutMethodStep";
@@ -93,7 +94,11 @@ const CheckoutConfirmStep = ({
   onConfirm,
   onBack,
 }: CheckoutConfirmStepProps) => {
-  const info = activationInfo[paymentMethod];
+  const info = periodoLabel && periodoInicio && periodoInicio > businessToday() &&
+      (paymentMethod === "mercadopago" || paymentMethod === "card")
+    ? { icon: <Clock className="w-4 h-4 text-primary" />, text: "Pago anticipado",
+        detail: `El pago corresponde a ${periodoLabel}. Tu plan actual sigue igual.` }
+    : activationInfo[paymentMethod];
 
   return (
     <div className="space-y-5 w-full max-w-md mx-auto animate-fade-in">

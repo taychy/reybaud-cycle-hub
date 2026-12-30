@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { advanceState } from "@/lib/advanceCheckout";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@/lib/currency";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -214,6 +215,7 @@ const StudentPayments = () => {
   const [pendientes, setPendientes] = useState<PendienteMensualidad[] | null>(null);
   const [actionNotice, setActionNotice] = useState<{ title: string; body: string; offerPlans: boolean } | null>(null);
   const [highlightSubId, setHighlightSubId] = useState<string | null>(null);
+  const advanceLock = useRef(false);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [retryingPend, setRetryingPend] = useState(false);
   // Próximos meses: proyección en memoria (nada se genera por mirar).
@@ -221,7 +223,7 @@ const StudentPayments = () => {
   const upcomingSubs = useMemo(() => subscriptions.map((s) => ({
     id: s.id, plan_id: s.plan_id, effective: getEffectiveStatus(s), cancelada_at: s.cancelada_at,
     fecha_inicio: s.fecha_inicio, fecha_fin: s.fecha_fin, precio_base: s.precio_base, precio_final: s.precio_final,
-    autoCharge: hasRealAutoCharge(s), plan: s.plan,
+    autoCharge: hasRealAutoCharge(s) || hasPendingAutoChargeAuth(s) || Boolean(s.mp_preapproval_id && s.mp_preapproval_status === "authorized"), plan: s.plan,
   })), [subscriptions]);
   const upcoming = useProximosMeses({
     subs: upcomingSubs, pendientes, today: todayAR(), months: upcomingCount,
@@ -671,42 +673,46 @@ const StudentPayments = () => {
 
   // Pago de un pendiente: se revalida saldo y cotización en el momento del clic y solo se abre el pago
   // de esa misma suscripción y período. Nunca renueva otro período ni cobra el total por un saldo parcial.
-  const openCheckoutForSub = (alumnoId: string, subId: string, planId: string) => {
+  const openAdvance = (alumnoId: string, row: UpcomingRow) => {
+    for (const k of ["alumno_renewal","alumno_from_vacation","upgrade_from_sub_id","upgrade_preselect_plan_id"]) localStorage.removeItem(k);
     clearEarlyRenewal();
     clearReuseSubId();
-    // Sin esta limpieza, una marca vieja de renovación devolvería a Inicio a quien ya tiene acceso vigente.
-    localStorage.removeItem("alumno_renewal");
-    setReuseSubId(subId);
+    if (row.subId) setReuseSubId(row.subId);
+    else {
+      const src = subscriptions.find(s => s.id === row.sourceSubId);
+      if (!src?.fecha_fin) return;
+      setEarlyRenewal({ subId: src.id, planId: row.planId, fechaFin: src.fecha_fin, autoRenovacion: false,
+        periodo: { fechaInicio: row.fechaInicio, fechaFin: row.fechaFin } });
+    }
     localStorage.setItem("registro_alumno_id", alumnoId);
-    localStorage.setItem("alumno_preselect_plan_id", planId);
+    localStorage.setItem("alumno_preselect_plan_id", row.planId);
     localStorage.setItem("alumno_pay_pending_skip", "1");
-    navigate("/planes?returnTo=/alumno/pagos");
+    navigate("/planes?returnTo=/alumno/pagos", {state: advanceState(alumnoId, row)});
   };
 
   /** Pago de una fila de «Próximos meses». Cuota existente: mismo id y saldo. Proyección: checkout anclado a ese período. */
   const payUpcoming = async (row: UpcomingRow) => {
-    if (readOnly || !alumno?.id || payingId) return;
+    if (readOnly || !alumno?.id || payingId || advanceLock.current) return;
+    advanceLock.current = true;
     setPayingId(row.key);
     try {
       const fresh = await fetchPendientes(alumno.id);
       setPendientes(fresh);
       // Se revalida con el saldo recién leído: orden de meses, identidad, período, pagos parciales e importe.
       const now = upcoming.build(fresh).find((r) => r.key === row.key);
-      if (!now || now.action.type !== "pay" || now.kind !== row.kind || now.subId !== row.subId) {
+      if (fresh === null || !now || now.action.type !== "pay" || now.kind !== row.kind || now.subId !== row.subId) {
         toast({ title: "No abrimos el pago", description: now?.action.type === "anterior" ? `Pagá primero ${now.action.label}.` : now?.action.type === "coordinar" ? DEBT_PAY_COPY[now.action.motivo] : "Este mes cambió. Revisá la lista actualizada." });
         return;
       }
-      let subId = row.subId;
+      const subId = row.subId;
       if (!subId) {
         // ¿Ya se generó la cuota de ese plan y período (pago que quedó a medias)? Se reanuda esa misma, sin crear otra.
         const quote = await getPendingSubscriptionQuote(alumno.id, row.planId, null, row.fechaInicio).catch(() => undefined);
         if (quote === undefined) { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY.incierta }); return; }
         if (quote) {
-          const r = fresh === null ? null : realPendientes(fresh).find((x) => x.suscripcion_id === quote.id);
-          const gate = debtPayment({ row: r, today: todayAR(), allowFuture: true, quoted: quote.precio_final,
-            sub: { id: quote.id, fecha_inicio: quote.fecha_inicio, fecha_fin: quote.fecha_fin, effective: "pendiente" } });
-          if (gate.mode !== "checkout") { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY[gate.motivo] }); return; }
-          subId = quote.id;
+          // Otra pestaña generó la cuota. Leer también su estado antes de permitir pagar.
+          window.location.reload();
+          return;
         }
       } else {
         const sub = subscriptions.find((x) => x.id === subId);
@@ -714,10 +720,10 @@ const StudentPayments = () => {
         const q = sub && inicio ? await getPendingSubscriptionQuote(alumno.id, sub.plan_id, sub.id, inicio).catch(() => null) : null;
         const r = fresh === null ? null : realPendientes(fresh).find((x) => x.suscripcion_id === subId);
         const gate = debtPayment({ row: r, sub: sub ? debtSubOf(sub) : null, today: todayAR(), allowFuture: true,
-          quoted: q && q.id === subId && q.fecha_inicio === inicio ? q.precio_final : null });
+          quoted: q && q.id === subId && q.plan_id === row.planId && q.fecha_fin === row.fechaFin && q.fecha_inicio === inicio ? q.precio_final : null });
         if (gate.mode !== "checkout") { toast({ title: "No abrimos el pago", description: DEBT_PAY_COPY[gate.motivo] }); return; }
       }
-      if (subId) { openCheckoutForSub(alumno.id, subId, row.planId); return; }
+      if (subId) { openAdvance(alumno.id, row); return; }
 
       // Mes sin cuota: se confirma en el servidor que nada lo cubre ya (otra pestaña, renovación automática, pausa).
       const { data: taken, error: takenErr } = await supabase.from("suscripciones")
@@ -733,14 +739,9 @@ const StudentPayments = () => {
         window.location.reload();
         return;
       }
-      clearEarlyRenewal();
-      clearReuseSubId();
-      setEarlyRenewal({ subId: src.id, planId: row.planId, fechaFin: src.fecha_fin, autoRenovacion: false, periodo: { fechaInicio: row.fechaInicio, fechaFin: row.fechaFin } });
-      localStorage.setItem("registro_alumno_id", alumno.id);
-      localStorage.setItem("alumno_preselect_plan_id", row.planId);
-      localStorage.setItem("alumno_pay_pending_skip", "1");
-      navigate("/planes?returnTo=/alumno/pagos");
+      openAdvance(alumno.id, row);
     } finally {
+      advanceLock.current = false;
       setPayingId(null);
     }
   };

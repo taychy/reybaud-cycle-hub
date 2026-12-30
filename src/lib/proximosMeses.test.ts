@@ -48,12 +48,24 @@ describe("Próximos meses — reglas", () => {
     expect(rows[0]).toMatchObject({ kind: "proyectado", planId: PL, sourceSubId: "dic", amount: 100000, action: { type: "pay" } });
     expect(rows[1].action).toEqual({ type: "anterior", label: "enero 2027" });
   });
-  it("mes siguiente ya pago: habilita el que sigue; en verificación también cuenta como cubierto", () => {
-    for (const effective of ["activa", "pendiente_verificacion"]) {
-      const rows = buildUpcomingMonths({ subs: [dic, { ...ene, effective }], pendientes: [], today, months: 2, tarifa });
-      expect(rows[0]).toMatchObject({ subId: "jan", estado: effective === "activa" ? "pagado" : "en_verificacion", action: { type: "none" } });
-      expect(rows[1]).toMatchObject({ fechaInicio: "2027-02-01", kind: "proyectado", planId: G2, action: { type: "pay" } });
-    }
+  it("mes siguiente ya pago: habilita el que sigue", () => {
+    const rows = buildUpcomingMonths({ subs: [dic, { ...ene, effective: "activa" }], pendientes: [], today, months: 2, tarifa });
+    expect(rows[0]).toMatchObject({ subId: "jan", estado: "pagado", action: { type: "none" } });
+    expect(rows[1]).toMatchObject({ fechaInicio: "2027-02-01", kind: "proyectado", planId: G2, action: { type: "pay" } });
+  });
+  it("espera la verificación sin volver a pedir el pago ni saltear a otra cuota", () => {
+    const feb = { ...ene, id: "feb", fecha_inicio: "2027-02-01", fecha_fin: "2027-02-28" };
+    const pendientes = [pend({ suscripcion_id: feb.id, periodo_inicio: feb.fecha_inicio, periodo_fin: feb.fecha_fin })];
+    const rows = buildUpcomingMonths({ subs: [dic, { ...ene, effective: "pendiente_verificacion" }, feb], pendientes, today, months: 3, tarifa });
+    expect(rows[0]).toMatchObject({ subId: "jan", estado: "en_verificacion" });
+    expect(rows[1]).toMatchObject({ subId: "feb", estado: "pendiente" });
+    expect(rows.map((r) => r.action.type)).toEqual(["none", "none", "none"]);
+  });
+  it("la verificación del mes actual bloquea solo los anticipos de esa actividad", () => {
+    const pista = sub({ id: "pista", plan_id: "p", plan: { ...grupal("Pista"), categoria: "pista" } });
+    const rows = buildUpcomingMonths({ subs: [{ ...dic, effective: "pendiente_verificacion" }, pista], pendientes: [], today, months: 2, tarifa });
+    expect(rows.filter((r) => r.activity === "grupal").every((r) => r.action.type === "none")).toBe(true);
+    expect(rows.filter((r) => r.action.type === "pay").map((r) => r.activity)).toEqual(["pista"]);
   });
   it("año bisiesto: febrero 2028 termina el 29", () => {
     const rows = buildUpcomingMonths({ subs: [sub({ id: "e28", fecha_inicio: "2028-01-01", fecha_fin: "2028-01-31" })], pendientes: [], today: "2028-01-15", months: 1, tarifa });
@@ -81,6 +93,24 @@ describe("Próximos meses — reglas", () => {
   it("saldo sin consultar: no habilita el pago de la cuota existente", () => {
     const rows = buildUpcomingMonths({ subs: [dic, ene], pendientes: null, today, months: 1, tarifa });
     expect(rows[0].action).toEqual({ type: "coordinar", motivo: "incierta" });
+  });
+  it("sin saldo confirmado no permite adelantar meses aún sin generar", () => {
+    const rows = buildUpcomingMonths({ subs: [dic], pendientes: null, today, months: 2, tarifa });
+    expect(rows[0].action).toEqual({ type: "coordinar", motivo: "incierta" });
+    expect(rows.some((r) => r.action.type === "pay")).toBe(false);
+  });
+  it("un débito de la misma actividad protege la cuota existente y los meses proyectados", () => {
+    for (const subs of [[{ ...dic, autoCharge: true }, ene], [dic, { ...ene, autoCharge: true }]]) {
+      const rows = buildUpcomingMonths({ subs, pendientes: [pend({})], today, months: 2, tarifa });
+      expect(rows[0]).toMatchObject({ subId: "jan", amount: 80000, kind: "existente" });
+      expect(rows.map((r) => r.action.type)).toEqual(["none", "none"]);
+    }
+  });
+  it("un débito cancelado o de otra actividad no bloquea enero", () => {
+    const cancelada = { ...dic, id: "vieja", autoCharge: true, cancelada_at: "2026-12-15" };
+    const pista = sub({ id: "pista", plan_id: "p", autoCharge: true, plan: { ...grupal("Pista"), categoria: "pista" } });
+    const rows = buildUpcomingMonths({ subs: [cancelada, pista, dic, ene], pendientes: [pend({})], today, months: 2, tarifa });
+    expect(rows.filter((r) => r.action.type === "pay").map((r) => r.subId)).toEqual(["jan"]);
   });
   it("cuotas canceladas no cuentan: ni bloquean ni se reutilizan", () => {
     const rows = buildUpcomingMonths({ subs: [dic, { ...ene, cancelada_at: "2026-12-20T00:00:00Z" }], pendientes: [], today, months: 1, tarifa });

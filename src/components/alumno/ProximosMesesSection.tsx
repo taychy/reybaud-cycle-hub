@@ -23,12 +23,12 @@ export default function ProximosMesesSection({ rows, readOnly, payingKey, highli
       <div>
         <h2 className="text-sm font-heading font-semibold uppercase tracking-wider text-muted-foreground">Próximos meses</h2>
         <p className="text-xs text-muted-foreground mt-1">
-          Podés adelantar tus mensualidades, de a una y en orden. Mirar no genera ningún cargo: el mes se registra recién cuando confirmás el pago.
+          Podés adelantar los meses que quieras, de a uno y en orden. Los importes estimados no suman deuda.
         </p>
       </div>
       {readOnly && (
         <p className="text-xs rounded-lg border border-border bg-card/60 px-3 py-2 text-foreground">
-          <strong>Vista previa.</strong> Ves la acción que tendría el alumno; desde acá no se puede pagar por él.
+          <strong>Vista previa.</strong> Solo el alumno puede confirmar el pago. Por seguridad, desde acá no se puede pagar por él.
         </p>
       )}
       <ul className="space-y-2">
@@ -63,7 +63,7 @@ export default function ProximosMesesSection({ rows, readOnly, payingKey, highli
               )}
               {r.action.type === "anterior" && <p className="text-xs text-muted-foreground">Pagá primero {r.action.label}.</p>}
               {r.action.type === "coordinar" && <p className="text-xs text-muted-foreground">{DEBT_PAY_COPY[r.action.motivo]}</p>}
-              {r.estado === "automatico" && <p className="text-xs text-muted-foreground">Se cobra solo con tu débito automático: no hace falta pagarlo acá.</p>}
+              {r.estado === "automatico" && <p className="text-xs text-muted-foreground">Revisá el estado del débito automático antes de hacer otro pago.</p>}
             </li>
           );
         })}

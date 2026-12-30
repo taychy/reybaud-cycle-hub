@@ -39,7 +39,7 @@ const OPERATIONAL_STATES = ["activa", "pendiente_verificacion", "pago_pendiente"
  * - Para una sub YA creada en DB: usar `isSubSecondary(subId)`
  *   (la sub ya está incluida en el conteo).
  */
-export function useStudentDiscounts(alumnoId: string | null) {
+export function useStudentDiscounts(alumnoId: string | null, serviceDate?: string) {
   const [discounts, setDiscounts] = useState<StudentDiscount[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeNonPausaSubs, setActiveNonPausaSubs] = useState<ActiveSubLite[]>([]);
@@ -49,12 +49,12 @@ export function useStudentDiscounts(alumnoId: string | null) {
     setLoading(true);
 
     const load = async () => {
-      const today = new Date().toISOString().split("T")[0];
+      const today = serviceDate || new Date().toISOString().split("T")[0];
 
       const [discountsRes, subsRes] = await Promise.all([
         supabase
           .from("descuentos_alumno" as any)
-          .select("descuento_id, descuentos!inner(id, nombre, categoria, valor, tipo, codigo, aplica_a, activo, vigencia_desde, vigencia_hasta, evento_id)")
+          .select("descuento_id, fecha_inicio, fecha_fin, descuentos!inner(id, nombre, categoria, valor, tipo, codigo, aplica_a, activo, vigencia_desde, vigencia_hasta, evento_id)")
           .eq("alumno_id", alumnoId)
           .eq("activo", true),
         supabase
@@ -75,7 +75,8 @@ export function useStudentDiscounts(alumnoId: string | null) {
 
       if (discountsRes.data) {
         const mapped = (discountsRes.data as any[])
-          .filter((d: any) => d.descuentos?.activo)
+          .filter((d: any) => d.descuentos?.activo && (!serviceDate ||
+            ((!d.fecha_inicio || d.fecha_inicio <= today) && (!d.fecha_fin || d.fecha_fin >= today))))
           .map((d: any) => ({
             id: d.descuentos.id,
             nombre: d.descuentos.nombre,
@@ -99,7 +100,7 @@ export function useStudentDiscounts(alumnoId: string | null) {
     };
 
     load();
-  }, [alumnoId]);
+  }, [alumnoId, serviceDate]);
 
   const activeNonPausaCount = activeNonPausaSubs.length;
 
